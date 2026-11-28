@@ -97,6 +97,7 @@ const pokemonLegendsZAWikiSlugs: Partial<Record<WorkbenchSection, string>> = {
   gameDump: 'Legends-Z-A-Game-Dump',
   giftPokemon: 'Legends-Z-A-Gift-Pokemon-Editor',
   items: 'Legends-Z-A-Items-Editor',
+  mainMission20: 'Legends-Z-A-Main-Mission-20',
   modMerger: 'Legends-Z-A-Mod-Merger',
   moves: 'Legends-Z-A-Moves-Editor',
   placement: 'Legends-Z-A-Placement-Editor',

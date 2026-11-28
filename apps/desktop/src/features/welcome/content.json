@@ -2,6 +2,182 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.3",
+      "summary": {
+        "en": "KM Editor 2.7.3 reworks editor layouts across all supported games. It expands Behavior editing in Sword and Shield, adds wild held items in Scarlet and Violet, and lets you replace the cutscene pokemon in Legends Z-A's Main Mission 20.",
+        "de": "KM Editor 2.7.3 überarbeitet die Editoransichten für alle unterstützten Spiele. Das Update erweitert den Verhaltenseditor für Schwert und Schild, ergänzt getragene Items bei wilden Pokémon in Karmesin und Purpur und ermöglicht den Austausch der Pokémon in der Zwischensequenz von Hauptmission 20 in Legenden Z-A.",
+        "es": "KM Editor 2.7.3 reorganiza los editores de todos los juegos compatibles. Amplía la edición de comportamiento en Espada y Escudo, añade objetos equipados en encuentros salvajes de Escarlata y Púrpura y permite cambiar los Pokémon de la escena de la misión principal 20 de Leyendas Z-A.",
+        "fr": "KM Editor 2.7.3 réorganise les éditeurs de tous les jeux pris en charge. Il étend les réglages de comportement dans Épée et Bouclier, ajoute les objets tenus lors des rencontres sauvages dans Écarlate et Violet et permet de remplacer les Pokémon de la cinématique de la mission principale 20 de Légendes Z-A.",
+        "ru": "KM Editor 2.7.3 обновляет интерфейс редакторов во всех поддерживаемых играх. В Sword и Shield расширен редактор поведения, в Scarlet и Violet можно менять предметы у диких покемонов, а в Legends Z-A можно заменить покемонов в сцене главной миссии 20.",
+        "uk": "KM Editor 2.7.3 оновлює інтерфейс редакторів для всіх підтримуваних ігор. У Sword і Shield розширено редактор поведінки, у Scarlet і Violet можна змінювати предмети диких покемонів, а в Legends Z-A можна замінювати покемонів у сцені головної місії 20.",
+        "zh": "KM Editor 2.7.3 重新设计了所有受支持游戏的编辑器布局，扩展了《剑／盾》的行为编辑，新增《朱／紫》野生宝可梦携带道具编辑，并允许替换《传说 Z-A》主线任务 20 过场动画中的宝可梦。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Workspace",
+            "de": "Arbeitsbereich",
+            "es": "Área de trabajo",
+            "fr": "Espace de travail",
+            "ru": "Рабочая область",
+            "uk": "Робоча область",
+            "zh": "工作区"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Reworked editor layouts across all supported games, including Trainers, Moves, Items, Placements, Text and Dialogue Map, and Wild Encounters."
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed evolution form selection, kept evolution rows open after Stage, and restored the Project Setup cache progress bar."
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "After installing 2.7.3, eligible future updates can download just the changes and use your cached installer to rebuild the new one. Open Settings > Updates to check for artwork separately. The artwork check reuses verified files and downloads the files that changed or need repair."
+              },
+              "audience": [
+                "all"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Sword And Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑与盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "The Behavior editor adds 19 editable fields, identifies the active species and form record, and can recover compatible Behavior archives from older edited projects."
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Restore Missing Pokemon repairs battle and Town Map crashes. In an affected project, use Check Integrity and apply the available repairs in Changes. New restorations and asset updates include the repairs when needed."
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "TM and TR disc colors match the type of the move they teach when you change a machine's move or edit that move's type."
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed Apply for Royal Gift and Mystery Gift when the project needs to resolve the effective pokemon catalog."
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Scarlet And Violet",
+            "de": "Karmesin und Purpur",
+            "es": "Escarlata y Púrpura",
+            "fr": "Écarlate et Violet",
+            "ru": "Scarlet и Violet",
+            "uk": "Scarlet і Violet",
+            "zh": "朱与紫"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Wild Encounters can edit a slot's held item and chance in Paldea, Kitakami, and Blueberry Academy."
+              },
+              "audience": [
+                "sv"
+              ]
+            },
+            {
+              "body": {
+                "en": "The Wild Encounters slot table keeps its column headings visible and stacks above the editing fields in narrower windows."
+              },
+              "audience": [
+                "sv"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Open Main Missions > Main Mission 20 to replace the pokemon in the left, center, and right positions of the Old Building entrance cutscene. The gameplay encounters use separate settings."
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "The Trainers editor resolves more ally names, including Corbeau, and the height of the trainer table can be changed by dragging its divider or using the keyboard."
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Wild Encounters keeps the slot columns aligned and headings visible, groups shared pokemon settings separately from spawner settings, and stacks the list above the editing fields in narrower windows."
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.2...v2.7.3"
+        }
+      ]
+    },
+    {
       "version": "2.7.2",
       "summary": {
         "en": "KM Editor 2.7.2 adds direct ZA Recomp output, city roaming controls for every Legends Z-A species, and five Fashion Unlock hairstyles. Sword and Shield get fixes for Mega Baxcalibur, restoration audio, and Pokédex crashes. Windows now protects saved Mod Merger drafts.",
@@ -2869,6 +3045,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "editor-layouts-2-7-3",
+      "title": {
+        "en": "Explore the updated editors",
+        "de": "Entdecke die überarbeiteten Editoren",
+        "es": "Explora los editores renovados",
+        "fr": "Découvrez les éditeurs repensés",
+        "ru": "Попробуйте обновлённые редакторы",
+        "uk": "Спробуйте оновлені редактори",
+        "zh": "试用新版编辑器"
+      },
+      "body": {
+        "en": "The updated editors give lists and fields more room, including in narrower windows. Thanks to everyone who showed us where the old layouts made it hard to find or edit a record.",
+        "de": "Die neuen Editoransichten bieten Listen und Feldern auch in schmaleren Fenstern mehr Platz. Danke an alle, die uns gezeigt haben, wo sich Einträge bisher schwer finden oder bearbeiten ließen.",
+        "es": "Los editores renovados dan más espacio a las listas y los campos, incluso en ventanas estrechas. Gracias a quienes nos mostraron dónde costaba encontrar o editar un registro.",
+        "fr": "Les nouveaux agencements laissent plus de place aux listes et aux champs, même dans les fenêtres étroites. Merci à toutes les personnes qui nous ont montré où il était difficile de trouver ou de modifier un enregistrement.",
+        "ru": "В обновлённых редакторах больше места для списков и полей даже в узких окнах. Спасибо всем, кто показал, где было трудно найти или изменить запись.",
+        "uk": "В оновлених редакторах більше місця для списків і полів навіть у вузьких вікнах. Дякуємо всім, хто показав, де було важко знайти або змінити запис.",
+        "zh": "新版编辑器为列表和字段留出了更多空间，在较窄的窗口中也一样。感谢大家指出旧布局中难以查找或编辑记录的地方。"
+      },
+      "audience": [
+        "all"
+      ],
+      "published": "2026-11-28",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Share in KM Hub",
+            "de": "Im KM Hub teilen",
+            "es": "Comparte en KM Hub",
+            "fr": "Partager sur KM Hub",
+            "ru": "Поделиться в KM Hub",
+            "uk": "Поділитися в KM Hub",
+            "zh": "在 KM Hub 分享"
+          },
+          "url": "https://discord.gg/ess4reb5eB"
+        }
+      ]
+    },
     {
       "id": "export-z-a-edits-together-2-7-2",
       "title": {
