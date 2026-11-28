@@ -12614,10 +12614,6 @@ h2 {
   border-radius: 8px;
 }
 
-.za-encounter-field-group-wide {
-  grid-column: span 2;
-}
-
 .za-encounter-advanced-heading {
   display: flex;
   justify-content: space-between;
@@ -14349,10 +14345,6 @@ input {
   .encounter-slot-detail,
   .trainer-editor-row {
     grid-template-columns: 1fr;
-  }
-
-  .za-encounter-field-group-wide {
-    grid-column: auto;
   }
 
   .za-scripted-boss-action-list {
