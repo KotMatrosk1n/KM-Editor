@@ -13,13 +13,20 @@ The custom setup release assets are:
 - `KM.Editor.Setup_<version>_x64.exe`, the custom install, update, and uninstall package
 - The Tauri updater signature for that setup executable
 - `latest.json`, which points every supported Windows updater identity at the same signed setup executable
+- `artwork.json` and `artwork-<sha256>.pack`, the signed artwork manifest and its separately downloadable pack
 - `SHA256SUMS.txt` for the uploaded assets
+
+Releases can also include verified binary patches for specific previous setup versions identified in `latest.json`.
 
 ## Desktop Update Checks
 
 The installed desktop app checks for a newer stable release after launch without interrupting startup. When an update is available, Settings shows a gold notice in both the Welcome Hub and game sidebar and changes its update action to install the native update or open the matching GitHub Release. Users can defer the prompt and return to the same action later.
 
 Native updates use Tauri's updater plugin, the public key in `apps/desktop/src-tauri/tauri.conf.json`, and the `latest.json` asset attached to the latest published GitHub Release. Settings also keeps a manual check for users who want to retry or confirm that the installed version is current.
+
+KM Editor 2.7.3 establishes the installer cache used by later updates. When the release offers a verified patch for a matching cached setup, the updater can rebuild the new signed setup from the cached file and download only the patch. The full setup remains available when the cache or patch is unavailable or verification fails.
+
+Artwork is checked separately on startup and through **Settings > Updates > Check for Artwork Updates**. KM Editor verifies the signed manifest, reuses verified artwork, and downloads missing or changed files from the pack.
 
 If native update checks are unavailable, Settings falls back to opening the newer GitHub Release page.
 
@@ -45,7 +52,7 @@ Normal releases start by pushing the version tag once after the release pull req
 3. Verify that the merge tree matches the checked pull request head and that its version is correct.
 4. Create the exact numeric `vX.Y.Z` tag at that merge and push the tag once.
 5. Let that tag start one `Desktop Release` run. Do not also dispatch a manual run.
-6. Review the draft release's setup executable, updater signature, `latest.json`, and `SHA256SUMS.txt`.
+6. Review the draft release's setup executable, updater signature, artwork manifest and pack, any declared setup patches, and the checksums in `SHA256SUMS.txt`. Verify the draft installer and the affected editing workflows in an isolated Windows environment.
 7. Publish the verified draft as the stable release.
 8. Replace the published generated notes with `docs/release-notes/<version>.md`, then verify the live body, comparison link, downloads, and updater metadata.
 
