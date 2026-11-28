@@ -171,6 +171,73 @@
   text-align: right;
 }
 
+.wild-encounter-workspace[data-encounter-family] {
+  --encounter-slot-row-height: 2.65rem;
+  --encounter-slot-header-height: 1.75rem;
+  --encounter-slot-visible-rows: 20;
+  --encounter-slot-min-width: 17rem;
+}
+
+.wild-encounter-workspace[data-encounter-family='sv'] {
+  --encounter-slot-visible-rows: 16;
+  --encounter-slot-min-width: 18rem;
+}
+
+[data-encounter-family] .wild-encounter-slot-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .5rem;
+}
+
+[data-encounter-family] .wild-encounter-slot-table {
+  --slot-columns: 1.5rem 1.5rem minmax(0, 1fr) max-content max-content;
+  align-content: start;
+  block-size: min(14rem, 45dvh);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scroll-padding-block-start: var(--encounter-slot-header-height);
+}
+
+[data-encounter-family] :is(.wild-encounter-slot-columns, .wild-encounter-slot-row) {
+  column-gap: .5rem;
+  padding-inline: .5rem;
+}
+
+[data-encounter-family] .wild-encounter-slot-columns {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  min-block-size: var(--encounter-slot-header-height);
+  background: var(--color-surface-strong);
+}
+
+[data-encounter-family] .wild-encounter-pokemon-column {
+  grid-column: 3;
+}
+
+[data-encounter-family] .wild-encounter-slot-row {
+  align-items: start;
+  min-block-size: var(--encounter-slot-row-height);
+  line-height: 1.2;
+}
+
+[data-encounter-family] .wild-encounter-slot-row .wild-encounter-slot-sprite {
+  align-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+[data-encounter-family] .wild-encounter-slot-species > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-encounter-family] .wild-encounter-slot-species small {
+  max-inline-size: 100%;
+}
+
 .wild-encounter-slot-content {
   display: grid;
   min-width: 0;
@@ -212,7 +279,19 @@
   overflow-wrap: anywhere;
 }
 
+.workspace-content[data-editor-workspace] [data-encounter-family] .encounter-slot-detail {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .25rem .625rem;
+}
+
+.workspace-content[data-editor-workspace] [data-encounter-family] .encounter-slot-detail > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .125rem;
+  align-self: stretch;
+}
+
 .wild-encounter-slot-content > .editable-field-groups,
+.wild-encounter-za-fields:not([hidden]),
 .wild-encounter-field-section,
 .wild-encounter-field-grid {
   display: grid;
@@ -230,6 +309,69 @@
   grid-column: auto;
   min-width: 0;
   align-self: start;
+}
+
+.wild-encounter-za-fields .wild-encounter-field-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.wild-encounter-field-section[data-field-scope='shared'] {
+  container: za-encounter-shared / inline-size;
+}
+
+[data-encounter-family='sv'] .wild-encounter-field-section {
+  container: sv-encounter-fields / inline-size;
+}
+
+@container za-encounter-shared (min-width: 49.25rem) {
+  .wild-encounter-za-fields .wild-encounter-field-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container sv-encounter-fields (min-width: 33rem) {
+  .wild-encounter-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container sv-encounter-fields (min-width: 69rem) {
+  .wild-encounter-field-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+:is(.wild-encounter-za-fields, [data-encounter-family='sv'] .editable-field-groups) .searchable-option-selected-value {
+  padding: .3rem 2rem .3rem .6rem;
+  overflow-wrap: normal;
+  line-height: 1.2;
+}
+
+:is(.wild-encounter-za-fields, [data-encounter-family='sv'] .editable-field-groups) .editable-field-label-row > label {
+  overflow-wrap: normal;
+}
+
+.sectioned-editor-workspace[data-compact-fields]
+  :is(.wild-encounter-za-fields, [data-encounter-family='sv'] .editable-field-groups)
+  .editable-field-grid > .editable-field-control {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.workspace-content[data-editor-workspace] .wild-encounter-za-fields .wild-encounter-iv-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wild-encounter-iv-fields > .editable-field-control:first-child {
+  grid-column: 1 / -1;
+}
+
+.sectioned-editor-workspace[data-compact-fields] .wild-encounter-za-fields .wild-encounter-iv-fields > .editable-field-control:not(:first-child) {
+  grid-template-columns: minmax(0, 1fr) minmax(2.5rem, .85fr);
+  column-gap: .25rem;
+}
+
+.wild-encounter-iv-fields > .editable-field-control:nth-child(odd):not(:first-child) {
+  border-inline-start: 1px solid var(--color-border);
 }
 
 .wild-encounter-field-grid .editable-field-grid,
@@ -309,6 +451,20 @@
   font-weight: 500;
 }
 
+.wild-encounter-linked-panel :is(.za-encounter-group-table, .za-encounter-placement-table) {
+  scrollbar-gutter: stable;
+}
+
+.wild-encounter-linked-panel :is(.za-encounter-group-row, .za-encounter-placement-row) {
+  align-items: start;
+}
+
+.wild-encounter-linked-panel .za-encounter-group-row > :nth-child(3),
+.wild-encounter-linked-panel .za-encounter-placement-row > :is(:nth-child(2), :nth-child(3)) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
 .wild-encounter-editor .za-encounter-group-row {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(3.25rem, .45fr) minmax(0, .75fr);
 }
@@ -359,8 +515,21 @@
 }
 
 @container wild-encounters (min-width: 46rem) {
-  .wild-encounter-workspace {
+  .wild-encounter-workspace:not([data-encounter-family]) {
     grid-template-columns: minmax(19rem, 2fr) minmax(0, 3fr);
+  }
+}
+
+@container wild-encounters (min-width: 51rem) {
+  .wild-encounter-workspace[data-encounter-family] {
+    grid-template-columns: clamp(var(--encounter-slot-min-width), 29%, 24rem) minmax(0, 1fr);
+  }
+
+  [data-encounter-family] .wild-encounter-slot-table {
+    block-size: min(
+      calc(var(--encounter-slot-visible-rows) * var(--encounter-slot-row-height) + var(--encounter-slot-header-height) + 2px),
+      56dvh
+    );
   }
 }
 
@@ -371,11 +540,7 @@
 }
 
 @container wild-encounters (min-width: 70rem) {
-  .wild-encounter-field-grid {
+  .wild-encounter-workspace:not([data-encounter-family]) .wild-encounter-field-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .wild-encounter-field-grid .za-encounter-field-group-wide {
-    grid-column: 1 / -1;
   }
 }

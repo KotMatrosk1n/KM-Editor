@@ -6157,9 +6157,16 @@ export function App({
     [handleSelectStableLocation, setSelectedEncounterTableId]
   );
   const handleSelectEncounterSlotLocation = useCallback(
-    (slot: number | null, retainInRecordTab = true) => {
-      if (!activeProjectId || !selectedGame || selectedEncounterTableId === null) {
+    (slot: number | null, retainInRecordTab = true, tableId = selectedEncounterTableId) => {
+      const isTableChange = tableId !== selectedEncounterTableId;
+      const selectSlot = () => {
+        if (isTableChange) {
+          setSelectedEncounterTableId(tableId);
+        }
         setSelectedEncounterSlot(slot);
+      };
+      if (!activeProjectId || !selectedGame || tableId === null) {
+        selectSlot();
         return;
       }
       const destination = createStableEntityLocation({
@@ -6167,19 +6174,19 @@ export function App({
         projectId: activeProjectId,
         section: 'encounters',
         subrecordId: slot === null ? null : `slot:${slot}`,
-        value: selectedEncounterTableId
+        value: tableId
       });
       return handleNavigateLocation(
         destination,
-        () => setSelectedEncounterSlot(slot),
-        'replace',
+        selectSlot,
+        isTableChange ? 'push' : 'replace',
         retainInRecordTab
           ? {
               protectedTabKeys: getProtectedWorkspaceTabKeys(
                 workspaceShellStateRef.current.tabs,
                 editorDraftDirtySectionsRef.current
               ),
-              rememberRecent: false,
+              rememberRecent: isTableChange,
               tabEligible: isStableLocationTabEligible(
                 destination,
                 sessionLocalEditorSections
@@ -6193,7 +6200,8 @@ export function App({
       handleNavigateLocation,
       selectedEncounterTableId,
       selectedGame,
-      setSelectedEncounterSlot
+      setSelectedEncounterSlot,
+      setSelectedEncounterTableId
     ]
   );
   const handleSelectTeraRaidLocation = useCallback(
@@ -33793,6 +33801,7 @@ function TrainerDraftField({
   idPrefix = 'trainer-field',
   labelAdornment,
   note,
+  showInlineDisabledReason = true,
   onChange
 }: {
   compactStat?: boolean;
@@ -33809,6 +33818,7 @@ function TrainerDraftField({
   idPrefix?: string;
   labelAdornment?: ReactNode;
   note?: string;
+  showInlineDisabledReason?: boolean;
   onChange: (value: string) => void;
 }) {
   const inputId = `${idPrefix}-${field.field}`;
@@ -33824,7 +33834,8 @@ function TrainerDraftField({
   const effectiveDisabled = disabled || Boolean(effectiveDisabledReason);
   const statusText = compactStat
     ? draftState.error
-    : effectiveDisabledReason ?? draftState.error ?? (draftState.isChanged ? 'Changed' : null);
+    : (showInlineDisabledReason ? effectiveDisabledReason : undefined) ??
+      draftState.error ?? (draftState.isChanged ? 'Changed' : null);
   const { t, translateLiteral } = useLocalization();
   const localizedFieldLabel = translateLiteral(field.label);
   const localizedFieldHelpText = translateLiteral(
@@ -44753,7 +44764,7 @@ type EncountersSectionProps = {
     input: EncounterClipboardPasteInput
   ) => Promise<RowClipboardPasteActionResult>;
   onSearchChange: (searchText: string) => void;
-  onSelectSlot: (slot: number | null, retainInRecordTab?: boolean) => void;
+  onSelectSlot: (slot: number | null, retainInRecordTab?: boolean, tableId?: string) => void;
   onSelectTable: (tableId: string | null) => void;
   onStageEncounterVanilla?: (tableId: string, slot: number) => Promise<boolean>;
   onStartEditSession: () => void;
@@ -45218,7 +45229,7 @@ function SelectedEncounterPanel({
   onPasteEncounterSlot: (
     input: EncounterClipboardPasteInput
   ) => Promise<RowClipboardPasteActionResult>;
-  onSelectSlot: (slot: number | null) => void;
+  onSelectSlot: EncountersSectionProps['onSelectSlot'];
   onSelectTable: (tableId: string | null) => void;
   onStageEncounterVanilla?: (tableId: string, slot: number) => Promise<boolean>;
   onUpdateEncounterSlotFields: (
@@ -45273,6 +45284,7 @@ function SelectedEncounterPanel({
   >(null);
   const [isEncounterClipboardBusy, setIsEncounterClipboardBusy] = useState(false);
   const encounterClipboardOperationRef = useRef<symbol | null>(null);
+  const encounterSlotTableRef = useRef<HTMLDivElement>(null);
   const cancelActiveEditSession = useCancelActiveEditSession();
   const { formatLocale, t, translateLiteral } = useLocalization();
   const encounterClipboardDiagnostics = useMemo<ApiDiagnostic[]>(
@@ -45289,6 +45301,25 @@ function SelectedEncounterPanel({
   usePublishCommonEditorDiagnostics(encounterClipboardDiagnostics);
   const isSvEncounterTable = table ? isScarletVioletEncounterTable(table) : false;
   const isZaEncounterTable = table ? isPokemonLegendsZAEncounterTable(table) : false;
+  const encounterSlotLayoutFamily = isZaEncounterTable ? 'za' : isSvEncounterTable ? 'sv' : undefined;
+  const selectedEncounterTableId = table?.tableId;
+  useLayoutEffect(() => {
+    const list = encounterSlotTableRef.current;
+    const header = list?.firstElementChild;
+    const row = list?.querySelector('.wild-encounter-slot-row[aria-pressed="true"]');
+    if (!list || !header || !row) {
+      return;
+    }
+
+    const { top, bottom } = row.getBoundingClientRect();
+    const visibleTop = header.getBoundingClientRect().bottom;
+    const visibleBottom = list.getBoundingClientRect().top + list.clientTop + list.clientHeight;
+    if (top < visibleTop) {
+      list.scrollTop += top - visibleTop;
+    } else if (bottom > visibleBottom) {
+      list.scrollTop += bottom - visibleBottom;
+    }
+  }, [encounterSlotLayoutFamily, selectedEncounterTableId, selectedSlot]);
   const scriptedMoveOwnership = isZaEncounterTable
     ? table?.scriptedMoveOwnership ?? null
     : null;
@@ -45668,8 +45699,18 @@ function SelectedEncounterPanel({
   const encounterFieldGroups = useMemo(
     () => groupNumericEditableFields(encounterFields, (field) =>
       getEncounterEditableFieldGroup(field, isSvEncounterTable)
-    ),
-    [encounterFields, isSvEncounterTable]
+    ).map(({ group, fields }) => ({
+      group,
+      fields,
+      label: group === 'Spawner Slot'
+        ? (isZaEncounterTable ? t('za.spawnSettings.slotGroup') : translateLiteral('Lot weight'))
+        : group === 'Spawner Population'
+          ? t('za.spawnSettings.populationGroup')
+          : group === 'Strength Multipliers'
+            ? t('za.encounters.strengthen.heading')
+            : translateLiteral(group)
+    })),
+    [encounterFields, isSvEncounterTable, isZaEncounterTable, t, translateLiteral]
   );
   const encounterFieldSections = isZaEncounterTable
     ? [
@@ -45682,15 +45723,9 @@ function SelectedEncounterPanel({
           groups: encounterFieldGroups.filter(({ group }) => group !== 'Spawner Slot' && group !== 'Spawner Population')
         },
         {
-          key: 'slot',
-          heading: t('za.spawnSettings.slotGroup'),
-          help: t('za.encounters.selectedPlacementHelp'),
-          groups: encounterFieldGroups.filter(({ group }) => group === 'Spawner Slot')
-        },
-        {
-          key: 'population',
-          heading: t('za.spawnSettings.populationGroup'),
-          groups: encounterFieldGroups.filter(({ group }) => group === 'Spawner Population')
+          key: 'spawner',
+          heading: translateLiteral('Spawner'),
+          groups: encounterFieldGroups.filter(({ group }) => group === 'Spawner Slot' || group === 'Spawner Population')
         }
       ].filter(({ groups }) => groups.length > 0)
     : [{ key: 'encounter', heading: undefined, help: undefined, groups: encounterFieldGroups }];
@@ -46209,6 +46244,17 @@ function SelectedEncounterPanel({
       : null;
   const zaAlphaLevelRangeDisplay =
     isZaEncounterTable && encounterSlot ? formatZaAlphaLevelRange(encounterSlot, t) : null;
+  const zaEncounterGroupHelp: Record<string, string> = isZaEncounterTable && encounterSlot ? {
+    'Spawner Slot': [t('za.encounters.selectedPlacementHelp'), t('za.spawnSettings.slotHelp')].join(' '),
+    'Spawner Population': (encounterSlot.appearanceObjectCount ?? 0) > 1
+      ? t('za.spawnSettings.populationHelp.many', { count: encounterSlot.appearanceObjectCount ?? 0 })
+      : t('za.spawnSettings.populationHelp.one'),
+    IVs: t('za.encounters.ivHelp'),
+    Moves: encounterSlot.hasExplicitMoves
+      ? t('za.encounters.movesExplicitHelp')
+      : t('za.encounters.movesAutomaticHelp'),
+    'Strength Multipliers': t('za.encounters.strengthen.help')
+  } : {};
   const canClearEncounterSlot =
     table !== null &&
     encounterSlot !== null &&
@@ -46690,10 +46736,7 @@ function SelectedEncounterPanel({
           ) : null}
           {isZaEncounterTable ? (
             <ZaEncounterGroupBrowser
-              onSelectReference={(tableId, slot) => {
-                onSelectSlot(slot);
-                onSelectTable(tableId);
-              }}
+              onSelectReference={(tableId, slot) => onSelectSlot(slot, true, tableId)}
               pendingRecordIds={getPendingEncounterRecordIds(editSession)}
               projectSlot={projectLinkedEncounterSlot}
               selectedSlot={selectedSlot}
@@ -46810,7 +46853,7 @@ function SelectedEncounterPanel({
               </div>
             ) : null}
 
-            <div className="wild-encounter-workspace">
+            <div className="wild-encounter-workspace" data-encounter-family={encounterSlotLayoutFamily}>
               <section className="wild-encounter-list" aria-label={translateLiteral('Encounter slots')}>
                 <div className="encounter-slot-header wild-encounter-slot-header">
                   <div className="editable-field-label-row">
@@ -46841,6 +46884,7 @@ function SelectedEncounterPanel({
                   <>
                     <div
                       className="wild-encounter-slot-table"
+                      ref={encounterSlotLayoutFamily ? encounterSlotTableRef : undefined}
                       role="group"
                       aria-label="Encounter slot list"
                     >
@@ -46962,7 +47006,7 @@ function SelectedEncounterPanel({
                             <PokemonSprite className="wild-encounter-slot-sprite" editorFamily={editorFamily} form={preview.form}
                               speciesId={preview.speciesId} spriteName={preview.spriteName} name={preview.species} preferStatic />
                             <span className="wild-encounter-slot-species">
-                              <strong>{slotLabel}</strong>
+                              <strong title={encounterSlotLayoutFamily ? slotLabel : undefined}>{slotLabel}</strong>
                               {slotCompletionStatus ? (
                                 <small className={`za-wild-zone-completion-status za-wild-zone-completion-status-${
                                   slot.contributesToWildZoneCompletion ? 'contributing' : 'excluded'
@@ -47046,12 +47090,6 @@ function SelectedEncounterPanel({
                             <div>
                               <dt>Encounter type</dt>
                               <dd>{encounterSlot.encounterKind ?? (encounterSlot.isAlpha ? 'Alpha' : 'Wild')}</dd>
-                            </div>
-                          ) : null}
-                          {isZaEncounterTable && encounterSlot.encounterDataId ? (
-                            <div>
-                              <dt>Encounter data</dt>
-                              <dd>{encounterSlot.encounterDataId}</dd>
                             </div>
                           ) : null}
                           {zaPhaseConditionDisplay ? (
@@ -47156,7 +47194,7 @@ function SelectedEncounterPanel({
                   </>
                 ) : null}
 
-                <div className="editable-field-groups" hidden={!encounterSlot}>
+                <div className={isZaEncounterTable ? 'wild-encounter-za-fields' : 'editable-field-groups'} hidden={!encounterSlot}>
                   {encounterSlot ? (
                     <>
                       {isZaScriptedBossTable ? (
@@ -47275,7 +47313,12 @@ function SelectedEncounterPanel({
                         </EditorFieldGroup>
                       ) : null}
                       {encounterFieldSections.map(({ key, heading, help, groups }) => (
-                        <section className="wild-encounter-field-section" key={key} aria-label={heading}>
+                        <section
+                          aria-label={heading}
+                          className="wild-encounter-field-section"
+                          data-field-scope={isZaEncounterTable ? key : undefined}
+                          key={key}
+                        >
                           {heading && key === 'shared' ? (
                             <div className="editable-field-label-row wild-encounter-scope-heading">
                               <h5>{heading}</h5>
@@ -47285,25 +47328,16 @@ function SelectedEncounterPanel({
                           <div className="wild-encounter-field-grid">
                             {groups.map((group) => (
                               <EditorFieldGroup
-                                className={`editable-field-group ${
-                                  isZaEncounterTable &&
-                                  (group.group === 'IVs' ||
-                                    group.group === 'Moves' ||
-                                    group.group === 'Strength Multipliers')
-                                    ? 'za-encounter-field-group-wide'
-                                    : ''
-                                }`}
+                                className="editable-field-group"
                                 key={group.group}
-                                label={group.group === 'Spawner Slot'
-                                  ? (isZaEncounterTable ? t('za.spawnSettings.slotGroup') : translateLiteral('Lot weight'))
-                                  : group.group === 'Spawner Population'
-                                    ? t('za.spawnSettings.populationGroup')
-                                    : group.group === 'Strength Multipliers'
-                                      ? t('za.encounters.strengthen.heading')
-                                      : translateLiteral(group.group)}
-                                headingValue={key === 'slot' && heading && help ? <ContextHelp label={heading}>{help}</ContextHelp> : null}
+                                label={group.label}
+                                headingValue={zaEncounterGroupHelp[group.group] ? (
+                                  <ContextHelp label={group.label}>{zaEncounterGroupHelp[group.group]}</ContextHelp>
+                                ) : null}
                               >
-                                <div className="editable-field-grid">
+                                <div className={isZaEncounterTable && group.group === 'IVs'
+                                  ? 'editable-field-grid wild-encounter-iv-fields'
+                                  : 'editable-field-grid'}>
                                   {group.fields.map((field) => {
                                     const currentValue = getEditableEncounterFieldValue(
                                       encounterSlot,
@@ -47351,6 +47385,8 @@ function SelectedEncounterPanel({
                                         helpGame={editorFamily}
                                         idPrefix="encounter-field"
                                         key={field.field}
+                                        showInlineDisabledReason={!isZaEncounterTable ||
+                                          (field.field !== encounterFormFieldName && !isPokemonIvStatField(field.field))}
                                         onChange={(value) => {
                                           if (!encounterDraftKey) {
                                             return;
@@ -47473,28 +47509,11 @@ function SelectedEncounterPanel({
                                     );
                                   })}
                                 </div>
-                                {group.group === 'Spawner Slot' && isZaEncounterTable ? (
+                                {group.group === 'Spawner Population' && hasInvalidZaAppearanceCountPair ? (
                                   <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {t('za.spawnSettings.slotHelp')}
+                                    <small className="editable-field-error">
+                                      {t('za.spawnSettings.minExceedsMaxError')}
                                     </small>
-                                  </div>
-                                ) : null}
-                                {group.group === 'Spawner Population' && isZaEncounterTable ? (
-                                  <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {encounterSlot &&
-                                      (encounterSlot.appearanceObjectCount ?? 0) > 1
-                                        ? t('za.spawnSettings.populationHelp.many', {
-                                            count: encounterSlot.appearanceObjectCount ?? 0
-                                          })
-                                        : t('za.spawnSettings.populationHelp.one')}
-                                    </small>
-                                    {hasInvalidZaAppearanceCountPair ? (
-                                      <small className="editable-field-error">
-                                        {t('za.spawnSettings.minExceedsMaxError')}
-                                      </small>
-                                    ) : null}
                                   </div>
                                 ) : null}
                                 {group.group === 'Levels' ? (
@@ -47593,26 +47612,11 @@ function SelectedEncounterPanel({
                                     ) : null}
                                   </div>
                                 ) : null}
-                                {group.group === 'Moves' && isZaEncounterTable ? (
+                                {group.group === 'IVs' && isZaEncounterTable &&
+                                getPokemonInstanceIvStatDisabledReason(ivFieldNames[0], encounterFields, selectedPlacementDrafts) ? (
                                   <div className="field-group-action-row za-spawner-field-note">
                                     <small className="editable-field-status">
-                                      {encounterSlot.hasExplicitMoves
-                                        ? t('za.encounters.movesExplicitHelp')
-                                        : t('za.encounters.movesAutomaticHelp')}
-                                    </small>
-                                  </div>
-                                ) : null}
-                                {group.group === 'IVs' && isZaEncounterTable ? (
-                                  <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {t('za.encounters.ivHelp')}
-                                    </small>
-                                  </div>
-                                ) : null}
-                                {group.group === 'Strength Multipliers' && isZaEncounterTable ? (
-                                  <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {t('za.encounters.strengthen.help')}
+                                      {translateLiteral(pokemonInstanceIvLockReason)}
                                     </small>
                                   </div>
                                 ) : null}
@@ -47680,6 +47684,12 @@ function SelectedEncounterPanel({
                             <span>{t('za.encounters.advanced.readOnly')}</span>
                           </div>
                           <dl className="za-encounter-advanced-grid">
+                            {encounterSlot.encounterDataId ? (
+                              <div className="za-encounter-advanced-wide">
+                                <dt>{translateLiteral('Encounter data')}</dt>
+                                <dd>{encounterSlot.encounterDataId}</dd>
+                              </div>
+                            ) : null}
                             <div>
                               <dt>{t('za.encounters.advanced.talentScale')}</dt>
                               <dd>
