@@ -103,8 +103,8 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
   const [closing, setClosing] = useState<string | null>(null);
   const [tablePreference, setTablePreference] = useState(session.tableHeight);
   const [defaultTableHeight, setDefaultTableHeight] = useState(browserVisibleRows ? (browserVisibleRows + 1) * 40 + 2 : 164);
-  const [tableMinimum, setTableMinimum] = useState(80);
-  const [tableMax, setTableMax] = useState(280);
+  const [tableMin, setTableMin] = useState(80);
+  const [automaticTableMax, setAutomaticTableMax] = useState(280);
   const [systemReduce, setSystemReduce] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const reduced = systemReduce || preferences.motion === 'reduce';
   const root = useRef<HTMLDivElement>(null);
@@ -118,8 +118,9 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
   const generation = useRef(0);
   const previous = useRef(active);
   const prefix = useId();
-  const tableMin = Math.min(tableMinimum, tableMax);
-  const tableHeight = Math.max(tableMin, Math.min(tablePreference ?? defaultTableHeight, tableMax));
+  const tableMax = Math.max(automaticTableMax, defaultTableHeight);
+  const automaticTableHeight = Math.min(defaultTableHeight, automaticTableMax);
+  const tableHeight = Math.max(tableMin, Math.min(tablePreference ?? automaticTableHeight, tableMax));
 
   useEffect(() => { onActiveSectionChange?.(active); }, [active, onActiveSectionChange]);
   useLayoutEffect(() => {
@@ -163,9 +164,9 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
         setDefaultTableHeight(Math.ceil(headingHeight + browserVisibleRows * rowHeight + borders + scrollbar));
         minimumTableHeight = Math.ceil(headingHeight + Math.max(rowHeight, firstRowHeight) + borders + scrollbar);
       }
-      setTableMinimum(minimumTableHeight);
-      // Leave room for the selected record below its browser.
-      setTableMax(Math.max(minimumTableHeight, Math.floor(available - fixed - Math.min(220, available * .3))));
+      setTableMin(minimumTableHeight);
+      // Reserve room for the selected record when the browser is sized automatically.
+      setAutomaticTableMax(Math.max(minimumTableHeight, Math.floor(available - fixed - Math.min(220, available * .3))));
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
     const observer = new ResizeObserver(schedule);
@@ -260,6 +261,10 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
     setTablePreference(value);
   };
 
+  const revealResizeHandle = (handle: HTMLDivElement) => {
+    requestAnimationFrame(() => handle.scrollIntoView({ block: 'nearest' }));
+  };
+
   return <div className="sectioned-editor-workspace" data-reduced-motion={reduced || undefined}
     data-record-browser={Boolean(browser) || undefined} data-compact-fields={compactFields || undefined} ref={root}>
     {sessionBar}
@@ -275,6 +280,7 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
             if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
             resizeTable(event.key === 'Home' ? tableMin : event.key === 'End' ? tableMax : tableHeight + (event.key === 'ArrowUp' ? -16 : 16));
+            revealResizeHandle(event.currentTarget);
           }}
           onPointerDown={event => {
             if (event.button !== 0) return;
@@ -286,6 +292,7 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
             const finish = () => {
               handle.removeEventListener('pointermove', move);
               handle.removeEventListener('lostpointercapture', finish);
+              revealResizeHandle(handle);
             };
             handle.addEventListener('pointermove', move);
             handle.addEventListener('lostpointercapture', finish);
