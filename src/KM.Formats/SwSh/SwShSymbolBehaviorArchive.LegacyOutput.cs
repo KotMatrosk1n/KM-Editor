@@ -23,7 +23,7 @@ public sealed partial record SwShSymbolBehaviorArchive
         var originalLayouts = original.SourceEntryLayouts!;
         if (!HasLegacySourcePrefix(data, baseData, originalLayouts))
         {
-            throw new InvalidDataException("Behavior output does not match the base archive required for recovery.");
+            return RecoverRepackedLegacyOutput(data, original, originalLayouts);
         }
 
         var output = new List<byte>(data.ToArray());
@@ -86,6 +86,73 @@ public sealed partial record SwShSymbolBehaviorArchive
             throw new InvalidDataException("No rows match the old Behavior writer layout.");
         }
 
+        return ParseCore(output.ToArray(), legacyRows);
+    }
+
+    private static SwShSymbolBehaviorArchive RecoverRepackedLegacyOutput(
+        ReadOnlySpan<byte> data,
+        SwShSymbolBehaviorArchive original,
+        IReadOnlyList<SourceBehaviorEntryLayout> originalLayouts)
+    {
+        var ranges = new StructuralRangeRegistry();
+        var (entryVectorOffset, entryCount) = ReadEntryVector(data, ranges);
+        if (entryCount == 0 || entryCount != original.Entries.Count)
+        {
+            throw new InvalidDataException("Repacked Behavior output has a different entry count from the selected base archive.");
+        }
+
+        // Older repackers stored the retail string offsets in slots 18 and 32 as integers.
+        // Match the ordered rows and both saved offsets to the base before reusing its strings.
+        var output = new List<byte>(data.ToArray());
+        var legacyRows = new Dictionary<int, SwShSymbolBehaviorEntry>(entryCount);
+        var stringOffsets = new Dictionary<string, int>(StringComparer.Ordinal);
+        var repairedOffsets = new Dictionary<int, int>();
+        ReadOnlySpan<int> stringFields = [18, 32];
+        var layoutChanged = false;
+        foreach (var row in original.Entries)
+        {
+            var elementOffset = checked(entryVectorOffset + sizeof(uint) + (row.Index * sizeof(uint)));
+            var table = ReadEntryTable(data, elementOffset, row.Index, ranges);
+            var internalName = ReadTableString(data, table, 22, required: true, ranges, $"Behavior row {row.Index} internal species name");
+            if (!string.Equals(internalName, row.InternalSpeciesName, StringComparison.Ordinal)
+                || ReadTableUInt64(data, table, 4) != row.Hash1 || ReadTableUInt64(data, table, 5) != row.Hash2
+                || row.MoveTypeSourceOffset <= 0 || ReadTableInt32(data, table, 18) != row.MoveTypeSourceOffset
+                || row.SpecialLeaveSourceOffset <= 0 || ReadTableInt32(data, table, 32) != row.SpecialLeaveSourceOffset)
+            {
+                throw new InvalidDataException($"Repacked Behavior row {row.Index} could not be matched to the selected base archive.");
+            }
+
+            var originalLayout = originalLayouts[row.Index];
+            foreach (var index in stringFields)
+            {
+                var fieldOffset = ReadTableFieldOffset(table, index);
+                layoutChanged |= fieldOffset != originalLayout.GetFieldValueOffset(index) - originalLayout.TableOffset;
+                var value = (string)row.Fields[index].Value;
+                if (!stringOffsets.TryGetValue(value, out var stringOffset))
+                {
+                    stringOffset = AppendString(output, value);
+                    stringOffsets.Add(value, stringOffset);
+                }
+
+                var offset = checked(table.TableOffset + fieldOffset);
+                if (repairedOffsets.TryGetValue(offset, out var previous) && previous != stringOffset)
+                {
+                    throw new InvalidDataException($"Repacked Behavior row {row.Index} shares a string field with a different base value.");
+                }
+
+                repairedOffsets[offset] = stringOffset;
+                PatchUOffset(output, offset, stringOffset);
+            }
+
+            legacyRows.Add(row.Index, row);
+        }
+
+        if (!layoutChanged)
+        {
+            throw new InvalidDataException("Behavior output does not match an older repacked layout.");
+        }
+
+        // Fully validate the repaired archive, including every value and all referenced structures.
         return ParseCore(output.ToArray(), legacyRows);
     }
 

@@ -326,35 +326,8 @@ public sealed partial record SwShSymbolBehaviorArchive(
         ReadOnlySpan<byte> data,
         IReadOnlyDictionary<int, SwShSymbolBehaviorEntry>? legacyRows = null)
     {
-        if (data.Length < sizeof(uint))
-        {
-            throw new InvalidDataException("Symbol behavior archive is too small to contain a FlatBuffer root.");
-        }
-
         var ranges = new StructuralRangeRegistry();
-        ranges.Register(offset: 0, sizeof(uint), "root pointer", "root pointer", allowExactAlias: false);
-        var rootTableOffset = ReadUOffset(data, offset: 0, targetAlignment: sizeof(uint));
-        var rootTable = ReadTableLayout(
-            data,
-            rootTableOffset,
-            "root table",
-            "root table",
-            alignment: sizeof(uint),
-            ranges,
-            [new FieldLayout(0, sizeof(uint), sizeof(uint))]);
-        var entryVectorOffset = ReadTableUOffset(
-            data,
-            rootTable,
-            fieldIndex: 0,
-            required: true,
-            targetAlignment: sizeof(uint));
-        var entryCount = ReadAndRegisterVector(
-            data,
-            entryVectorOffset,
-            elementSize: sizeof(uint),
-            "symbol behavior entry vector",
-            "symbol behavior entry vector",
-            ranges);
+        var (entryVectorOffset, entryCount) = ReadEntryVector(data, ranges);
         var entries = new SwShSymbolBehaviorEntry[entryCount];
         var entryLayouts = new SourceBehaviorEntryLayout[entryCount];
 
@@ -362,15 +335,8 @@ public sealed partial record SwShSymbolBehaviorArchive(
         {
             var vectorElementOffset = checked(
                 entryVectorOffset + sizeof(uint) + (entryIndex * sizeof(uint)));
-            var tableOffset = ReadUOffset(data, vectorElementOffset, targetAlignment: sizeof(uint));
-            var table = ReadTableLayout(
-                data,
-                tableOffset,
-                $"symbol behavior entry {entryIndex}",
-                "symbol behavior entry table",
-                alignment: sizeof(uint),
-                ranges,
-                KnownEntryFieldLayouts);
+            var table = ReadEntryTable(data, vectorElementOffset, entryIndex, ranges);
+            var tableOffset = table.TableOffset;
             var values = new SwShSymbolBehaviorFieldValue[FieldSpecs.Count];
             var fieldValueOffsets = new int[FieldSpecs.Count];
 
@@ -415,6 +381,33 @@ public sealed partial record SwShSymbolBehaviorArchive(
             SourceEntries = CloneEntries(entries),
             RecoveredLegacyRowCount = legacyRows?.Count ?? 0,
         };
+    }
+
+    private static (int Offset, int Count) ReadEntryVector(ReadOnlySpan<byte> data, StructuralRangeRegistry ranges)
+    {
+        if (data.Length < sizeof(uint))
+        {
+            throw new InvalidDataException("Symbol behavior archive is too small to contain a FlatBuffer root.");
+        }
+
+        ranges.Register(offset: 0, sizeof(uint), "root pointer", "root pointer", allowExactAlias: false);
+        var rootTableOffset = ReadUOffset(data, offset: 0, targetAlignment: sizeof(uint));
+        var rootTable = ReadTableLayout(
+            data, rootTableOffset, "root table", "root table", alignment: sizeof(uint), ranges,
+            [new FieldLayout(0, sizeof(uint), sizeof(uint))]);
+        var offset = ReadTableUOffset(data, rootTable, fieldIndex: 0, required: true, targetAlignment: sizeof(uint));
+        var count = ReadAndRegisterVector(
+            data, offset, elementSize: sizeof(uint), "symbol behavior entry vector", "symbol behavior entry vector", ranges);
+        return (offset, count);
+    }
+
+    private static TableLayout ReadEntryTable(
+        ReadOnlySpan<byte> data, int vectorElementOffset, int entryIndex, StructuralRangeRegistry ranges)
+    {
+        var offset = ReadUOffset(data, vectorElementOffset, targetAlignment: sizeof(uint));
+        return ReadTableLayout(
+            data, offset, $"symbol behavior entry {entryIndex}", "symbol behavior entry table",
+            alignment: sizeof(uint), ranges, KnownEntryFieldLayouts);
     }
 
     public byte[] Write()
