@@ -9,6 +9,7 @@ import { canAccessWorkflowSectionForHealth, isWorkflowNavigationVisibleForGame }
 import { useBetaEditorsEnabled } from '../settings/BetaEditorsSettings';
 import { CategoryContextMenu, type CategoryMenuState } from './CategoryContextMenu';
 import { CategoryDiagnostics, CategoryDialog, type CategoryDialogAction } from './CategoryDialogs';
+import { resolveEditorCategoriesForGame } from './categoryLayout';
 import { useEditorCategories } from './categoryPreferences';
 import { useCategoryDragging } from './useCategoryDragging';
 
@@ -18,12 +19,13 @@ export function SidebarCategories(props: AppSidebarProps) {
     hasCriticalWriteOperation, isEditSessionOperationBusy, isSidebarCompact, onNavigate,
     onToggleWorkflowGroup, selectedGame, suppressedActiveWorkflowGroup } = props;
   const { t, translateLiteral } = useLocalization();
-  const { groups, blocked } = useEditorCategories();
+  const { layout, blocked } = useEditorCategories();
   const showBeta = useBetaEditorsEnabled();
   const [menu, setMenu] = useState<CategoryMenuState | null>(null);
   const [dialog, setDialog] = useState<CategoryDialogAction | null>(null);
   const navigationDisabled = isEditSessionOperationBusy || hasCriticalWriteOperation;
-  const visibleGroups = groups.filter(group => group.id !== 'betaEditors' || (canShowWorkflowNavigation && showBeta))
+  const visibleGroups = resolveEditorCategoriesForGame(layout, selectedGame)
+    .filter(group => group.id !== 'betaEditors' || (canShowWorkflowNavigation && showBeta))
     .map(group => ({ ...group, sectionIds: group.sectionIds.filter(sectionId =>
       (sectionId === 'modMerger' ? true : sectionId === 'gameplaySettings' || sectionId === 'cameraControl' || sectionId === 'battleItems' || sectionId === 'cameraHook'
         ? canShowGameplaySettingsNavigation
@@ -32,10 +34,10 @@ export function SidebarCategories(props: AppSidebarProps) {
       && isWorkflowNavigationVisibleForGame(sectionId, selectedGame, availableWorkflowSectionIds)) }))
     .filter(group => group.custom || group.sectionIds.length > 0 || canShowWorkflowNavigation);
   const expand = (id: string) => {
-    const active = groups.find(group => group.id === id)?.sectionIds.includes(activeSection);
-    if ((!expandedWorkflowGroups.has(id) && !active) || suppressedActiveWorkflowGroup === id) onToggleWorkflowGroup(id);
+    const active = visibleGroups.some(group => group.id === id && group.sectionIds.includes(activeSection));
+    if ((!expandedWorkflowGroups.has(id) && !active) || suppressedActiveWorkflowGroup === id) onToggleWorkflowGroup(id, active);
   };
-  const drag = useCategoryDragging(visibleGroups, navigationDisabled || blocked, expand);
+  const drag = useCategoryDragging(visibleGroups, navigationDisabled || blocked, expand, selectedGame);
   return <>
     <CategoryDiagnostics />
     <span className="sr-only" id="category-drag-help">{t('categories.dragHelp')}</span>
@@ -50,7 +52,7 @@ export function SidebarCategories(props: AppSidebarProps) {
         <button {...drag.bindings(group)} aria-describedby={locked ? undefined : 'category-drag-help'}
           aria-expanded={expanded} aria-label={label} className={`nav-group-button${drag.className(group.id)}`}
           data-localization-ignore={group.customName !== undefined ? 'true' : undefined}
-          onClick={() => onToggleWorkflowGroup(group.id)} onContextMenu={event => {
+          onClick={() => onToggleWorkflowGroup(group.id, hasActiveSection)} onContextMenu={event => {
             if (locked) return;
             event.preventDefault();
             if (navigationDisabled || blocked) return;

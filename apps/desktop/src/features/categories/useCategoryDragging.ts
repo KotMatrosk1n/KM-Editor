@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import type { ProjectGame } from '../../bridge/contracts';
 import type { CategoryAction, EditorCategory } from './categoryLayout';
 import { updateEditorCategories } from './categoryPreferences';
 
@@ -8,7 +9,7 @@ type Source = { kind: 'editor' | 'category'; id: string };
 type Target = { key: string; edge: 'before' | 'after' | 'inside'; action: CategoryAction };
 
 export function useCategoryDragging(groups: EditorCategory[], disabled: boolean,
-  onExpand: (id: string) => void) {
+  onExpand: (id: string) => void, game: ProjectGame) {
   const [source, setSource] = useState<Source | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const hover = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -56,7 +57,7 @@ export function useCategoryDragging(groups: EditorCategory[], disabled: boolean,
       if (index + direction < 0 || index + direction >= ids.length) return;
       const beforeId = ids[index + (direction < 0 ? -1 : 2)] ?? null;
       updateEditorCategories(editorId ? { type: 'moveEditor', id, categoryId: category.id, beforeId }
-        : { type: 'moveCategory', id, beforeId });
+        : { type: 'moveCategory', id, beforeId }, game);
     }
     requestAnimationFrame(() => {
       const attribute = editorId ? 'data-category-editor' : 'data-category-id';
@@ -99,7 +100,7 @@ export function useCategoryDragging(groups: EditorCategory[], disabled: boolean,
         const next = destination(event, category, editorId);
         if (next) {
           event.preventDefault();
-          if (updateEditorCategories(next.action) && source?.kind === 'editor') onExpand(category.id);
+          if (updateEditorCategories(next.action, game) && source?.kind === 'editor') onExpand(category.id);
         }
         clear();
       },

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { useSyncExternalStore } from 'react';
+import type { ProjectGame } from '../../bridge/contracts';
 import { changeCategoryLayout, emptyCategoryLayout, parseCategoryLayout, resolveEditorCategories,
   type CategoryAction, type CategoryIssue, type CategoryLayout } from './categoryLayout';
 
@@ -47,7 +48,7 @@ export function reportCategoryIssue(issue: CategoryIssue) {
   notify();
 }
 
-export function updateEditorCategories(action: CategoryAction | { type: 'restore' }): boolean {
+export function updateEditorCategories(action: CategoryAction | { type: 'restore' }, game?: ProjectGame): boolean {
   // Re-read before writing so another window's completed customization is preserved.
   const current = read();
   if (current.blocked && action.type !== 'restore') {
@@ -55,7 +56,7 @@ export function updateEditorCategories(action: CategoryAction | { type: 'restore
     notify();
     return false;
   }
-  const next = action.type === 'restore' ? emptyCategoryLayout : changeCategoryLayout(current.layout, action);
+  const next = action.type === 'restore' ? emptyCategoryLayout : changeCategoryLayout(current.layout, action, game);
   if (typeof next === 'string') { reportCategoryIssue(next); return false; }
   try {
     localStorage.setItem(categoryLayoutStorageKey, JSON.stringify(next));
