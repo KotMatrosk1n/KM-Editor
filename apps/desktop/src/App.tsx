@@ -450,7 +450,6 @@ import {
   TooltipIconVisibilityProvider
 } from './components/TooltipIconVisibility';
 import { CategorySettings } from './features/categories/CategorySettings';
-import { useEditorCategories } from './features/categories/categoryPreferences';
 import { isCustomCategoryId } from './features/categories/categoryLayout';
 import { AppSidebar } from './components/AppSidebar';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
@@ -4023,7 +4022,6 @@ export function App({
     readSidebarCompactPreference
   );
   const [isSidebarOverlayOpen, setIsSidebarOverlayOpen] = useState(false);
-  const { groups: personalizedWorkflowGroups } = useEditorCategories();
   const [suppressedActiveWorkflowGroup, setSuppressedActiveWorkflowGroup] = useState<
     string | null
   >(null);
@@ -7858,11 +7856,7 @@ export function App({
   ]);
 
   const handleToggleWorkflowGroup = useCallback(
-    (groupId: string) => {
-      const isActiveGroup = personalizedWorkflowGroups
-        .find((group) => group.id === groupId)
-        ?.sectionIds.includes(activeSection);
-
+    (groupId: string, isActiveGroup: boolean) => {
       if (isActiveGroup && suppressedActiveWorkflowGroup !== groupId) {
         if (expandedWorkflowGroups.has(groupId)) {
           const nextGroups = new Set(expandedWorkflowGroups);
@@ -7896,8 +7890,6 @@ export function App({
       });
     },
     [
-      personalizedWorkflowGroups,
-      activeSection,
       expandedWorkflowGroups,
       selectedGame,
       suppressedActiveWorkflowGroup

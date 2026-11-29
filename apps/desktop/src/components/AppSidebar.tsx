@@ -29,7 +29,7 @@ export type AppSidebarProps = {
   isSidebarCompact: boolean;
   onNavigate: (section: WorkbenchSection) => void;
   onToggle: () => void;
-  onToggleWorkflowGroup: (groupId: string) => void;
+  onToggleWorkflowGroup: (groupId: string, isActiveGroup: boolean) => void;
   pendingEditCount: number;
   scrollRef: RefObject<HTMLDivElement | null>;
   selectedGame: ProjectGame;

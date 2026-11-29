@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+import type { ProjectGame } from '../../bridge/contracts';
 import type { WorkbenchSection } from '../../workbench/workbenchSections';
 import { workflowNavigationGroups, type WorkflowNavigationGroup } from '../../workflowGameSupport';
 
@@ -99,7 +100,11 @@ export function resolveEditorCategories(
   return groups;
 }
 
-export function changeCategoryLayout(layout: CategoryLayout, action: CategoryAction): CategoryLayout | CategoryIssue {
+export function resolveEditorCategoriesForGame(layout: CategoryLayout, game: ProjectGame): EditorCategory[] {
+  return resolveEditorCategories(layout, workflowNavigationGroups.filter(group => !group.games || group.games.includes(game)));
+}
+
+export function changeCategoryLayout(layout: CategoryLayout, action: CategoryAction, game?: ProjectGame): CategoryLayout | CategoryIssue {
   const groups = resolveEditorCategories(layout);
   const group = groups.find(candidate => candidate.id === action.id);
   if (action.type === 'create' || action.type === 'rename') {
@@ -130,9 +135,16 @@ export function changeCategoryLayout(layout: CategoryLayout, action: CategoryAct
     if (!source || !target) return 'stale';
     if (source.id === 'betaEditors' || target.id === 'betaEditors') return 'locked';
     if (action.beforeId === action.id) return layout;
-    if (action.beforeId !== null && !target.sectionIds.includes(action.beforeId as WorkbenchSection)) return 'stale';
+    let beforeId = action.beforeId as WorkbenchSection | null;
+    if (beforeId !== null && !target.sectionIds.includes(beforeId)) {
+      const visibleTarget = game && resolveEditorCategoriesForGame(layout, game).find(candidate => candidate.id === target.id);
+      if (!visibleTarget || !visibleTarget.sectionIds.includes(beforeId)) return 'stale';
+      // Keep an editor's saved placement when it is temporarily shown in its default category.
+      beforeId = visibleTarget.sectionIds.slice(visibleTarget.sectionIds.indexOf(beforeId) + 1)
+        .find(id => id !== action.id && target.sectionIds.includes(id)) ?? null;
+    }
     source.sectionIds.splice(source.sectionIds.indexOf(action.id as WorkbenchSection), 1);
-    const index = action.beforeId === null ? target.sectionIds.length : target.sectionIds.indexOf(action.beforeId as WorkbenchSection);
+    const index = beforeId === null ? target.sectionIds.length : target.sectionIds.indexOf(beforeId);
     target.sectionIds.splice(index, 0, action.id as WorkbenchSection);
   }
   const knownEditors = new Set(workflowNavigationGroups.flatMap(candidate => candidate.sectionIds));

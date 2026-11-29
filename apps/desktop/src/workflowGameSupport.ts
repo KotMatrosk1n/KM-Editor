@@ -87,6 +87,7 @@ export type WorkflowNavigationGroup = {
     | 'betaEditors';
   label: string;
   labelKey?: string;
+  games?: readonly ProjectGame[];
   sectionIds: WorkbenchSection[];
 };
 
@@ -119,6 +120,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     id: 'mainMissions',
     label: 'Main Missions',
     labelKey: 'workbench.navigation.mainMissions',
+    games: ['za'],
     sectionIds: ['mainMission20']
   },
   {
