@@ -3,7 +3,8 @@
 import { Clapperboard, Save, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { EditSession } from '../../bridge/contracts';
-import type { MainMission20Update, MainMission20Workflow } from '../../bridge/mainMission20Contracts';
+import { readMainMission20PendingPokemon, sameMainMission20Pokemon, type MainMission20Pokemon,
+  type MainMission20Update, type MainMission20Workflow } from '../../bridge/mainMission20Contracts';
 import { ContextHelp } from '../../components/ContextHelp';
 import { EditorFieldGroup } from '../../components/EditorRecordDetails';
 import { EditorSessionBar, EditorSessionBarActions } from '../../components/EditorSessionBar';
@@ -27,7 +28,7 @@ type Props = {
 };
 
 type SlotId = MainMission20Update['slotId'];
-type Drafts = Partial<Record<SlotId, number>>;
+type Drafts = Partial<Record<SlotId, MainMission20Pokemon>>;
 
 export function MainMission20Section({ workflow, session, isEditStarting, isStaging, onStartEditSession,
   onCancelEditSession, onStage, onDirtyStateChange, panelOutput }: Props) {
@@ -36,31 +37,43 @@ export function MainMission20Section({ workflow, session, isEditStarting, isStag
   const [drafts, setDrafts] = useState<Drafts>({});
   const title = t('workbench.section.main-mission-20.label');
   const sceneLabel = t('mainMission20.scene');
+  const speciesLabel = translateLiteral('Species');
+  const formLabel = translateLiteral('Form');
   const revision = workflow?.sourceRevision ?? '';
   const canEdit = workflow?.summary.availability === 'available' && Boolean(workflow.slots.length);
   const pending = session?.pendingEdits.filter(edit => edit.domain === 'workflow.main-mission-20'
-    && edit.field === 'species' && edit.owner === revision) ?? [];
+    && edit.owner === revision) ?? [];
   const slots = (workflow?.slots ?? []).map(slot => {
-    const staged = pending.find(edit => edit.recordId === slot.id)?.newValue;
-    return { ...slot, stagedSpecies: staged ? Number(staged) : slot.species };
+    const edit = pending.find(edit => edit.recordId === slot.id);
+    const staged = edit ? readMainMission20PendingPokemon(edit) : undefined;
+    return { ...slot, staged: staged ?? slot };
   });
   const options = workflow?.speciesOptions ?? [];
   const updates = slots.flatMap(slot => {
-    const species = drafts[slot.id];
-    return species !== undefined && species !== slot.stagedSpecies ? [{ slotId: slot.id, species }] : [];
+    const pokemon = drafts[slot.id];
+    return pokemon && !sameMainMission20Pokemon(pokemon, slot.staged) ? [{ slotId: slot.id, ...pokemon }] : [];
   });
   const dirty = updates.length > 0;
 
   useEffect(() => { onDirtyStateChange(dirty); }, [dirty, onDirtyStateChange]);
   useEffect(() => () => onDirtyStateChange(false), [onDirtyStateChange]);
 
+  const selectPokemon = (slotId: SlotId, pokemon: MainMission20Pokemon, staged: MainMission20Pokemon) => {
+    setDrafts(current => {
+      const next = { ...current };
+      if (!isStaging && sameMainMission20Pokemon(pokemon, staged)) delete next[slotId];
+      else next[slotId] = pokemon;
+      return next;
+    });
+  };
+
   const stage = async () => {
     if (!canEdit || !session || isStaging || !dirty) return;
     if (!await onStage(revision, updates)) return;
     setDrafts(current => {
       const next = { ...current };
-      for (const { slotId, species } of updates) {
-        if (next[slotId] === species) delete next[slotId];
+      for (const update of updates) {
+        if (sameMainMission20Pokemon(next[update.slotId], update)) delete next[update.slotId];
       }
       return next;
     });
@@ -68,7 +81,7 @@ export function MainMission20Section({ workflow, session, isEditStarting, isStag
 
   return (
     <FocusedEditorWorkspace>
-      <section className="panel wide-panel" aria-labelledby={`${id}-heading`}>
+      <section className="panel wide-panel main-mission-20-panel" aria-labelledby={`${id}-heading`}>
         <div className="panel-heading">
           <Clapperboard size={20} aria-hidden="true" />
           <h2 id={`${id}-heading`}>{title}</h2>
@@ -96,29 +109,43 @@ export function MainMission20Section({ workflow, session, isEditStarting, isStag
               <p>{t('mainMission20.sceneHelp')}</p>
             </ContextHelp>
           }>
-            <div className="editable-field-grid main-mission-20-fields">
+            <div className="editor-detail-columns main-mission-20-fields">
               {slots.map(slot => {
-                const inputId = `main-mission-20-${slot.id}`;
+                const inputId = `${id}-${slot.id}`;
                 const label = t(`mainMission20.slot.${slot.id}`);
-                const value = drafts[slot.id] ?? slot.stagedSpecies;
-                const original = options.find(option => option.value === slot.originalSpecies)?.label ?? String(slot.originalSpecies);
+                const value = drafts[slot.id] ?? slot.staged;
+                const forms = options.find(option => option.value === value.species)?.formOptions ?? [];
+                const original = options.find(option => option.value === slot.originalSpecies);
+                const originalForm = original?.formOptions.find(option => option.value === slot.originalForm)?.label
+                  ?? (slot.originalForm === 0 ? 'Base' : `${formLabel} ${slot.originalForm}`);
+                const originalLabel = `${original?.label ?? slot.originalSpecies} (${translateLiteral(originalForm)})`;
                 return (
-                  <div className={`path-field editable-field-control${value !== slot.stagedSpecies ? ' editable-field-changed' : ''}`} key={slot.id}>
-                    <FieldLabel htmlFor={inputId} label={label} help={t('mainMission20.original', { pokemon: original })} />
-                    <SearchableOptionInput ariaLabel={label} id={inputId} disabled={!session || !canEdit}
-                      data-km-source-site="main-mission-20-species" isFiniteCatalog localizeOptions={false}
-                      options={options} value={String(value)} wrapSelectedValue
-                      onChange={next => {
-                        const species = Number(next);
-                        if (!options.some(option => option.value === species)) return;
-                        setDrafts(current => {
-                          const drafts = { ...current };
-                          if (species === slot.stagedSpecies && !isStaging) delete drafts[slot.id];
-                          else drafts[slot.id] = species;
-                          return drafts;
-                        });
-                      }} />
-                  </div>
+                  <EditorFieldGroup key={slot.id} label={label} headingValue={
+                    <ContextHelp label={label}><p>{t('mainMission20.original', { pokemon: originalLabel })}</p></ContextHelp>
+                  }>
+                    <div className="main-mission-20-slot-fields">
+                      <div className={`path-field editable-field-control${value.species !== slot.staged.species ? ' editable-field-changed' : ''}`}>
+                        <FieldLabel htmlFor={`${inputId}-species`} label={speciesLabel} />
+                        <SearchableOptionInput ariaLabel={speciesLabel} id={`${inputId}-species`} disabled={!session || !canEdit}
+                          data-km-source-site="main-mission-20-species" isFiniteCatalog localizeOptions={false}
+                          options={options} value={String(value.species)} wrapSelectedValue
+                          onChange={next => {
+                            const species = options.find(option => String(option.value) === next);
+                            if (!species || species.value === value.species) return;
+                            selectPokemon(slot.id, { species: species.value, form: species.formOptions[0].value }, slot.staged);
+                          }} />
+                      </div>
+                      <div className={`path-field editable-field-control${value.form !== slot.staged.form ? ' editable-field-changed' : ''}`}>
+                        <FieldLabel htmlFor={`${inputId}-form`} label={formLabel} />
+                        <SearchableOptionInput ariaLabel={formLabel} id={`${inputId}-form`} disabled={!session || !canEdit || !forms.length}
+                          data-km-source-site="main-mission-20-form" isFiniteCatalog options={forms}
+                          value={String(value.form)} wrapSelectedValue onChange={next => {
+                            const form = forms.find(option => String(option.value) === next);
+                            if (form) selectPokemon(slot.id, { species: value.species, form: form.value }, slot.staged);
+                          }} />
+                      </div>
+                    </div>
+                  </EditorFieldGroup>
                 );
               })}
             </div>

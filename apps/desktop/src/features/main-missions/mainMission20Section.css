@@ -1,5 +1,28 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+.main-mission-20-panel {
+  container-type: inline-size;
+}
+
 .main-mission-20-fields {
-  margin: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: .6rem;
+}
+
+@container (min-width: 35rem) {
+  .main-mission-20-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 64rem) {
+  .main-mission-20-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.main-mission-20-slot-fields {
+  display: grid;
+  gap: .45rem;
+  padding: .55rem;
 }

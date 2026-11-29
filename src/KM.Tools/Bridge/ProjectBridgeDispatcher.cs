@@ -4930,7 +4930,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
         var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
         var updates = request.Payload.Updates
-            ?.Select(update => update is null ? null : new ZaMainMission20Update(update.SlotId, update.Species)).ToArray();
+            ?.Select(update => update is null ? null : new ZaMainMission20Update(update.SlotId, update.Species, update.Form)).ToArray();
         var result = zaWorkflowService.StageMainMission20(paths, session, request.Payload.SourceRevision, updates);
         return SerializeSuccess(new StageMainMission20Response(EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);

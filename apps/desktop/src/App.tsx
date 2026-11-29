@@ -519,7 +519,8 @@ import { BlueberrySection } from './features/blueberry/BlueberrySection';
 import { type BlueberryUpdate, type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { StarmobilesSection } from './features/starmobiles/StarmobilesSection';
 import { MainMission20Section } from './features/main-missions/MainMission20Section';
-import type { MainMission20Update, MainMission20Workflow } from './bridge/mainMission20Contracts';
+import { mainMission20SlotIdSchema, readMainMission20PendingPokemon, sameMainMission20Pokemon,
+  type MainMission20Update, type MainMission20Workflow } from './bridge/mainMission20Contracts';
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
 import { type StarmobileUpdate, type StarmobilesWorkflow } from './bridge/starmobilesContracts';
@@ -11058,9 +11059,9 @@ export function App({
         const matches = response.session.sessionId === stageSession.sessionId &&
           updates.every(update => {
             const staged = response.session.pendingEdits.find(edit => edit.domain === 'workflow.main-mission-20'
-              && edit.owner === sourceRevision && edit.recordId === update.slotId && edit.field === 'species');
+              && edit.owner === sourceRevision && edit.recordId === update.slotId);
             const slot = mainMission20Workflow.slots.find(slot => slot.id === update.slotId);
-            return (staged ? Number(staged.newValue) : slot?.species) === update.species;
+            return sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
           });
         const diagnostics = [...response.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
@@ -35746,7 +35747,8 @@ type PendingEditDisplayDetails = {
 
 function getPendingEditDisplayDetails(
   edit: PendingEdit,
-  context: PendingEditContext
+  context: PendingEditContext,
+  translateLiteral: (literal: string) => string
 ): PendingEditDisplayDetails {
   const editorLabel = getPendingEditEditorLabel(edit);
   if (edit.owner === 'pla.loose.v1') {
@@ -35971,13 +35973,19 @@ function getPendingEditDisplayDetails(
     }
     case 'workflow.main-mission-20': {
       const slot = edit.recordId;
+      const pokemon = readMainMission20PendingPokemon(edit);
+      const species = context.mainMission20Workflow?.speciesOptions.find(option => option.value === pokemon?.species);
+      const form = species?.formOptions.find(option => option.value === pokemon?.form);
       return createPendingEditDisplayDetails(edit, {
         editorLabel,
-        recordLocalizationKey: slot === 'left' || slot === 'center' || slot === 'right'
+        recordLocalizationKey: mainMission20SlotIdSchema.safeParse(slot).success
           ? `mainMission20.slot.${slot}`
           : undefined,
         fieldLocalizationKey: 'mainMission20.species',
-        newValueLabel: formatPendingOptionValue(edit.newValue, context.mainMission20Workflow?.speciesOptions)
+        newValueLabel: pokemon
+          ? `${species?.label ?? pokemon.species} (${form ? translateLiteral(form.label)
+            : pokemon.form === 0 ? translateLiteral('Base') : `${translateLiteral('Form')} ${pokemon.form}`})`
+          : undefined
       });
     }
     case 'workflow.angeFight':
@@ -37367,7 +37375,7 @@ function formatHistoryChangeSummary(
 ) {
   const edit: PendingEdit = { ...change, sources: [], association: null };
   try {
-    const details = getPendingEditDisplayDetails(edit, context);
+    const details = getPendingEditDisplayDetails(edit, context, translateLiteral);
     if (edit.domain === 'workflow.starmobiles' && (!details.newValueLabel || details.newValueLabel === 'n/a')) {
       return translateLiteral(change.summary);
     }
@@ -58215,7 +58223,7 @@ function ChangesSection({
     section: WorkbenchSection | null;
   }> = [];
   pendingEdits.forEach((edit, index) => {
-    const details = getPendingEditDisplayDetails(edit, pendingEditContext);
+    const details = getPendingEditDisplayDetails(edit, pendingEditContext, translateLiteral);
     const section = getPendingEditSection(edit);
     const groupKey = `${edit.domain}:${section ?? 'none'}:${details.editorLabel}`;
     let group = pendingEditGroups.find((candidate) => candidate.key === groupKey);
