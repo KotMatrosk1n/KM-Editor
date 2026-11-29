@@ -160,6 +160,7 @@
                 ToolTip="{Binding ProgressFile}"
                 Visibility="{Binding ShowProgressFile, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <ProgressBar
+                AutomationProperties.Name="{Binding ProgressScopeLabel}"
                 IsIndeterminate="{Binding IsIndeterminate}"
                 Maximum="100"
                 Minimum="0"

@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Security.Principal;
+using System.Text.Json;
 using KM.Setup.UI.Invocation;
 using WixToolset.BootstrapperApplicationApi;
 using Directory = System.IO.Directory;
@@ -1160,8 +1161,16 @@ internal sealed class BurnEngineAdapter
         {
             if (succeeded && PlannedAction == LaunchAction.Install && !isUpdate)
             {
+                ProgressDetails.BeginArtwork();
                 ActivityChanged?.Invoke(InstallerActivity.Artwork);
-                artworkPending = !await TryDownloadArtworkAsync();
+                try
+                {
+                    artworkPending = !await TryDownloadArtworkAsync();
+                }
+                finally
+                {
+                    ProgressDetails.Finish();
+                }
             }
             relaunchWarning = TryRelaunchAtTerminal();
         }
@@ -1214,6 +1223,7 @@ internal sealed class BurnEngineAdapter
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                RedirectStandardOutput = true,
                 ArgumentList = { "--sync-artwork" },
                 WorkingDirectory = Path.GetDirectoryName(executable)!,
             });
@@ -1222,6 +1232,8 @@ internal sealed class BurnEngineAdapter
                 return false;
             }
 
+            child.OutputDataReceived += OnArtworkProgress;
+            child.BeginOutputReadLine();
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
             try
             {
@@ -1242,6 +1254,24 @@ internal sealed class BurnEngineAdapter
         {
             engine.Log(LogLevel.Standard, $"KM Editor will retry artwork on launch: {exception.Message}");
             return false;
+        }
+    }
+
+    private sealed record ArtworkProgressMessage(long DownloadedBytes, long TotalBytes);
+
+    private void OnArtworkProgress(object sender, DataReceivedEventArgs e)
+    {
+        if (e.Data is not { Length: > 0 and <= 256 } line) return;
+        try
+        {
+            if (JsonSerializer.Deserialize<ArtworkProgressMessage>(line, JsonSerializerOptions.Web) is { } progress)
+            {
+                ProgressDetails.ArtworkProgress(progress.DownloadedBytes, progress.TotalBytes);
+            }
+        }
+        catch (JsonException)
+        {
+            // A line outside the progress protocol has no effect on installation.
         }
     }
 

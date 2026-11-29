@@ -23,6 +23,11 @@ if (mode === 'envelope') {
   if (!/^(artwork|v\d+\.\d+\.\d+)$/.test(tag ?? '')) {
     throw new Error('Supply the client release tag or artwork channel');
   }
+  const { version, catalogSha256 } = JSON.parse(readFileSync(resolve(root, 'apps/desktop/artwork-version.json'), 'utf8'));
+  if (typeof version !== 'string' || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(version) ||
+      version.split('.').some(part => Number(part) > 0xffffffff)) {
+    throw new Error('Set an artwork version in major.minor.patch format in apps/desktop/artwork-version.json');
+  }
   mkdirSync(destination, { recursive: true });
   const temporary = resolve(destination, 'artwork.pack.tmp');
   const file = openSync(temporary, 'wx');
@@ -50,9 +55,14 @@ if (mode === 'envelope') {
     closeSync(file);
   }
   if (files.length === 0 || offset > 512 * 1024 * 1024) throw new Error('Unsupported artwork pack size');
+  const catalogDigest = createHash('sha256').update(JSON.stringify(files)).digest('hex');
+  if (catalogDigest !== catalogSha256) {
+    rmSync(temporary);
+    throw new Error('Artwork catalog changed. Set a new version and record catalog SHA256 ' + catalogDigest + ' in apps/desktop/artwork-version.json');
+  }
   const pack = 'artwork-' + hash.digest('hex') + '.pack';
   renameSync(temporary, resolve(destination, pack));
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  writeFileSync(manifestPath, JSON.stringify({ revision: Date.now(), tag, pack, sourceCommit, files }));
+  writeFileSync(manifestPath, JSON.stringify({ revision: Date.now(), version, tag, pack, sourceCommit, files }));
   console.log('Packed ' + files.length + ' artwork files (' + offset + ' bytes)');
 }

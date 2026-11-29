@@ -693,6 +693,7 @@ import {
 } from './features/type-chart/TypeChartSection';
 import { AngeFightSection } from './features/ange-fight/AngeFightSection';
 import { formatBagHookStatus, formatFileState, formatSourceLayer } from './utils/workflowFormatters';
+import { formatByteSize } from './utils/formatByteSize';
 import { calculatePendingPayloadSha256 } from './utils/pendingPayloadHash';
 import { getSectionWikiUrl } from './wikiLinks';
 import {
@@ -67910,24 +67911,6 @@ function resolveOutputRootCreationPath(
 
 function formatByteCount(value: number, formatLocale: string) {
   return `${value.toLocaleString(formatLocale)} bytes`;
-}
-
-function formatByteSize(value: number, formatLocale: string) {
-  const absoluteValue = Math.max(0, value);
-  if (absoluteValue < 1024) {
-    return `${absoluteValue.toLocaleString(formatLocale)} B`;
-  }
-
-  const units = ['KB', 'MB', 'GB', 'TB'] as const;
-  let size = absoluteValue / 1024;
-  let unitIndex = 0;
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-
-  const maximumFractionDigits = size >= 10 || unitIndex === 0 ? 0 : 1;
-  return `${size.toLocaleString(formatLocale, { maximumFractionDigits })} ${units[unitIndex]}`;
 }
 
 function formatCacheSizeLabel(

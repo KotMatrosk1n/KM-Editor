@@ -13,7 +13,8 @@ internal sealed record InstallerProgressSnapshot(
     int? PackagePercent = null,
     int? CachePercent = null,
     bool RollingBack = false,
-    long LastUpdate = 0);
+    long LastUpdate = 0,
+    int? ArtworkPercent = null);
 
 // Burn can report thousands of file callbacks per second. Keep only the latest
 // snapshot so the UI can sample it without queuing one dispatcher call per file.
@@ -25,6 +26,7 @@ internal sealed class InstallerProgressDetails
     private string? action;
     private bool caching;
     private bool executing;
+    private bool downloadingArtwork;
 
     public InstallerProgressSnapshot Snapshot
     {
@@ -36,7 +38,7 @@ internal sealed class InstallerProgressDetails
         lock (gate)
         {
             packageId = action = null;
-            caching = executing = false;
+            caching = executing = downloadingArtwork = false;
             snapshot = new(LastUpdate: Stopwatch.GetTimestamp());
         }
     }
@@ -76,11 +78,28 @@ internal sealed class InstallerProgressDetails
 
     public void Finish()
     {
+        Reset();
+    }
+
+    public void BeginArtwork()
+    {
         lock (gate)
         {
             caching = executing = false;
+            downloadingArtwork = true;
             packageId = action = null;
             snapshot = new(LastUpdate: Stopwatch.GetTimestamp());
+        }
+    }
+
+    public void ArtworkProgress(long bytes, long total)
+    {
+        lock (gate)
+        {
+            if (!downloadingArtwork || total <= 0 || bytes < snapshot.Bytes || bytes > total ||
+                (snapshot.TotalBytes != 0 && snapshot.TotalBytes != total)) return;
+            var percent = bytes == total ? 100 : Math.Min(99, (int)(100.0 * bytes / total));
+            snapshot = new(Bytes: bytes, TotalBytes: total, ArtworkPercent: percent, LastUpdate: Stopwatch.GetTimestamp());
         }
     }
 

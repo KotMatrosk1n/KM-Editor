@@ -1,5 +1,8 @@
 {
   "keys": {
+    "settings.artwork.install": "Update für Illustrationen installieren",
+    "settings.artwork.available": "Illustrationen {version} sind verfügbar ({size}).",
+    "settings.artwork.downloading": "Illustrationen werden heruntergeladen…",
     "settings.artwork.title": "Illustrationen",
     "settings.artwork.description": "Verwalte die auf diesem Gerät gespeicherten Pokémon-Illustrationen.",
     "settings.artwork.check": "Nach Aktualisierungen für Illustrationen suchen",

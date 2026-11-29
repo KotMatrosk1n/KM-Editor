@@ -21,7 +21,8 @@ internal sealed partial class InstallerViewModel
     public bool ShowProgressFile => ProgressFile.Length != 0;
     public string ElapsedText => elapsedText;
     public string LastUpdateText => lastUpdateText;
-    public string ProgressScopeLabel => strings[progressSnapshot.PackagePercent.HasValue
+    public string ProgressScopeLabel => strings[activity == InstallerActivity.Artwork
+        ? "ProgressArtworkScope" : progressSnapshot.PackagePercent.HasValue
         ? "ProgressPackageScope" : progressSnapshot.CachePercent.HasValue ? "ProgressCacheScope" : "CurrentPackageLabel"];
 
     public string ProgressDetail => progressSnapshot.TotalBytes > 0
@@ -59,8 +60,12 @@ internal sealed partial class InstallerViewModel
         var latest = adapter.ProgressDetails.Snapshot;
         // Show the measured preparation or current package percentage, with an
         // explicit scope label. Burn's bundle ticks can stay at 50 throughout MSI.
-        if (!completionPending) ProgressPercent = Math.Clamp(
-            latest.PackagePercent ?? latest.CachePercent ?? Volatile.Read(ref reportedProgressPercent), 0, 99);
+        if (!completionPending)
+        {
+            ProgressPercent = activity == InstallerActivity.Artwork
+                ? latest.ArtworkPercent ?? 0
+                : Math.Clamp(latest.PackagePercent ?? latest.CachePercent ?? Volatile.Read(ref reportedProgressPercent), 0, 99);
+        }
         if (latest != progressSnapshot)
         {
             var previous = progressSnapshot;
@@ -86,7 +91,8 @@ internal sealed partial class InstallerViewModel
             {
                 OnPropertyChanged(nameof(ProgressScopeLabel));
             }
-            if (latest.RollingBack != previous.RollingBack)
+            if (latest.RollingBack != previous.RollingBack ||
+                latest.ArtworkPercent.HasValue != previous.ArtworkPercent.HasValue)
             {
                 OnPropertyChanged(nameof(IsIndeterminate));
                 OnPropertyChanged(nameof(ShowProgressPercentage));

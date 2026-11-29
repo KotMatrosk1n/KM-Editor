@@ -1,5 +1,8 @@
 {
   "keys": {
+    "settings.artwork.install": "Install Artwork Update",
+    "settings.artwork.available": "Artwork {version} is available ({size}).",
+    "settings.artwork.downloading": "Downloading artwork…",
     "settings.artwork.title": "Artwork",
     "settings.artwork.description": "Manage the Pokémon artwork stored on this device.",
     "settings.artwork.check": "Check for Artwork Updates",

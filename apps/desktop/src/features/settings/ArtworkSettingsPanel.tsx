@@ -1,13 +1,32 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
-import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
-import { Image } from 'lucide-react';
+import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { Download, Image, RefreshCw } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
+import { LoadingProgress } from '../../components/LoadingProgress';
+import { Metric } from '../../components/workflowPanels';
 import { useLocalization } from '../../localization';
+import { formatByteSize } from '../../utils/formatByteSize';
 
 const listeners = new Set<() => void>();
-type ArtworkStatus = 'idle' | 'checking' | 'current' | 'updated' | 'failed';
-let snapshot: { revision: number; status: ArtworkStatus } = { revision: 0, status: 'idle' };
+type ArtworkProgress = { downloadedBytes: number; totalBytes: number };
+type ArtworkSyncResult = {
+  downloaded: number;
+  pendingBytes: number;
+  installedVersion: string | null;
+  availableVersion: string | null;
+  failed: boolean;
+};
+type ArtworkStatus =
+  | { kind: 'idle' | 'current' | 'updated' }
+  | { kind: 'checking' | 'failed'; installing: boolean }
+  | { kind: 'available'; pendingBytes: number; version: string }
+  | { kind: 'downloading'; progress: ArtworkProgress };
+let snapshot: { revision: number; status: ArtworkStatus; installedVersion: string | null } = {
+  revision: 0,
+  status: { kind: 'idle' },
+  installedVersion: null
+};
 let operation: Promise<void> | undefined;
 
 function subscribe(listener: () => void) {
@@ -23,24 +42,37 @@ function getRevision() {
   return snapshot.revision;
 }
 
-function publish(status: ArtworkStatus, refreshImages = false) {
-  snapshot = { revision: snapshot.revision + Number(refreshImages), status };
+function publish(status: ArtworkStatus, refreshImages = false, installedVersion = snapshot.installedVersion) {
+  snapshot = { revision: snapshot.revision + Number(refreshImages), status, installedVersion };
   listeners.forEach((listener) => listener());
 }
 
-function synchronize(onlyAfterUpdate: boolean) {
+function synchronize(mode: 'automatic' | 'check' | 'install') {
   if (!usesArtworkCache || operation) return;
-  publish('checking');
-  operation = invoke<{ downloaded: number }>('sync_artwork', { onlyAfterUpdate })
-    .then(({ downloaded }) => publish(downloaded ? 'updated' : 'current', downloaded > 0))
-    .catch(() => publish('failed', true))
+  const installing = mode !== 'check';
+  publish({ kind: 'checking', installing });
+  const progress = new Channel<ArtworkProgress>((update) => {
+    if (operation === request) publish({ kind: 'downloading', progress: update });
+  });
+  const request = invoke<ArtworkSyncResult>('sync_artwork', {
+    onlyAfterUpdate: mode === 'automatic',
+    checkOnly: !installing,
+    progress
+  })
+    .then(({ downloaded, pendingBytes, installedVersion, availableVersion, failed }) => {
+      if (failed) publish({ kind: 'failed', installing }, installing, installedVersion);
+      else if (availableVersion) publish({ kind: 'available', pendingBytes, version: availableVersion }, false, installedVersion);
+      else publish({ kind: downloaded ? 'updated' : 'current' }, downloaded > 0, installedVersion);
+    })
+    .catch(() => publish({ kind: 'failed', installing }, installing))
     .finally(() => { operation = undefined; });
+  operation = request;
 }
 
 export const usesArtworkCache = !import.meta.env.DEV && isTauri();
 
 export function useInitialArtworkSync() {
-  useEffect(() => { synchronize(true); }, []);
+  useEffect(() => { synchronize('automatic'); }, []);
 }
 
 export function useArtworkRevision() {
@@ -56,9 +88,19 @@ export function artworkUrl(path: string, revision: number) {
 }
 
 export function ArtworkSettingsPanel() {
-  const { t } = useLocalization();
-  const { status } = useSyncExternalStore(subscribe, getSnapshot);
+  const { t, formatLocale, translateLiteral } = useLocalization();
+  const { status, installedVersion } = useSyncExternalStore(subscribe, getSnapshot);
   if (!usesArtworkCache) return null;
+
+  const { kind } = status;
+  const busy = kind === 'checking' || kind === 'downloading';
+  const installing = kind === 'available' || kind === 'downloading' ||
+    ((kind === 'checking' || kind === 'failed') && status.installing);
+  const buttonLabel = busy ? translateLiteral(kind === 'checking' ? 'Checking' : 'Downloading') :
+    t(installing ? 'settings.artwork.install' : 'settings.artwork.check');
+  const ActionIcon = installing ? Download : RefreshCw;
+  const statusStyle = kind === 'failed' ? 'error' : kind === 'available' ? 'available' : 'upToDate';
+  const progress = kind === 'downloading' ? status.progress : undefined;
 
   return (
     <section aria-labelledby="artwork-settings-heading" className="settings-subsection">
@@ -69,10 +111,31 @@ export function ArtworkSettingsPanel() {
           <p>{t('settings.artwork.description')}</p>
         </div>
       </div>
-      <button className="secondary-button" type="button" disabled={status === 'checking'} onClick={() => synchronize(false)}>
-        {t('settings.artwork.check')}
-      </button>
-      <p role="status">{status === 'idle' ? '' : t('settings.artwork.' + status)}</p>
+      <div className="settings-summary">
+        <Metric label="Installed version" value={installedVersion ?? 'Unknown'} valueIsRaw={installedVersion !== null} />
+        <button className="primary-button" type="button" disabled={busy}
+          onClick={() => synchronize(installing ? 'install' : 'check')}>
+          <ActionIcon aria-hidden="true" size={18} />
+          <span>{buttonLabel}</span>
+        </button>
+        {!busy && kind !== 'idle' ? (
+          <p className={`update-status update-status-${statusStyle}`} role={kind === 'failed' ? 'alert' : 'status'}>
+            {kind === 'available'
+              ? t('settings.artwork.available', {
+                version: status.version, size: formatByteSize(status.pendingBytes, formatLocale)
+              })
+              : t(`settings.artwork.${kind}`)}
+          </p>
+        ) : null}
+      </div>
+      {busy ? (
+        <LoadingProgress className="is-compact"
+          label={t(progress ? 'settings.artwork.downloading' : 'settings.artwork.checking')}
+          completed={progress?.downloadedBytes} total={progress?.totalBytes}
+          countLabel={progress
+            ? `${formatByteSize(progress.downloadedBytes, formatLocale)} / ${formatByteSize(progress.totalBytes, formatLocale)}`
+            : undefined} />
+      ) : null}
     </section>
   );
 }
