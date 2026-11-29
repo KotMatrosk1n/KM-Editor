@@ -53,8 +53,10 @@ public static class ZaBridgeMapper
 {
     public static MainMission20WorkflowDto ToDto(ZaMainMission20Workflow workflow) =>
         new(ToDto(workflow.Summary), workflow.SourceRevision, workflow.MissionTitle,
-            workflow.Slots.Select(slot => new MainMission20SlotDto(slot.Id, slot.Species, slot.OriginalSpecies)).ToArray(),
-            workflow.SpeciesOptions.Select(option => new MainMission20SpeciesOptionDto(option.Value, option.Label)).ToArray(),
+            workflow.Slots.Select(slot => new MainMission20SlotDto(slot.Id, slot.Pokemon.Species, slot.Pokemon.Form,
+                slot.OriginalPokemon.Species, slot.OriginalPokemon.Form)).ToArray(),
+            workflow.SpeciesOptions.Select(option => new MainMission20SpeciesOptionDto(option.Value, option.Label,
+                option.FormOptions.Select(form => new MainMission20FormOptionDto(form.Value, form.Label)).ToArray())).ToArray(),
             workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
 
     public static LoadFashionUnlockWorkflowResponse ToDto(ZaFashionUnlockWorkflow workflow)

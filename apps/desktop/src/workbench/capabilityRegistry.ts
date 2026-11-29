@@ -490,7 +490,7 @@ export const workbenchCapabilityRegistry = [
   workflow({
     id: 'mainMission20',
     label: 'Main Mission 20',
-    description: 'Replace the Pokémon in the Old Building entrance cutscene.',
+    description: 'Replace the Pokémon in the Old Building cutscenes.',
     domain: 'workflow.main-mission-20',
     games: ['za'],
     icon: Clapperboard
