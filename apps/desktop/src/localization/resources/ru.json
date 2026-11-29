@@ -1,5 +1,8 @@
 {
   "keys": {
+    "settings.artwork.install": "Установить обновление иллюстраций",
+    "settings.artwork.available": "Доступна версия иллюстраций {version} ({size}).",
+    "settings.artwork.downloading": "Загрузка иллюстраций…",
     "settings.artwork.title": "Иллюстрации",
     "settings.artwork.description": "Управляйте иллюстрациями покемонов, сохранёнными на этом устройстве.",
     "settings.artwork.check": "Проверить обновления иллюстраций",

@@ -169,7 +169,7 @@ internal sealed partial class InstallerViewModel : ObservableObject
         private set => SetProperty(ref description, value);
     }
 
-    public string CurrentPackage => string.IsNullOrWhiteSpace(currentPackageName)
+    public string CurrentPackage => activity == InstallerActivity.Artwork || string.IsNullOrWhiteSpace(currentPackageName)
         ? GetActivityStatus()
         : strings.Format("StatusWithPackage", GetActivityStatus(), currentPackageName);
 
@@ -257,7 +257,9 @@ internal sealed partial class InstallerViewModel : ObservableObject
 
     public bool IsIndeterminate => Phase is InstallerPhase.Initializing or InstallerPhase.Detecting or
         InstallerPhase.Planning or InstallerPhase.Cancelling || progressSnapshot.RollingBack ||
-        Phase == InstallerPhase.Finalizing && !completionPending;
+        (activity == InstallerActivity.Artwork
+            ? !progressSnapshot.ArtworkPercent.HasValue
+            : Phase == InstallerPhase.Finalizing && !completionPending);
 
     public bool ShowProgressPercentage => ShowProgressPage && !IsIndeterminate;
 
@@ -366,7 +368,11 @@ internal sealed partial class InstallerViewModel : ObservableObject
         Dispatch(() =>
         {
             activity = value;
+            if (value == InstallerActivity.Artwork) RefreshProgress();
             OnPropertyChanged(nameof(CurrentPackage));
+            OnPropertyChanged(nameof(ProgressScopeLabel));
+            OnPropertyChanged(nameof(IsIndeterminate));
+            OnPropertyChanged(nameof(ShowProgressPercentage));
             RefreshCopy();
         });
     }
@@ -591,7 +597,8 @@ internal sealed partial class InstallerViewModel : ObservableObject
             InstallerActivity.Planning => $"StatusPlanning{GetOperationName()}",
             InstallerActivity.Caching => $"StatusCaching{GetOperationName()}",
             InstallerActivity.Executing => $"StatusExecuting{GetOperationName()}",
-            InstallerActivity.Artwork => "StatusDownloadingArtwork",
+            InstallerActivity.Artwork => progressSnapshot.ArtworkPercent.HasValue
+                ? "StatusDownloadingArtwork" : "StatusCheckingArtwork",
             InstallerActivity.Finalizing => $"StatusFinalizing{GetOperationName()}",
             InstallerActivity.Cancelling => "StatusCancelling",
             _ => "StatusInitializing",

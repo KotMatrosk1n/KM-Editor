@@ -1,5 +1,8 @@
 {
   "keys": {
+    "settings.artwork.install": "安装图像更新",
+    "settings.artwork.available": "图像版本 {version} 已可用（{size}）。",
+    "settings.artwork.downloading": "正在下载图像…",
     "settings.artwork.title": "宝可梦图像",
     "settings.artwork.description": "管理存储在此设备上的宝可梦图像。",
     "settings.artwork.check": "检查图像更新",
