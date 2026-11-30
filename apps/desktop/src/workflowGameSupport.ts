@@ -156,6 +156,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'heldItemChance',
       'gameOptions',
       'gameplayRules',
+      'gameplaySettings',
       'fashionUnlock',
       'gymUniformRemoval',
       'hyperspaceBypass',
@@ -166,7 +167,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     id: 'betaEditors',
     label: 'Beta Editors',
     labelKey: 'workbench.navigation.betaEditors',
-    sectionIds: ['gameplaySettings', 'cameraControl', 'battleItems', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper', 'summaryStats']
+    sectionIds: ['cameraControl', 'battleItems', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper', 'summaryStats']
   }
 ];
 

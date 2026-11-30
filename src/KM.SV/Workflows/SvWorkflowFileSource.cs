@@ -1366,10 +1366,11 @@ internal sealed class SvWorkflowFileSource
                         ToOutputRelativePath(TmMachine.SvTmMachineControlsWorkflowService.MaterialTrackingScriptPath, outputMode),
                         StringComparison.OrdinalIgnoreCase));
             var isSharedDialogueWrite = mutation.Bytes is not null
-                && Blueberry.SvSnacksworthDialogue.VirtualPaths.Concat(SummaryStats.SvSummaryStatsMessages.VirtualPaths).Any(path => string.Equals(
-                    relativePath.Value,
-                    ToOutputRelativePath(path, outputMode),
-                    StringComparison.OrdinalIgnoreCase));
+                && (Blueberry.SvSnacksworthDialogue.VirtualPaths.Concat(SummaryStats.SvSummaryStatsMessages.VirtualPaths).Any(path => string.Equals(
+                        relativePath.Value, ToOutputRelativePath(path, outputMode), StringComparison.OrdinalIgnoreCase))
+                    || Data.SvGameTextLanguage.SupportedMessageLanguages.Any(language => string.Equals(
+                        relativePath.Value, ToOutputRelativePath($"message/dat/{language}/common/option.dat", outputMode),
+                        StringComparison.OrdinalIgnoreCase)));
             var ownership = new OwnedTarget(
                 GameFamily.ScarletViolet,
                 new OwnedTargetAddress(relativePath),

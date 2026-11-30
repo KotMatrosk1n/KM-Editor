@@ -74,6 +74,7 @@ public static class KmCommandNames
     public const string StageTmMaterialVisibility = "tmMachineControls.materialVisibility.stage";
     public const string LoadSummaryStats = "summary-stats.load";
     public const string StageSummaryStats = "summary-stats.setting.stage";
+    public const string StageSvGameplaySettings = "sv.gameplaySettings.stage";
 
     public const string LoadBlueberry = "blueberry.load";
     public const string StageBlueberry = "blueberry.fields.stage";

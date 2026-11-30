@@ -551,6 +551,8 @@ bool ResolveGuestFilesystem(const ModuleRange* modules, size_t module_count,
         modules, module_count, "_ZN2nn2fs9FlushFileENS0_10FileHandleE"));
     api.close_file = reinterpret_cast<decltype(api.close_file)>(ResolveGuestExport(
         modules, module_count, "_ZN2nn2fs9CloseFileENS0_10FileHandleE"));
+    api.create_file = reinterpret_cast<decltype(api.create_file)>(ResolveGuestExport(
+        modules, module_count, "_ZN2nn2fs10CreateFileEPKcl"));
     if (api.mount_sd == nullptr || api.open_file == nullptr || api.read_file == nullptr
         || api.write_file == nullptr || api.get_file_size == nullptr
         || api.flush_file == nullptr || api.close_file == nullptr) {

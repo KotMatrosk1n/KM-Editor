@@ -1076,6 +1076,11 @@ public sealed class SvTextWorkflowService
                     layeredOverrides,
                     Path.Combine(project.Paths.OutputRootPath, "romfs"),
                     language);
+                AddLooseMessageCandidates(
+                    effectiveCandidates,
+                    layeredOverrides,
+                    Path.Combine(project.Paths.OutputRootPath, SvWorkflowFileSource.TrinityModManagerRomFsDirectory),
+                    language);
             }
 
             if (outputArchive is not null)

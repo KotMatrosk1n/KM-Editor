@@ -698,6 +698,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.StageTmMaterialVisibility => DispatchStageTmMaterialVisibility(requestJson),
                 KmCommandNames.LoadSummaryStats => DispatchSummaryStats(requestJson, false),
                 KmCommandNames.StageSummaryStats => DispatchSummaryStats(requestJson, true),
+                KmCommandNames.StageSvGameplaySettings => DispatchStageSvGameplaySettings(requestJson),
                 KmCommandNames.LoadBlueberry => DispatchBlueberry(requestJson, false),
                 KmCommandNames.StageBlueberry => DispatchBlueberry(requestJson, true),
                 KmCommandNames.LoadStarmobiles => DispatchStarmobiles(requestJson, false),
@@ -6154,6 +6155,16 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         return SerializeSuccess(response, request.RequestId);
     }
 
+    private string DispatchStageSvGameplaySettings(string requestJson)
+    {
+        var request = DeserializeRequest<StageSvGameplaySettingsRequest>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var session = EditSessionBridgeMapper.ToCore(request.Payload.Session);
+        session = inGameSettingsPackageApplicationService.SharedOutput.StageSvChangeAsync(
+            paths, request.Payload.Paths, session, request.Payload).GetAwaiter().GetResult();
+        return SerializeSuccess(new StageSvGameplaySettingsResponse(EditSessionBridgeMapper.ToDto(session)), request.RequestId);
+    }
+
     private string DispatchValidateEditSession(string requestJson)
     {
         var request = DeserializeRequest<ValidateEditSessionRequest>(requestJson);
@@ -6170,6 +6181,13 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                     outputMode),
                 () =>
                 {
+                    if (SharedGameplayMenuApplicationService.HasSvChanges(session))
+                    {
+                        var plan = CreateChangePlanForSession(paths, session, GetBoundOutputMode(session));
+                        return SerializeSuccess(new ValidateEditSessionResponse(EditSessionBridgeMapper.ToDto(session), plan.CanApply,
+                            plan.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+                    }
+
                     if (paths.SelectedGame == ProjectGame.PLA)
                     {
                         var plan = plaWorkflowService.CreateChangePlan(paths, session);
@@ -6223,6 +6241,9 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         EditSession session,
         ChangePlanOutputModeDto? outputMode)
     {
+        if (SharedGameplayMenuApplicationService.HasSvChanges(session))
+            return inGameSettingsPackageApplicationService.SharedOutput.CreateSvChangePlanAsync(
+                paths, ProjectBridgeMapper.ToDto(paths), session, outputMode).GetAwaiter().GetResult();
         if (outputMode == ChangePlanOutputModeDto.ZaRecomp && !IsPokemonLegendsZA(paths))
             return InvalidGuidedChangePlan(session, "ZA Recomp output requires Pokemon Legends Z-A.");
         if (paths.SelectedGame == ProjectGame.PLA) return CreatePlaChangePlan(paths, session, outputMode);
@@ -6449,7 +6470,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                     paths,
                     candidate,
                     outputMode),
-                () => paths.SelectedGame == ProjectGame.PLA
+                () => SharedGameplayMenuApplicationService.HasSvChanges(session)
+                    ? inGameSettingsPackageApplicationService.SharedOutput.ApplySvChangePlanAsync(
+                        paths, request.Payload.Paths, session, request.Payload.OutputMode, changePlan).GetAwaiter().GetResult()
+                    : paths.SelectedGame == ProjectGame.PLA
                     ? plaWorkflowService.ApplyChangePlan(paths, session, changePlan)
                     : isPokemonLegendsZA
                     ? zaWorkflowService.ApplyChangePlan(
@@ -8826,6 +8850,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageTmMaterialVisibility or
             KmCommandNames.LoadSummaryStats or
             KmCommandNames.StageSummaryStats or
+            KmCommandNames.StageSvGameplaySettings or
             KmCommandNames.LoadBlueberry or
             KmCommandNames.StageBlueberry or
             KmCommandNames.LoadStarmobiles or

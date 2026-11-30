@@ -8,8 +8,8 @@ using KM.Formats.Lua;
 namespace KM.SV.RuntimeSettings;
 
 /// <summary>
-/// Adds three calls to KM-owned helpers at the stable construction, load, and
-/// apply boundaries of the retail Scarlet/Violet 4.0.0 Options menu. The helper
+/// Adds calls to KM-owned helpers at Options boundaries and script startup
+/// in retail Scarlet/Violet 4.0.0. The helper
 /// implementations are registered by the matching runtime module; this class
 /// only performs the deterministic ROMFS bytecode transform.
 /// </summary>
@@ -21,6 +21,8 @@ public static class SvGameplayOptionsLuaTransformer
     public const string VanillaSourceSha256 =
         "C1A4F4E2625912CF0B739A642A79BA3357DF0557A544B92DA22A6CB139DE2815";
     public const string DerivedSourceSha256 =
+        "A6996F45EDF909F38416B17D2E98C1139CA6BF589CA5E389FBE59A679C0B99A3";
+    internal const string PreviousDerivedSourceSha256 =
         "59566A4F2E9E686D89A8655A5604CAE99C28FA34BBF10852F358807A7C9006F2";
 
     private const int ExpectedRootChildCount = 30_829;
@@ -29,6 +31,29 @@ public static class SvGameplayOptionsLuaTransformer
         Convert.FromHexString(VanillaSourceSha256);
     private static readonly byte[] DerivedSourceHash =
         Convert.FromHexString(DerivedSourceSha256);
+
+    private static readonly TargetPrototype ProgressionStartup = new(
+        Name: "progression startup",
+        RootChildIndex: 30_822,
+        RawOffset: 0xBB5C94,
+        RawLength: 632_570,
+        RawSha256: "C073E218C048B9ABCFAD2FCB7A2BF6C19E2A069E342EAF3409FD8B0C06DABC57",
+        LineDefined: 467_667,
+        LastLineDefined: 477_675,
+        NumParams: 0,
+        MaxStackSize: 60,
+        CodeCount: 73_219,
+        ConstantCount: 8_870,
+        UpvalueCount: 16,
+        ChildCount: 1_341,
+        CodeSha256: "779773AE852DE83E4FB84881BD093D61681BEF576D33302B467B0DB7052B1DF3",
+        InsertionProgramCounter: 1,
+        ExpectedPreviousInstruction: 0x0100800F,
+        ExpectedNextInstruction: 0x0200808F,
+        HelperGlobal: "KMGameplayProgressionInstall",
+        // GETUPVAL R0 _ENV; LOADK R1 helper; GETTABLE R0 R0 R1; CALL R0.
+        InsertedInstructions: [0x00020009, 0x11530083, 0x0100000C, 0x01010044],
+        AllowsJumpToInsertion: false);
 
     private static readonly TargetPrototype[] Targets =
     [
@@ -95,29 +120,56 @@ public static class SvGameplayOptionsLuaTransformer
             HelperGlobal: "KMGameplayOptionsApply",
             InsertedInstructions: [0x1B00018B, 0x00000200, 0x010201C4],
             AllowsJumpToInsertion: true),
+        ProgressionStartup,
     ];
 
     public static bool IsSupportedVanillaSource(ReadOnlySpan<byte> sourceBytes) =>
         SourceHashMatches(sourceBytes);
+
+    public static byte[] RemoveSupportedSource(byte[] source)
+    {
+        if (!Workflows.SvSharedScript.Read(source).HasGameplayOptions) return source;
+
+        var chunk = Lua54BinaryChunk.Parse(source);
+        var children = chunk.Root.Children.ToArray();
+        foreach (var target in Targets)
+        {
+            var patched = children[target.RootChildIndex];
+            if (target == ProgressionStartup && patched.Code.Count == target.CodeCount)
+                continue; // Earlier releases did not install the progression startup hook.
+
+            var restored = RestorePrototype(patched, target);
+            ValidateBasePrototype(restored, target);
+            ValidatePatchedPrototype(patched, restored, target);
+            children[target.RootChildIndex] = restored;
+        }
+        return chunk.WithRoot(chunk.Root.WithChildren(children)).Serialize();
+    }
 
     /// <summary>Adds menu hooks while preserving the supported shared script editors.</summary>
     public static byte[] TransformSupportedSource(byte[] sourceBytes)
     {
         if (IsSupportedVanillaSource(sourceBytes)) return TransformVanillaSource(sourceBytes);
         var current = TitanSwapper.SvTitanSwapperScript.Remove(sourceBytes);
-        if (current.HasGameplayOptions) return sourceBytes.ToArray();
-        // The shared-script validator proves the other supported features. These
-        // three prototypes are disjoint from their instructions and helpers.
         var chunk = Lua54BinaryChunk.Parse(sourceBytes);
+        // Shared script validation also recognizes the earlier three-row menu.
+        // Only the startup prototype needs changing to upgrade that script.
+        if (current.HasGameplayOptions
+            && ConstantStringEquals(chunk.Root.Children[ProgressionStartup.RootChildIndex]
+                .Constants[^1], ProgressionStartup.HelperGlobal))
+        {
+            return sourceBytes.ToArray();
+        }
+        var targets = current.HasGameplayOptions ? [ProgressionStartup] : Targets;
         var children = chunk.Root.Children.ToArray();
-        foreach (var target in Targets)
+        foreach (var target in targets)
         {
             var original = children[target.RootChildIndex];
             ValidateBasePrototype(original, target);
             children[target.RootChildIndex] = PatchPrototype(original, target);
         }
         var output = chunk.WithRoot(chunk.Root.WithChildren(children)).Serialize();
-        VerifyOutputAndInverse(output, sourceBytes);
+        VerifyOutputAndInverse(output, sourceBytes, targets);
         return output;
     }
 
@@ -155,7 +207,7 @@ public static class SvGameplayOptionsLuaTransformer
 
         var outputChunk = chunk.WithRoot(chunk.Root.WithChildren(children));
         var output = outputChunk.Serialize();
-        VerifyOutputAndInverse(output, source);
+        VerifyOutputAndInverse(output, source, Targets);
         if (!HashMatches(output, DerivedSourceHash))
         {
             throw new InvalidDataException(
@@ -296,7 +348,8 @@ public static class SvGameplayOptionsLuaTransformer
         }
     }
 
-    private static void VerifyOutputAndInverse(byte[] output, byte[] source)
+    private static void VerifyOutputAndInverse(
+        byte[] output, byte[] source, IReadOnlyList<TargetPrototype> targets)
     {
         var parsedOutput = Lua54BinaryChunk.Parse(output);
         if (!parsedOutput.Serialize().AsSpan().SequenceEqual(output))
@@ -307,29 +360,13 @@ public static class SvGameplayOptionsLuaTransformer
 
         var sourceChunk = Lua54BinaryChunk.Parse(source);
         var restoredChildren = parsedOutput.Root.Children.ToArray();
-        foreach (var target in Targets)
+        foreach (var target in targets)
         {
             var original = sourceChunk.Root.Children[target.RootChildIndex];
             var patched = restoredChildren[target.RootChildIndex];
             ValidatePatchedPrototype(patched, original, target);
 
-            var restoredCode = new uint[original.Code.Count];
-            CopyInstructions(
-                patched.Code,
-                sourceIndex: 0,
-                restoredCode,
-                destinationIndex: 0,
-                count: target.InsertionProgramCounter);
-            CopyInstructions(
-                patched.Code,
-                sourceIndex: target.InsertionProgramCounter
-                    + target.InsertedInstructions.Length,
-                restoredCode,
-                destinationIndex: target.InsertionProgramCounter,
-                count: original.Code.Count - target.InsertionProgramCounter);
-            restoredChildren[target.RootChildIndex] = patched.WithCodeAndConstants(
-                restoredCode,
-                patched.Constants.Take(patched.Constants.Count - 1).ToArray());
+            restoredChildren[target.RootChildIndex] = RestorePrototype(patched, target);
         }
 
         var restored = parsedOutput
@@ -338,8 +375,17 @@ public static class SvGameplayOptionsLuaTransformer
         if (!restored.AsSpan().SequenceEqual(source))
         {
             throw new InvalidDataException(
-                "The S/V Options transform modified data outside its three owned insertions.");
+                "The S/V Options transform modified data outside its owned insertions.");
         }
+    }
+
+    private static Lua54Prototype RestorePrototype(Lua54Prototype patched, TargetPrototype target)
+    {
+        var restoredCode = new uint[target.CodeCount];
+        CopyInstructions(patched.Code, 0, restoredCode, 0, target.InsertionProgramCounter);
+        CopyInstructions(patched.Code, target.InsertionProgramCounter + target.InsertedInstructions.Length,
+            restoredCode, target.InsertionProgramCounter, target.CodeCount - target.InsertionProgramCounter);
+        return patched.WithCodeAndConstants(restoredCode, patched.Constants.Take(target.ConstantCount).ToArray());
     }
 
     private static void ValidateRawPrototypePreimages(ReadOnlySpan<byte> source)

@@ -62,19 +62,21 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
         ProjectPaths paths, ProjectGame game,
         InGameSettingsInstallationTargetDto installationTarget, bool installToEmulatorRoot,
         CancellationToken cancellationToken = default) =>
-        ResolveCoreAsync(paths, game, installationTarget, installToEmulatorRoot, null, cancellationToken, SwShNativeMenuFeatures.Gameplay);
+        ResolveCoreAsync(paths, game, installationTarget, installToEmulatorRoot, null, cancellationToken, SwShNativeMenuFeatures.Gameplay, null, null, false);
 
     internal Task<InGameSettingsBundleResolution> ResolveSharedAsync(
         ProjectPaths paths, ProjectGame game, IReadOnlyDictionary<string, byte[]?> normalizedSources,
-        CancellationToken cancellationToken, SwShNativeMenuFeatures features = SwShNativeMenuFeatures.All) =>
+        CancellationToken cancellationToken, SwShNativeMenuFeatures features = SwShNativeMenuFeatures.All,
+        IDictionary<string, byte[]>? verifiedRomFsBases = null, string? preferredRomFsPrefix = null, bool trinityBypass = false) =>
         ResolveCoreAsync(paths, game, InGameSettingsInstallationTargetDto.Atmosphere, false,
-            normalizedSources, cancellationToken, features);
+            normalizedSources, cancellationToken, features, verifiedRomFsBases, preferredRomFsPrefix, trinityBypass);
 
     private Task<InGameSettingsBundleResolution> ResolveCoreAsync(
         ProjectPaths paths, ProjectGame game,
         InGameSettingsInstallationTargetDto installationTarget, bool installToEmulatorRoot,
         IReadOnlyDictionary<string, byte[]?>? normalizedSources, CancellationToken cancellationToken,
-        SwShNativeMenuFeatures features)
+        SwShNativeMenuFeatures features, IDictionary<string, byte[]>? verifiedRomFsBases, string? preferredRomFsPrefix,
+        bool trinityBypass)
     {
         ArgumentNullException.ThrowIfNull(paths);
         if (!Enum.IsDefined(installationTarget))
@@ -123,7 +125,7 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
                         "main.npdm",
                         MaximumNpdmBytes,
                         token),
-                    2 => BuildRomFsComponents(paths, game, token, normalizedSources, features),
+                    2 => BuildRomFsComponents(paths, game, token, normalizedSources, features, verifiedRomFsBases, preferredRomFsPrefix),
                     _ => throw new ArgumentOutOfRangeException(nameof(index)),
                 },
                 cancellationToken);
@@ -166,7 +168,7 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
                         token),
                     2 => ReviewOutputExeFsFile(
                         paths.OutputRootPath,
-                        NativeGameplayMenuBundleFactory.RuntimeComponentName,
+                        trinityBypass ? "subsdk8" : NativeGameplayMenuBundleFactory.RuntimeComponentName,
                         MaximumRuntimeBytes,
                         token),
                     _ => throw new ArgumentOutOfRangeException(nameof(index)),
@@ -184,15 +186,15 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
             outputNpdm = Normalize(outputNpdm);
             outputRuntimeSlot = Normalize(outputRuntimeSlot);
             usesComposedMain = outputMain.Exists;
-            usesComposedMainNpdm = outputNpdm.Exists;
+            usesComposedMainNpdm = !trinityBypass && outputNpdm.Exists;
             requiresOwnedMainSource = outputMain.Exists
                 && !outputMain.Bytes.AsSpan().SequenceEqual(main);
-            requiresOwnedMainNpdmSource = outputNpdm.Exists
+            requiresOwnedMainNpdmSource = usesComposedMainNpdm
                 && !outputNpdm.Bytes.AsSpan().SequenceEqual(npdm);
             if (outputRuntimeSlot.Exists)
             {
                 return Task.FromResult(Unavailable(
-                    "The standalone ExeFS already uses subsdk9, which is the exact runtime module slot required by the native gameplay menu. KM will not replace or shadow it.",
+                    $"The output already uses {outputRuntimeSlot.Path.Value}, which Gameplay Settings needs for this output mode.",
                     sourceDependencies,
                     usesComposedMain,
                     usesComposedMainNpdm,
@@ -201,7 +203,8 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
             }
 
             var executableSourceMain = outputMain.Exists ? outputMain.Bytes : main;
-            var executableSourceNpdm = outputNpdm.Exists ? outputNpdm.Bytes : npdm;
+            // Trinity Bypass supplies the process metadata and uses subsdk9 itself.
+            var executableSourceNpdm = usesComposedMainNpdm ? outputNpdm.Bytes : npdm;
             var semanticallyVerifiedMainSource = requiresOwnedMainSource
                 && IsSemanticallyVerifiedOutput(main, outputMain.Bytes, game);
             if (!semanticallyVerifiedMainSource && requiresOwnedMainSource
@@ -212,6 +215,9 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
                 sourceDependencies = [.. sourceDependencies, proof.OutputDependency];
                 externalSourceDependencies = [.. externalSourceDependencies, proof.BaseDependency];
             }
+
+            if (normalizedSources is not null && game is (ProjectGame.Scarlet or ProjectGame.Violet))
+                runtime = NativeGameplayMenuBundleFactory.ConfigureStandaloneScarletVioletOutput(runtime);
 
             var entry = NativeGameplayMenuBundleFactory.CreateEntry(
                 game,
@@ -304,14 +310,20 @@ public sealed partial class NativeGameplayMenuBundleProvider : IInGameSettingsBu
         ProjectGame game,
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, byte[]?>? normalizedSources = null,
-        SwShNativeMenuFeatures features = SwShNativeMenuFeatures.All)
+        SwShNativeMenuFeatures features = SwShNativeMenuFeatures.All,
+        IDictionary<string, byte[]>? verifiedRomFsBases = null, string? preferredRomFsPrefix = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var current = new NativeGameplayMenuRomFsSources(paths, cancellationToken, normalizedSources);
+        var current = new NativeGameplayMenuRomFsSources(paths, cancellationToken, normalizedSources, preferredRomFsPrefix);
+        byte[] ResolveScarletViolet(string path, byte[] original)
+        {
+            if (verifiedRomFsBases is not null) verifiedRomFsBases[path] = original;
+            return current.Resolve(path, original);
+        }
         var components = game switch
         {
             ProjectGame.Scarlet or ProjectGame.Violet =>
-                SvNativeGameplayMenuRomFsMaterializer.Build(paths, cancellationToken, current.Resolve),
+                SvNativeGameplayMenuRomFsMaterializer.Build(paths, cancellationToken, ResolveScarletViolet),
             ProjectGame.Sword or ProjectGame.Shield when
                 !string.IsNullOrWhiteSpace(paths.BaseRomFsPath) =>
                 SwShNativeGameplayMenuRomFsMaterializer.Build(

@@ -225,6 +225,7 @@ export const kmCommandNameValues = [
   "workspace.projectState.delete",
   "output.recovery.status",
   "gameplaySettings.get",
+  "sv.gameplaySettings.stage",
   "gameplaySettings.update.preview",
   "gameplaySettings.update.apply",
   "inGameSettingsPackage.inspect",
@@ -412,6 +413,7 @@ export const kmCommandNames = {
   stageTmMaterialVisibility: "tmMachineControls.materialVisibility.stage",
   loadSummaryStats: "summary-stats.load",
   stageSummaryStats: "summary-stats.setting.stage",
+  stageSvGameplaySettings: "sv.gameplaySettings.stage",
   loadBlueberry: "blueberry.load",
   stageBlueberry: "blueberry.fields.stage",
   loadStarmobiles: "starmobiles.load",
@@ -7007,6 +7009,7 @@ export const validateEditSessionResponseSchema = z.strictObject({
 });
 
 export const plannedFileWriteSchema = z.strictObject({
+  deletesOutput: z.boolean().optional(),
   reason: z.string(),
   replacesExistingOutput: z.boolean(),
   sourceFingerprint: z.string().nullable().optional(),

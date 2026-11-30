@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using KM.Api.Editing;
 using KM.Api.Output;
 using KM.Api.RuntimeSettings;
 using KM.Core.Output;
@@ -41,14 +42,38 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
     public async Task<PreviewInGameSettingsPackageResponse> PreviewAsync(PreviewInGameSettingsPackageRequest request,
         CancellationToken token)
     {
+        var (loaded, review) = await PrepareReviewAsync(request, token).ConfigureAwait(false);
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            Prune();
+            while (reviews.Count >= 16 || reviews.Values.Sum(existing => existing.RetainedBytes) + review.RetainedBytes > MaximumReviewBytes)
+                reviews.Remove(reviews.Values.MinBy(existing => existing.Expires)!.Id);
+            reviews.Add(review.Id, review);
+        }
+        var remove = request.Operation == InGameSettingsPackageOperationDto.Remove;
+        return new(review.Id, review.Expires, request.Operation, loaded.Snapshot,
+            review.Plan.Mutations.Select(mutation => new InGameSettingsPackageTargetDto(mutation.Path.Value,
+                mutation.Kind == OutputMutationKind.Delete ? InGameSettingsPackageTargetOperationDto.Delete : InGameSettingsPackageTargetOperationDto.Write)).ToArray(),
+            false, [], false, remove ? null : new(
+                loaded.Context.IsExternal ? InGameSettingsExecutableCompositionStrategyDto.SettingsOnly : InGameSettingsExecutableCompositionStrategyDto.SharedOutput,
+                loaded.Context.IsExternal ? loaded.JournalPath.Value : "exefs/main", false, true, loaded.Context.IsExternal ? 0 : loaded.IsScarletViolet ? 5 : 9));
+    }
+
+    private async Task<(Loaded Loaded, Review Review)> PrepareReviewAsync(PreviewInGameSettingsPackageRequest request,
+        CancellationToken token, ChangePlanOutputModeDto? outputMode = null)
+    {
         var loaded = await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, token,
             request.RequiredCameraHook is null, request.CameraControl, request.BattleItems).ConfigureAwait(false);
         if (loaded.Snapshot.Revision != request.ExpectedRevision) throw new InGameSettingsPackageStateConflictException();
+        if (loaded.IsScarletViolet && request.Operation == InGameSettingsPackageOperationDto.Install)
+            loaded = await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, token,
+                svOutputMode: outputMode ?? loaded.SvOutputMode).ConfigureAwait(false);
         var remove = request.Operation == InGameSettingsPackageOperationDto.Remove;
         if (remove && loaded.Registrations.Count != 0)
             throw new InGameSettingsPackageUnavailableException("Review and register the recognized installation before removing it.");
         var removeAll = remove;
-        if (remove && !loaded.Context.IsExternal && loaded.Receipt is { } installedReceipt) {
+        if (remove && !loaded.IsScarletViolet && !loaded.Context.IsExternal && loaded.Receipt is { } installedReceipt) {
             var installedFeatures = installedReceipt.Features ?? (SwShNativeMenuFeatures.Camera | SwShNativeMenuFeatures.Gameplay);
             var remaining = installedFeatures & ~SelectedFeature(request.CameraControl, request.BattleItems);
             if (remaining != 0) {
@@ -70,32 +95,20 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
         var mutationKeys = mutations.Select(mutation => mutation.Path.CanonicalKey).ToHashSet(StringComparer.Ordinal);
         var dependencies = loaded.Targets.Values.Where(target => !mutationKeys.Contains(target.Path.CanonicalKey))
             .Select(target => new OutputReadDependency(target.Path, target.State)).ToArray();
-        var plan = new OutputApplyPlan(loaded.Context.ProjectId, loaded.Context.GameFamily, OutputMode,
+        var plan = new OutputApplyPlan(loaded.Context.ProjectId, loaded.Context.GameFamily, loaded.OutputMode,
             OutputReviewFingerprint.FromMutations(mutations),
             [new OutputApplyOrigin(OutputApplyOriginKind.Workflow, Owner.Value)], mutations, dependencies,
+            directoryMembershipDependencies: loaded.TrinityOutput is { } trinity ? [trinity.Membership.ToDependency()] : null,
             ownershipInventoryRevision: loaded.Ownership.Revision);
         var id = Guid.NewGuid().ToString("N");
         var expiry = DateTimeOffset.UtcNow.AddMinutes(10);
         var retained = mutations.Sum(mutation => mutation.PlannedPostimage.LengthBytes)
             + (!removeAll && !loaded.Context.IsExternal ? loaded.NextReceiptBytes!.LongLength : 0);
         if (retained > MaximumReviewBytes) throw new InGameSettingsPackageUnavailableException("The shared output review exceeds its memory limit.");
-        lock (sync)
-        {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            Prune();
-            while (reviews.Count >= 16 || reviews.Values.Sum(review => review.RetainedBytes) + retained > MaximumReviewBytes)
-                reviews.Remove(reviews.Values.MinBy(review => review.Expires)!.Id);
-            reviews.Add(id, new(id, loaded.Context.ScopeKey, request.InstallationTarget, request.Operation, expiry, plan,
-                loaded.ExternalDependencies, remove ? null : loaded.SourceReceiptState, requiredHook,
-                !removeAll && !loaded.Context.IsExternal ? loaded.NextReceiptBytes : null, retained, request.CameraControl, request.BattleItems,
-                loaded.IncludeConsoleSettings));
-        }
-        return new(id, expiry, request.Operation, loaded.Snapshot,
-            mutations.Select(mutation => new InGameSettingsPackageTargetDto(mutation.Path.Value,
-                mutation.Kind == OutputMutationKind.Delete ? InGameSettingsPackageTargetOperationDto.Delete : InGameSettingsPackageTargetOperationDto.Write)).ToArray(),
-            false, [], false, remove ? null : new(
-                loaded.Context.IsExternal ? InGameSettingsExecutableCompositionStrategyDto.SettingsOnly : InGameSettingsExecutableCompositionStrategyDto.SharedOutput,
-                loaded.Context.IsExternal ? loaded.JournalPath.Value : "exefs/main", false, true, loaded.Context.IsExternal ? 0 : 9));
+        return (loaded, new(id, loaded.Context.ScopeKey, request.InstallationTarget, request.Operation, expiry, plan,
+            loaded.ExternalDependencies, remove ? null : loaded.SourceReceiptState, requiredHook,
+            !removeAll && !loaded.Context.IsExternal ? loaded.NextReceiptBytes : null, retained, request.CameraControl, request.BattleItems,
+            loaded.IncludeConsoleSettings));
     }
 
     public async Task<ApplyInGameSettingsPackageResponse> ApplyAsync(ApplyInGameSettingsPackageRequest request, CancellationToken token)
@@ -110,7 +123,26 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                 || review.ScopeKey != context.ScopeKey || review.Target != request.InstallationTarget)
                 throw new InGameSettingsPackageReviewExpiredException();
         }
-        if (review.RequiredHook is not null) await ReviewRequiredHook(request.Scope, review.RequiredHook, token).ConfigureAwait(false);
+        var result = await ApplyReviewedOutputAsync(request.Scope, context, review, token).ConfigureAwait(false);
+        InGameSettingsPackageSnapshotDto? snapshot = null;
+        if (result.Outcome != OutputApplyOutcome.RecoveryRequired)
+        {
+            try { snapshot = (await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, CancellationToken.None,
+                review.IncludeConsoleSettings, review.CameraControl, review.BattleItems).ConfigureAwait(false)).Snapshot; }
+            catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException) { }
+        }
+        return new(result.TransactionId.Value, result.Outcome switch
+        {
+            OutputApplyOutcome.Committed => InGameSettingsPackageApplyOutcomeDto.Committed,
+            OutputApplyOutcome.RolledBack => InGameSettingsPackageApplyOutcomeDto.RolledBack,
+            _ => InGameSettingsPackageApplyOutcomeDto.RecoveryRequired,
+        }, snapshot);
+    }
+
+    private async Task<OutputApplyResult> ApplyReviewedOutputAsync(
+        OutputScopeDto scope, PackageScopeContext context, Review review, CancellationToken token)
+    {
+        if (review.RequiredHook is not null) await ReviewRequiredHook(scope, review.RequiredHook, token).ConfigureAwait(false);
         using var leases = await AcquireExternalSourceLeasesAsync(review.ExternalDependencies, token).ConfigureAwait(false);
         await using var receiptLease = review.ReceiptBytes is null ? null
             : await context.Coordinator.StorePreservationArtifactAsync(review.ReceiptBytes, token).ConfigureAwait(false);
@@ -135,29 +167,18 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
-        InGameSettingsPackageSnapshotDto? snapshot = null;
-        if (result.Outcome != OutputApplyOutcome.RecoveryRequired)
-        {
-            try { snapshot = (await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, CancellationToken.None,
-                review.IncludeConsoleSettings, review.CameraControl, review.BattleItems).ConfigureAwait(false)).Snapshot; }
-            catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException) { }
-        }
-        return new(result.TransactionId.Value, result.Outcome switch
-        {
-            OutputApplyOutcome.Committed => InGameSettingsPackageApplyOutcomeDto.Committed,
-            OutputApplyOutcome.RolledBack => InGameSettingsPackageApplyOutcomeDto.RolledBack,
-            _ => InGameSettingsPackageApplyOutcomeDto.RecoveryRequired,
-        }, snapshot);
+        return result;
     }
 
     private async Task<Loaded> LoadAsync(OutputScopeDto scope, InGameSettingsInstallationTargetDto target, string? root, CancellationToken token,
         bool includeConsoleSettings = true, bool cameraControl = false, bool battleItems = false,
-        SwShNativeMenuFeatures? remainingFeatures = null)
+        SwShNativeMenuFeatures? remainingFeatures = null, ChangePlanOutputModeDto? svOutputMode = null)
     {
         var context = ResolveContext(scope, target, root);
         var title = ProjectGameMetadata.Get(context.Paths.SelectedGame!.Value).TitleId;
         var ownership = await context.Coordinator.GetOwnershipInventorySnapshotAsync(token).ConfigureAwait(false);
-        var loaded = new Loaded(context, ownership, title) { IncludeConsoleSettings = includeConsoleSettings };
+        var loaded = new Loaded(context, ownership, title);
+        loaded.IncludeConsoleSettings = includeConsoleSettings && !loaded.IsScarletViolet;
         try
         {
             var legacy = await Read(context.Destination, new($"{context.ControlPrefix}config/km-editor/gameplay-settings/{title:X16}/bundle.manifest"), token).ConfigureAwait(false);
@@ -173,7 +194,12 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                 RequireOwned(context.Source, ownership, receiptFile, mutable: false);
                 sourceReceipt = SharedGameplayMenuReceipt.Read(receiptFile.Bytes.ToArray(), title.ToString("X16"));
             }
-            var runtimeOwner = ownership.Inventory.Files.SingleOrDefault(record => record.Path.CanonicalKey == "EXEFS/SUBSDK9");
+            var runtimeOwners = ownership.Inventory.Files.Where(record =>
+                (record.Path.CanonicalKey == "EXEFS/SUBSDK9" || loaded.IsScarletViolet && record.Path.CanonicalKey == "EXEFS/SUBSDK8")
+                && record.Claims.Any(claim => claim.OwnerId == Owner && IsReceiptRule(claim.PreservationRule))).ToArray();
+            if (runtimeOwners.Length > 1)
+                throw new InvalidDataException("Multiple Gameplay Settings runtimes are registered in this output.");
+            var runtimeOwner = runtimeOwners.SingleOrDefault();
             var privateReceiptHash = runtimeOwner?.Claims.FirstOrDefault(claim => claim.OwnerId == Owner
                 && claim.PreservationRule.Key.StartsWith(ReceiptRulePrefix, StringComparison.Ordinal))?.PreservationRule.Key[ReceiptRulePrefix.Length..];
             if (privateReceiptHash is not null)
@@ -189,10 +215,37 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                     Path.Combine(new OutputWorkspaceStorage(context.Source.Paths).MetadataRoot, "preservation", privateReceiptHash + ".bin"),
                     privateReceipt.LongLength, privateReceiptHash, MaximumBytes));
             }
+            if (loaded.IsScarletViolet)
+            {
+                loaded.SvOutputMode = privateReceiptHash is not null ? runtimeOwner!.OutputMode switch
+                {
+                    "sv.standalone" => ChangePlanOutputModeDto.Standalone,
+                    "sv.trinity-mod-manager" => ChangePlanOutputModeDto.TrinityModManager,
+                    "sv.trinity-bypass" => ChangePlanOutputModeDto.TrinityBypass,
+                    _ => throw new InvalidDataException("The Gameplay Settings output mode is invalid."),
+                } : svOutputMode ?? ChangePlanOutputModeDto.Standalone;
+                if (runtimeOwner is not null && runtimeOwner.Path != loaded.RuntimePath)
+                    throw new InvalidDataException("The Gameplay Settings runtime slot does not match the registered output mode.");
+                if (svOutputMode is null && sourceReceipt is null)
+                {
+                    var slot9 = await Track(loaded, new("exefs/subsdk9"), token).ConfigureAwait(false);
+                    if (slot9.Exists && IsTrinityBypassRuntime(slot9, title))
+                        loaded.SvOutputMode = ChangePlanOutputModeDto.TrinityBypass;
+                }
+                if (loaded.UsesTrinityBypass && sourceReceipt is null)
+                {
+                    var slot9 = await Track(loaded, new("exefs/subsdk9"), token).ConfigureAwait(false);
+                    var npdm = await Track(loaded, new("exefs/main.npdm"), token).ConfigureAwait(false);
+                    if (!IsTrinityBypassRuntime(slot9, title) || !IsTrinityBypassMetadata(npdm, title))
+                        return Finish(loaded, InGameSettingsPackageStateDto.Unavailable,
+                            "Install the matching 4.0.0 Trinity Bypass ExeFS files in this Output Root first.",
+                            "trinity-bypass-runtime-required");
+                }
+            }
             loaded.Targets.Add(receiptFile.Path.CanonicalKey, receiptFile);
-            var journal = await Track(loaded, loaded.JournalPath, token).ConfigureAwait(false);
-            if (journal.Exists) ValidateOrRecognizeJournal(loaded, journal);
-            var recognized = sourceReceipt is null
+            var journal = loaded.IsScarletViolet ? null : await Track(loaded, loaded.JournalPath, token).ConfigureAwait(false);
+            if (journal is { Exists: true }) ValidateOrRecognizeJournal(loaded, journal);
+            var recognized = sourceReceipt is null && !loaded.IsScarletViolet
                 ? await RecognizeOutput(loaded, token).ConfigureAwait(false) : null;
             sourceReceipt ??= recognized?.Receipt;
             loaded.Receipt = sourceReceipt;
@@ -200,9 +253,9 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
             // Battle Items works without settings. Keep the delivery choice of
             // an existing installation when adding or removing this feature.
             if (loaded.Registrations.Contains("EXEFS/SUBSDK9")) loaded.IncludeConsoleSettings = sourceReceipt!.ConsoleSettings;
-            else if (battleItems) loaded.IncludeConsoleSettings = sourceReceipt?.ConsoleSettings == true
+            else if (battleItems && journal is not null) loaded.IncludeConsoleSettings = sourceReceipt?.ConsoleSettings == true
                 || loaded.Registrations.Contains(journal.Path.CanonicalKey);
-            if (loaded.Registrations.Contains(journal.Path.CanonicalKey)) loaded.IncludeConsoleSettings = true;
+            if (journal is not null && loaded.Registrations.Contains(journal.Path.CanonicalKey)) loaded.IncludeConsoleSettings = true;
             var normalized = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
             if (sourceReceipt is not null)
             {
@@ -210,7 +263,7 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                 normalized = recognized?.NormalizedSources ?? sourceReceipt.RemoveFrom(loaded.Targets.Values.ToDictionary(file => file.Path.Value,
                     file => file.Exists ? file.Bytes.ToArray() : null, StringComparer.Ordinal));
                 loaded.Restored = normalized;
-                var runtime = loaded.Targets["EXEFS/SUBSDK9"];
+                var runtime = loaded.Targets[loaded.RuntimePath.CanonicalKey];
                 if (runtime.Exists && !loaded.Registrations.Contains(runtime.Path.CanonicalKey))
                     RequireOwned(context.Source, ownership, runtime, mutable: false);
             }
@@ -227,7 +280,9 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
             // Reuse that result only for the same features, retaining dependency checks below.
             var resolution = recognized is not null && features == recognized.Receipt.Features
                 ? recognized.Resolution
-                : await provider.ResolveSharedAsync(context.Source.Paths, context.Paths.SelectedGame.Value, normalized, token, features).ConfigureAwait(false);
+                : await provider.ResolveSharedAsync(context.Source.Paths, context.Paths.SelectedGame.Value, normalized, token,
+                    features, loaded.IsScarletViolet ? loaded.VerifiedBases : null,
+                    loaded.IsScarletViolet ? loaded.RomFsPrefix : null, loaded.UsesTrinityBypass).ConfigureAwait(false);
             loaded.ExternalDependencies = loaded.ExternalDependencies.AddRange(resolution.ExternalSourceDependencies ?? []);
             foreach (var dependency in resolution.SourceDependencies ?? [])
             {
@@ -240,44 +295,64 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                 resolution.UnavailableDetail, resolution.SourceLayoutRejected ? "source-layout-incompatible" : "shared-output-source-unavailable");
             ValidateSource(loaded, "exefs/main", resolution.RequiresOwnedMainSource && !resolution.SemanticallyVerifiedMainSource);
             ValidateSource(loaded, "exefs/main.npdm", resolution.RequiresOwnedMainNpdmSource);
-            var bundle = GameplayBundleArchive.Read(entry.ArchiveBytes, GameplaySettingsFamily.SwordShield);
+            var family = loaded.IsScarletViolet ? GameplaySettingsFamily.ScarletViolet : GameplaySettingsFamily.SwordShield;
+            var bundle = GameplayBundleArchive.Read(entry.ArchiveBytes, family);
             loaded.Available = ToDto(entry);
-            loaded.Bootstrap = journal.Exists ? journal.Bytes.ToArray() : sourceReceipt?.Journal ?? bundle.SettingsJournal.ToArray();
-            loaded.Bootstrap = UpgradeJournal(loaded, loaded.Bootstrap);
+            loaded.Bootstrap = loaded.IsScarletViolet ? bundle.SettingsJournal.ToArray()
+                : UpgradeJournal(loaded, journal is { Exists: true } ? journal.Bytes.ToArray() : sourceReceipt?.Journal ?? bundle.SettingsJournal.ToArray());
             var generated = new List<SharedGameplayMenuFile>();
             foreach (var component in bundle.ImmutableComponents)
             {
                 var prefix = $"atmosphere/contents/{title:X16}/";
                 if (!component.Key.StartsWith(prefix, StringComparison.Ordinal)) throw new InvalidDataException("Invalid shared component root.");
                 var path = component.Key[prefix.Length..];
-                if (!SharedGameplayMenuReceipt.IsComponentPath(path)) throw new InvalidDataException("Invalid shared component path.");
+                if (loaded.UsesTrinityBypass)
+                {
+                    if (path == "exefs/main.npdm") continue;
+                    if (path == "exefs/subsdk9") path = loaded.RuntimePath.Value;
+                }
+                if (loaded.SvOutputMode == ChangePlanOutputModeDto.TrinityModManager && path.StartsWith("romfs/", StringComparison.Ordinal))
+                {
+                    var managerPath = loaded.RomFsPrefix + path[6..];
+                    loaded.VerifiedBases[managerPath] = loaded.VerifiedBases[path];
+                    path = managerPath;
+                }
+                if (!SharedGameplayMenuReceipt.IsComponentPath(path, loaded.IsScarletViolet))
+                    throw new InvalidDataException("Invalid shared component path.");
                 var current = await Track(loaded, new(path), token).ConfigureAwait(false);
-                if (path != "exefs/subsdk9")
+                var reviewLooseBase = path != loaded.RuntimePath.Value
+                    && (!loaded.IsScarletViolet || path.StartsWith("exefs/", StringComparison.Ordinal));
+                if (reviewLooseBase)
                 {
                     var baseRoot = path.StartsWith("exefs/", StringComparison.Ordinal) ? context.Paths.BaseExeFsPath! : context.Paths.BaseRomFsPath!;
                     loaded.VerifiedBases[path] = (await ReviewTargetAsync(baseRoot, new(path[6..]), MaximumBytes, token).ConfigureAwait(false)).Bytes.ToArray();
                 }
                 byte[]? before;
                 if (!normalized.TryGetValue(path, out before)) before = current.Exists ? current.Bytes.ToArray() : null;
-                if (before is null && path != "exefs/subsdk9")
+                if (before is null && reviewLooseBase)
                 {
                     before = loaded.VerifiedBases[path];
                     if (before.Length == 0) throw new InvalidDataException("A required shared output base file is missing.");
                 }
-                var previous = sourceReceipt?.Files.Single(file => file.Path == path);
+                var previous = sourceReceipt?.Files.SingleOrDefault(file => file.Path == path);
                 generated.Add(new(path, previous?.Existed ?? current.Exists, before,
                     registrationRequired ? current.Bytes.ToArray() : component.Value.ToArray()));
             }
+            if (loaded.IsScarletViolet && loaded.SvOutputMode != ChangePlanOutputModeDto.TrinityModManager
+                && (sourceReceipt is not null || svOutputMode is not null))
+                loaded.TrinityOutput = await InspectTrinityOutput(loaded, generated, token).ConfigureAwait(false);
             loaded.NextReceipt = new(1, registrationRequired ? sourceReceipt!.Package : loaded.Available,
-                registrationRequired && journal.Exists ? journal.Bytes.ToArray() : loaded.Bootstrap,
+                registrationRequired && journal is { Exists: true } ? journal.Bytes.ToArray() : loaded.Bootstrap,
                 generated.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(),
                 loaded.IncludeConsoleSettings, features);
             loaded.NextReceiptBytes = loaded.NextReceipt.Write();
             loaded.NextReceiptRule = new(ReceiptRulePrefix + Hash(loaded.NextReceiptBytes), 1, true, true);
-            var needsUpdate = sourceReceipt is not null && (generated.Any(file =>
+            var needsUpdate = sourceReceipt is not null && (sourceReceipt.Files.Length != generated.Count
+                || generated.Any(file =>
                 !ComponentMatches(file.Path, file.After, loaded.Targets[new RelativeOutputPath(file.Path).CanonicalKey].Bytes.AsSpan()))
-                || privateReceiptHash is null || loaded.IncludeConsoleSettings && !journal.Exists
-                || loaded.IncludeConsoleSettings && journal.Exists && !journal.Bytes.AsSpan().SequenceEqual(loaded.Bootstrap)
+                || privateReceiptHash is null
+                || loaded.TrinityOutput is { NeedsUpdate: true }
+                || loaded.IncludeConsoleSettings && (journal is not { Exists: true } || !journal.Bytes.AsSpan().SequenceEqual(loaded.Bootstrap))
                 || sourceReceipt.ConsoleSettings != loaded.IncludeConsoleSettings
                 || sourceReceipt.Package.PackageVersion != loaded.Available.PackageVersion);
             var selectedInstalled = sourceReceipt is not null && priorFeatures.HasFlag(requestedFeature);
@@ -351,18 +426,22 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
     {
         var mutations = new List<OutputMutation>();
         var receipt = remove ? loaded.Receipt! : loaded.NextReceipt!;
-        foreach (var file in receipt.Files)
+        var filesToRestore = remove ? receipt.Files
+            : loaded.Receipt?.Files.Where(file => !receipt.Files.Any(next => next.Path == file.Path)).ToArray() ?? [];
+        var restoredPaths = filesToRestore.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        var files = remove ? filesToRestore : receipt.Files.Concat(filesToRestore);
+        foreach (var file in files)
         {
             var path = new RelativeOutputPath(file.Path);
             var current = loaded.Targets[path.CanonicalKey];
             var owned = FindOwner(loaded.Ownership, path, current.State);
             var beforeClaims = owned?.Claims ?? [];
             var otherClaims = beforeClaims.Where(claim => claim.OwnerId != Owner).ToArray();
-            if (!remove)
+            if (!restoredPaths.Contains(file.Path))
             {
-                var claim = path.CanonicalKey == "EXEFS/SUBSDK9"
+                var claim = path == loaded.RuntimePath
                     ? new OwnedTarget(loaded.Context.GameFamily, new(path), Owner, loaded.NextReceiptRule!) : Claim(loaded, path);
-                var claims = (path.CanonicalKey == "EXEFS/SUBSDK9" ? otherClaims.AsEnumerable() : beforeClaims)
+                var claims = (path == loaded.RuntimePath ? otherClaims.AsEnumerable() : beforeClaims)
                     .Append(claim).Distinct().ToArray();
                 if (loaded.Registrations.Contains(path.CanonicalKey))
                 {
@@ -370,15 +449,18 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                     continue;
                 }
                 if (current.Exists && current.Bytes.AsSpan().SequenceEqual(file.After)
-                    && (path.CanonicalKey != "EXEFS/SUBSDK9" || beforeClaims.SequenceEqual(claims))) continue;
+                    && (path != loaded.RuntimePath || beforeClaims.SequenceEqual(claims))) continue;
                 mutations.Add(current.Exists && current.Bytes.AsSpan().SequenceEqual(file.After)
-                    ? OutputMutation.RebindOwnership(path, file.After, current.State, claims, owned?.OutputMode ?? OutputMode, Owner)
+                    ? OutputMutation.RebindOwnership(path, file.After, current.State, claims, owned?.OutputMode ?? loaded.OutputMode, Owner)
                     : OutputMutation.Write(path, file.After, current.State, claims,
-                        owned?.OutputMode ?? OutputMode, ownershipActor: Owner));
+                        owned?.OutputMode ?? loaded.OutputMode, ownershipActor: Owner));
                 continue;
             }
             if (!current.Exists) continue;
             var restored = loaded.Restored![file.Path];
+            if (restored is null && loaded.IsScarletViolet && otherClaims.Any(claim => !OutputCreatorProvenance.IsClaim(claim))
+                && loaded.VerifiedBases.TryGetValue(file.Path, out var sharedBase))
+                restored = sharedBase;
             if (restored is null)
             {
                 RequireOwned(loaded.Context.Source, loaded.Ownership, current, mutable: false);
@@ -399,9 +481,16 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
             if (owned is { FileDeleteEligible: true } && !otherClaims.Any(claim => claim.Address.ScopeKind == OwnedTargetScopeKind.File))
                 claimsAfter = claimsAfter.Append(OutputCreatorProvenance.Create(loaded.Context.GameFamily, path));
             if (!claimsAfter.Any()) claimsAfter = [Claim(loaded, path)];
-            if (current.Bytes.AsSpan().SequenceEqual(restored)) continue;
+            if (current.Bytes.AsSpan().SequenceEqual(restored))
+            {
+                if (loaded.IsScarletViolet && beforeClaims.Any(claim => claim.OwnerId == Owner)
+                    && !beforeClaims.SequenceEqual(claimsAfter))
+                    mutations.Add(OutputMutation.RebindOwnership(path, restored, current.State, claimsAfter,
+                        owned?.OutputMode ?? loaded.OutputMode, Owner));
+                continue;
+            }
             mutations.Add(OutputMutation.Write(path, restored, current.State, claimsAfter,
-                owned?.OutputMode ?? OutputMode, ownershipActor: Owner));
+                owned?.OutputMode ?? loaded.OutputMode, ownershipActor: Owner));
         }
         // Restoration data stays in private storage. Console delivery alone needs a journal copy.
         var legacyReceipt = loaded.Targets[loaded.ReceiptPath.CanonicalKey];
@@ -409,6 +498,14 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
         {
             var owned = RequireOwned(loaded.Context.Destination, loaded.Ownership, legacyReceipt, false);
             mutations.Add(OutputMutation.Delete(legacyReceipt.Path, legacyReceipt.State, owned.Claims));
+        }
+        if (loaded.IsScarletViolet)
+        {
+            if (loaded.SvOutputMode != ChangePlanOutputModeDto.TrinityModManager)
+                PlanTrinityOutput(loaded.TrinityOutput ?? throw new InGameSettingsPackageUnavailableException(
+                    "Review the Base RomFS Trinity descriptor before changing the output."), mutations, loaded.OutputMode,
+                    remove, loaded.UsesTrinityBypass);
+            return mutations;
         }
         var journal = loaded.Targets[loaded.JournalPath.CanonicalKey];
         if (remove || !loaded.IncludeConsoleSettings)
@@ -526,7 +623,8 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
         if (owned is null || !scope.Coordinator.ProjectScopeMatches(owned.ProjectId, scope.ProjectId)
             || owned.GameFamily != scope.GameFamily || !owned.FileDeleteEligible
             || owned.Claims.Length != 1 || owned.Claims[0].OwnerId != Owner
-            || owned.Claims[0].PreservationRule != Rule && !(target.Path.CanonicalKey == "EXEFS/SUBSDK9" && IsReceiptRule(owned.Claims[0].PreservationRule))
+            || owned.Claims[0].PreservationRule != Rule
+                && !(target.Path.CanonicalKey is "EXEFS/SUBSDK8" or "EXEFS/SUBSDK9" && IsReceiptRule(owned.Claims[0].PreservationRule))
             || !mutable && (owned.CurrentState != target.State || owned.RuntimeMutableDescriptor is not null)
             || mutable && owned.RuntimeMutableDescriptor is null)
             throw new InvalidDataException("The native settings file does not have exact KM ownership.");
@@ -548,6 +646,8 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
     private static PackageScopeContext ResolveContext(OutputScopeDto scope, InGameSettingsInstallationTargetDto target, string? root)
     {
         var context = ResolvePackageScope(scope, target, root);
+        if (context.GameFamily == GameFamily.ScarletViolet && target == InGameSettingsInstallationTargetDto.Atmosphere)
+            return context;
         if (context.Paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield)
             || target != InGameSettingsInstallationTargetDto.Atmosphere && !context.IsExternal)
             throw new InGameSettingsPackageUnavailableException("Choose a supported game and an emulator data folder for settings installation.");
@@ -562,6 +662,7 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
         foreach (var target in loaded.Targets.Values.OrderBy(target => target.Path.CanonicalKey, StringComparer.Ordinal))
             fingerprint.Append(target.Path.CanonicalKey).Append(target.State);
         foreach (var dependency in loaded.ExternalDependencies) fingerprint.Append(dependency.AbsolutePath).Append(dependency.ExpectedSha256);
+        if (loaded.TrinityOutput is { } trinity) fingerprint.Append(trinity.Membership.Revision);
         var source = rejectedSource ?? loaded.Targets.GetValueOrDefault("EXEFS/MAIN");
         loaded.Snapshot = new(state, loaded.Installed is not null, Hash(Encoding.UTF8.GetBytes(fingerprint.ToString())),
             loaded.Available is not null, loaded.Installed, loaded.Available,
@@ -574,6 +675,20 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
     }
 
     private static RelativeOutputPath ReceiptPath(ulong title) => new($"config/km-editor/gameplay-settings/{title:X16}/shared-output.bin");
+    private static bool IsTrinityBypassRuntime(ReviewedTarget runtime, ulong title) =>
+        runtime.State.Sha256 == (title switch
+        {
+            0x0100A3D008C5C000UL => "b8e9b87ea67a465624b34eccb6beafcd8a8818c6a341ab547ad5d24f7a44e7f3",
+            0x01008F6008C5E000UL => "7391056443c310b735e8a8ce7ac72c3107fe70accdd013d5159596104642d883",
+            _ => null,
+        });
+    private static bool IsTrinityBypassMetadata(ReviewedTarget metadata, ulong title) =>
+        metadata.State.Sha256 == (title switch
+        {
+            0x0100A3D008C5C000UL => "404a7ca385090e54cb9c801e0135816e9b1885054abb4866e2f643d11044ba0e",
+            0x01008F6008C5E000UL => "c8efe64ecdd699d467200813e00efd935ab47c521a3e11c39a8aac62ade8ba3d",
+            _ => null,
+        });
     private static bool ComponentMatches(string path, ReadOnlySpan<byte> expected, ReadOnlySpan<byte> current) =>
         expected.SequenceEqual(current) || path == "exefs/main"
             && (NsoRegisteredRegionCompositionVerifier.SemanticallyMatches(expected, current)
@@ -618,6 +733,19 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
         public PackageScopeContext Context { get; } = context;
         public OutputOwnershipInventorySnapshot Ownership { get; } = ownership;
         public ulong TitleId { get; } = title;
+        public bool IsScarletViolet => Context.GameFamily == GameFamily.ScarletViolet;
+        public ChangePlanOutputModeDto SvOutputMode { get; set; }
+        public bool UsesTrinityBypass => SvOutputMode == ChangePlanOutputModeDto.TrinityBypass;
+        public RelativeOutputPath RuntimePath => new(UsesTrinityBypass ? "exefs/subsdk8" : "exefs/subsdk9");
+        public string RomFsPrefix => SvOutputMode == ChangePlanOutputModeDto.TrinityModManager
+            ? SharedGameplayMenuReceipt.TrinityManagerRomFsPrefix : "romfs/";
+        public string OutputMode => IsScarletViolet ? SvOutputMode switch
+        {
+            ChangePlanOutputModeDto.TrinityModManager => "sv.trinity-mod-manager",
+            ChangePlanOutputModeDto.TrinityBypass => "sv.trinity-bypass",
+            _ => "sv.standalone",
+        } : SharedGameplayMenuApplicationService.OutputMode;
+        public TrinityOutput? TrinityOutput { get; set; }
         public RelativeOutputPath ReceiptPath { get; } = context.IsExternal
             ? new($"{context.ControlPrefix}config/km-editor/gameplay-settings/{title:X16}/settings.installation.json")
             : SharedGameplayMenuApplicationService.ReceiptPath(title);

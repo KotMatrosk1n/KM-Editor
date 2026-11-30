@@ -65,6 +65,7 @@ struct GuestFilesystemApi {
     Result (*get_file_size)(int64_t* out_size, FileHandle handle);
     Result (*flush_file)(FileHandle handle);
     void (*close_file)(FileHandle handle);
+    Result (*create_file)(const char* path, int64_t size);
 };
 
 struct ExecutablePatch {

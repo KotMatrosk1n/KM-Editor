@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using KM.Api.Editing;
 using KM.Api.Output;
+using KM.Api.Projects;
 
 namespace KM.Api.RuntimeSettings;
 
@@ -124,6 +126,14 @@ public sealed record InspectInGameSettingsPackageRequest(
 
 public sealed record InspectInGameSettingsPackageResponse(
     InGameSettingsPackageSnapshotDto Snapshot);
+
+public sealed record StageSvGameplaySettingsRequest(
+    ProjectPathsDto Paths,
+    EditSessionDto Session,
+    string SourceRevision,
+    InGameSettingsPackageOperationDto? Operation);
+
+public sealed record StageSvGameplaySettingsResponse(EditSessionDto Session);
 
 public sealed record CameraHookRequirementDto(
     InGameSettingsInstallationTargetDto InstallationTarget,

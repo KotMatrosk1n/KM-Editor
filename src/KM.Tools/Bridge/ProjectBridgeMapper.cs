@@ -38,6 +38,11 @@ public static class ProjectBridgeMapper
         return ProspectivePaths.Value is { } prospective && prospective.Source == result ? prospective.Target : result;
     }
 
+    internal static ProjectPathsDto ToDto(ProjectPaths paths) => new(
+        paths.BaseRomFsPath, paths.BaseExeFsPath, paths.OutputRootPath, paths.SaveFilePath,
+        paths.ScarletVioletSupportFolderPath, paths.SelectedGame is { } game ? ToDto(game) : null,
+        paths.GameTextLanguage, paths.PokemonLegendsZASupportFolderPath, paths.PokemonLegendsArceusSupportFolderPath);
+
     public static ProjectHealthDto ToDto(ProjectHealth health)
     {
         ArgumentNullException.ThrowIfNull(health);

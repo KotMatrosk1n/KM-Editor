@@ -3,6 +3,7 @@
 using KM.Core.Projects;
 using KM.Formats.Executable;
 using KM.SV.ExeFs;
+using KM.SV.RuntimeSettings;
 using System.Buffers.Binary;
 using System.Globalization;
 
@@ -181,7 +182,7 @@ internal static class SvHyperspaceBypassMainPatcher
 
         var currentText = currentNso.Text.DecompressedData.ToArray();
         var baseText = baseNso.Text.DecompressedData;
-        NsoExecutableCompatibility.EnsureCompatibleBaseLayout(baseNso, currentNso, "Hyperspace Bypass restore");
+        SvGameplaySettingsMainPatcher.EnsureCompatiblePeerRestoreLayout(baseNso, currentNso, "Hyperspace Bypass restore");
 
         EnsurePatchRange(currentText, layout);
         EnsurePatchRange(baseText, layout);

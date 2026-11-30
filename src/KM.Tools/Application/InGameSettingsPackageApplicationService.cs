@@ -129,6 +129,8 @@ public interface IInGameSettingsBundleProvider
 /// </summary>
 public sealed class InGameSettingsPackageApplicationService : IDisposable
 {
+    internal SharedGameplayMenuApplicationService SharedOutput => sharedOutput;
+
     private const int MaximumTargetBytes = GameplayBundleArchive.MaximumEntryBytes;
     private const int MaximumComponentMismatchProbeBytes = 64 * 1024;
     private const string BundleOwnerId = "gameplay-bundle";
