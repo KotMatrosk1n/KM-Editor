@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { z } from 'zod';
+import { editSessionSchema, projectPathsSchema } from './contracts';
 import { outputSafetyScopeSchema } from './outputSafetyContracts';
 
 export const inGameSettingsPackageMaximumReturnedTargets = 512;
@@ -181,6 +182,18 @@ export const inspectInGameSettingsPackageRequestSchema = z.strictObject({
 export const inspectInGameSettingsPackageResponseSchema = z.strictObject({
   snapshot: inGameSettingsPackageSnapshotSchema
 });
+
+export const stageSvGameplaySettingsRequestSchema = z.strictObject({
+  paths: projectPathsSchema,
+  session: editSessionSchema,
+  sourceRevision: sha256Schema,
+  operation: inGameSettingsPackageOperationSchema.nullable()
+});
+
+export const stageSvGameplaySettingsResponseSchema = z.strictObject({ session: editSessionSchema });
+
+export type StageSvGameplaySettingsRequest = z.infer<typeof stageSvGameplaySettingsRequestSchema>;
+export type StageSvGameplaySettingsResponse = z.infer<typeof stageSvGameplaySettingsResponseSchema>;
 
 export const previewInGameSettingsPackageRequestSchema = z.strictObject({
   requiredCameraHook: cameraHookRequirementSchema,

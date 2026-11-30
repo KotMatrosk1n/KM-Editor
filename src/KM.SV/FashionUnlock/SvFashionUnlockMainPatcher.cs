@@ -3,6 +3,7 @@
 using KM.Core.Projects;
 using KM.Formats.Executable;
 using KM.SV.ExeFs;
+using KM.SV.RuntimeSettings;
 using System.Buffers.Binary;
 using System.Globalization;
 
@@ -190,7 +191,7 @@ internal static class SvFashionUnlockMainPatcher
 
         var currentText = currentNso.Text.DecompressedData.ToArray();
         var baseText = baseNso.Text.DecompressedData;
-        NsoExecutableCompatibility.EnsureCompatibleBaseLayout(baseNso, currentNso, "Fashion Unlock restore");
+        SvGameplaySettingsMainPatcher.EnsureCompatiblePeerRestoreLayout(baseNso, currentNso, "Fashion Unlock restore");
 
         EnsurePatchRange(currentText, layout);
         EnsurePatchRange(baseText, layout);

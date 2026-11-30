@@ -36,6 +36,14 @@ constexpr uint32_t MemoryTypeMask = 0xFF;
 constexpr uint64_t RequiredPresence = km::PresenceExperienceShare
     | km::PresenceExperienceRate | km::PresenceLevelCap;
 
+struct OutputConfiguration {
+    char marker[16];
+    uint32_t standalone;
+};
+
+// The bundle builder enables this mode only for shared ExeFS/RomFS output.
+[[gnu::used]] volatile OutputConfiguration g_output_configuration{"KMSVOUTPUT0001!", 0};
+
 constexpr size_t MainTextMinimum = 0x03440000;
 constexpr size_t MainDataOffset = 0x04383000;
 constexpr size_t MainDataAndBssLength = 0x00451000;
@@ -178,9 +186,22 @@ constexpr char ScarletJournalPath[] =
     "kmgs:/config/km-editor/gameplay-settings/0100A3D008C5C000/settings.bin";
 constexpr char VioletJournalPath[] =
     "kmgs:/config/km-editor/gameplay-settings/01008F6008C5E000/settings.bin";
+constexpr char ScarletStandalonePath[] = "kmsv:/km-editor-scarlet-options.bin";
+constexpr char VioletStandalonePath[] = "kmsv:/km-editor-violet-options.bin";
+constexpr km::Result PathNotFound = (1 << 9) | 2;
+constexpr uint32_t StandaloneFormat = 0x3156534B; // KSV1
+constexpr int StandaloneSpawnChoiceMax = 2;
 
-// This helper owns no retail save keys. It presents three stock-style rows and
-// bridges their menu-domain indexes to KM's SD-backed dual-slot journal.
+struct StandaloneRecord {
+    uint64_t generation;
+    uint32_t format;
+    uint32_t choices;
+    uint32_t checksum;
+    uint32_t reserved;
+};
+static_assert(sizeof(StandaloneRecord) == 24);
+constexpr int64_t StandaloneFileSize = 2 * sizeof(StandaloneRecord);
+
 constexpr char OptionsHelperSource[] = R"lua(
 local function km_clone(source)
   if type(source) ~= "table" then return nil end
@@ -225,18 +246,7 @@ end
 
 local function km_construct(self)
   local rows = km_rows(self)
-  if rows == nil or type(rows.length) ~= "number" then return end
-  if rows.length == 21 then
-    if type(rows[18]) == "table" and type(rows[19]) == "table"
-        and type(rows[20]) == "table"
-        and rows[18].menuName == "km_ui_gameplay_level_cap_name"
-        and rows[19].menuName == "km_ui_gameplay_experience_rate_name"
-        and rows[20].menuName == "km_ui_gameplay_experience_share_name" then
-      return
-    end
-    return
-  end
-  if rows.length ~= 18 or type(rows[17]) ~= "table" then return end
+  if rows == nil or rows.length ~= 18 or type(rows[17]) ~= "table" then return end
   local template = rows[17]
   local cap = km_row(template,
     "km_ui_gameplay_level_cap_name", "km_ui_gameplay_level_cap_info",
@@ -247,55 +257,161 @@ local function km_construct(self)
   local share = km_row(template,
     "km_ui_gameplay_experience_share_name", "km_ui_gameplay_experience_share_info",
     "km_ui_gameplay_experience_share_", 2, 0)
+  local spawn
+  if KMRuntimeSpawnChoice() >= 0 then
+    spawn = km_row(template,
+      "km_ui_gameplay_spawn_limit_name", "km_ui_gameplay_spawn_limit_info",
+      "km_ui_gameplay_spawn_limit_", 3, 0)
+    if spawn == nil then return end
+  end
   if cap == nil or rate == nil or share == nil then return end
   rows[18] = cap
   rows[19] = rate
   rows[20] = share
-  rows.length = 21
+  rows[21] = spawn
+  rows.length = spawn and 22 or 21
 end
 
-local function km_indexes(rows)
-  if rows == nil or rows.length ~= 21 then return nil end
-  local cap = rows[18] and rows[18].numId
-  local rate = rows[19] and rows[19].numId
-  local share = rows[20] and rows[20].numId
+local function km_option_rows(rows)
+  if rows == nil then return end
+  -- The stock Options layout removes the flight row until flight is unlocked.
+  local index = rows.length - 1
+  local last = rows[index]
+  local spawn
+  if last and last.menuName == "km_ui_gameplay_spawn_limit_name" then
+    spawn = last
+    index = index - 1
+  end
+  local cap, rate, share = rows[index - 2], rows[index - 1], rows[index]
+  if not cap or cap.menuName ~= "km_ui_gameplay_level_cap_name"
+     or not rate or rate.menuName ~= "km_ui_gameplay_experience_rate_name"
+     or not share or share.menuName ~= "km_ui_gameplay_experience_share_name" then return end
+  return cap, rate, share, spawn
+end
+
+local function km_indexes(cap_row, rate_row, share_row, spawn_row)
+  local cap, rate, share = cap_row.numId, rate_row.numId, share_row.numId
+  local spawn = spawn_row and spawn_row.numId or -1
   if type(cap) ~= "number" or cap % 1 ~= 0 or cap < 0 or cap > 100 then return nil end
   if type(rate) ~= "number" or rate % 1 ~= 0 or rate < 0 or rate > 50 then return nil end
   if type(share) ~= "number" or share % 1 ~= 0 or share < 0 or share > 1 then return nil end
-  return cap, rate, share
+  if spawn_row and (type(spawn) ~= "number" or spawn % 1 ~= 0 or spawn < 0 or spawn > 2) then return nil end
+  return cap, rate, share, spawn
 end
 
-local function km_set(rows, cap, rate, share)
+local function km_set(cap_row, rate_row, share_row, spawn_row, cap, rate, share, spawn)
   if type(cap) ~= "number" or cap % 1 ~= 0 or cap < 0 or cap > 100 then return end
   if type(rate) ~= "number" or rate % 1 ~= 0 or rate < 0 or rate > 50 then return end
   if type(share) ~= "number" or share % 1 ~= 0 or share < 0 or share > 1 then return end
-  rows[18].numId, rows[18].startNum = cap, cap
-  rows[19].numId, rows[19].startNum = rate, rate
-  rows[20].numId, rows[20].startNum = share, share
+  cap_row.numId, cap_row.startNum = cap, cap
+  rate_row.numId, rate_row.startNum = rate, rate
+  share_row.numId, share_row.startNum = share, share
+  if spawn_row and type(spawn) == "number" and spawn >= 0 and spawn <= 2 then
+    spawn_row.numId, spawn_row.startNum = spawn, spawn
+  end
 end
 
 local function km_load(self)
-  local rows = km_rows(self)
-  if rows == nil or rows.length ~= 21 then return end
-  km_set(rows, KMRuntimeGet())
+  local cap_row, rate_row, share_row, spawn_row = km_option_rows(km_rows(self))
+  if cap_row == nil then return end
+  km_set(cap_row, rate_row, share_row, spawn_row, KMRuntimeGet())
 end
 
 local function km_apply(self)
-  local rows = km_rows(self)
-  local cap, rate, share = km_indexes(rows)
+  local cap_row, rate_row, share_row, spawn_row = km_option_rows(km_rows(self))
+  if cap_row == nil then return end
+  local cap, rate, share, spawn = km_indexes(cap_row, rate_row, share_row, spawn_row)
   if cap == nil then return end
-  if KMRuntimeApply(cap, rate, share) ~= 1 then
-    km_set(rows, KMRuntimeGet())
+  if KMRuntimeApply(cap, rate, share, spawn) == 1 then
+    km_set(cap_row, rate_row, share_row, spawn_row, cap, rate, share, spawn)
   else
-    rows[18].startNum = cap
-    rows[19].startNum = rate
-    rows[20].startNum = share
+    km_set(cap_row, rate_row, share_row, spawn_row, KMRuntimeGet())
   end
 end
 
 function KMGameplayOptionsConstruct(self) pcall(km_construct, self) end
 function KMGameplayOptionsLoad(self) pcall(km_load, self) end
 function KMGameplayOptionsApply(self) pcall(km_apply, self) end
+
+local function km_candy_cap(self)
+  local cap = KMRuntimeGet()
+  if cap == 0 or cap == 100 then return nil end
+  if self[12] ~= 50 and not self:FC2F610DEDB1E88C9(self[12]) then return nil end
+  return cap, self[10]:fD2EF1BBB()
+end
+
+local function km_candy_exp_remaining(poke, cap)
+  local cap_exp = c2C618D1A.f18E79AB8(poke:f0BD5134F(), poke:f5D94E897(), cap)
+  return math.max(0, cap_exp - poke:f5A01CE65())
+end
+
+local function km_install_candies(prototype)
+  local can_use = prototype.F8F69B488BC17EEDB
+  local max_quantity = prototype.F3EC69AC0FC974D65
+  local calc_exp = prototype.FB8485F287C36A503
+  prototype.F8F69B488BC17EEDB = function(self)
+    local cap, level = km_candy_cap(self)
+    if cap and level >= cap then return false end
+    return can_use(self)
+  end
+  prototype.F3EC69AC0FC974D65 = function(self)
+    local cap, level = km_candy_cap(self)
+    if cap == nil then return max_quantity(self) end
+    if level >= cap then return 0 end
+    if self[12] == 50 then return cap - level end
+    return math.ceil(km_candy_exp_remaining(self[10], cap) / calc_exp(self, 1))
+  end
+  prototype.FB8485F287C36A503 = function(self, quantity)
+    local cap, level = km_candy_cap(self)
+    if cap == nil then return calc_exp(self, quantity) end
+    if level >= cap then return 0 end
+    if self[12] == 50 then quantity = math.min(quantity, cap - level) end
+    return math.min(calc_exp(self, quantity), km_candy_exp_remaining(self[10], cap))
+  end
+end
+
+local km_spawn_limits = { [1] = 20, [2] = 30 }
+
+local function km_with_spawn_limit(original, self, ...)
+  local limit = km_spawn_limits[KMRuntimeSpawnChoice()]
+  if limit == nil or c2A8846F6.f3E170423() then return original(self, ...) end
+  -- Both stock methods read the base limit at [3]. Keep regional settings and
+  -- other stock restrictions owned by the encounter manager.
+  local stock_limit = self[3]
+  self[3] = limit
+  local ok, result = pcall(original, self, ...)
+  self[3] = stock_limit
+  if not ok then error(result, 0) end
+  return result
+end
+
+local function km_install_spawns(prototype)
+  local get_limit = prototype.FDEBEF6A53436DB51
+  local calc_area = prototype.FEFB28AE31253DFB6
+  prototype.FDEBEF6A53436DB51 = function(self, ...)
+    return km_with_spawn_limit(get_limit, self, ...)
+  end
+  prototype.FEFB28AE31253DFB6 = function(self, ...)
+    return km_with_spawn_limit(calc_area, self, ...)
+  end
+end
+
+local km_installed = false
+local function km_install()
+  if km_installed then return end
+  local candies = CF16C6D03B33A9E7D.prototype
+  local encounters = C4EE52E49562F8277.prototype
+  if type(candies.F8F69B488BC17EEDB) ~= "function"
+      or type(candies.F3EC69AC0FC974D65) ~= "function"
+      or type(candies.FB8485F287C36A503) ~= "function"
+      or type(encounters.FDEBEF6A53436DB51) ~= "function"
+      or type(encounters.FEFB28AE31253DFB6) ~= "function" then return end
+  km_install_candies(candies)
+  km_install_spawns(encounters)
+  km_installed = true
+end
+
+function KMGameplayProgressionInstall() pcall(km_install) end
 )lua";
 
 km::GuestFilesystemApi g_filesystem{};
@@ -303,6 +419,10 @@ LuaApi g_lua{};
 uintptr_t g_main_base;
 uint64_t g_title_id;
 const char* g_journal_path;
+const char* g_standalone_path;
+bool g_standalone_mounted;
+uint64_t g_standalone_generation;
+uint32_t g_spawn_choice;
 uint64_t* g_settings_snapshot;
 uint32_t g_activation_state;
 uint32_t g_settings_lock;
@@ -438,10 +558,149 @@ void EnterFailClosedState() {
     // A zero snapshot makes every immutable gameplay hook execute its retail
     // fallback. State 4 prevents any further journal writes this process.
     PublishSnapshot(0);
+    __atomic_store_n(&g_spawn_choice, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&g_activation_state, 4, __ATOMIC_RELEASE);
 }
 
-bool ApplySettings(const km::SettingsValues& requested) {
+km::SettingsState SessionSettings(const km::SettingsValues& values) {
+    return {km::SettingsFamily::ScarletViolet, g_title_id, 0,
+            RequiredPresence, values, 0, false};
+}
+
+uint32_t StandaloneChecksum(const StandaloneRecord& record) {
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&record);
+    uint32_t hash = 2166136261u;
+    for (size_t index = 0; index < offsetof(StandaloneRecord, checksum); ++index) {
+        hash = (hash ^ bytes[index]) * 16777619u;
+    }
+    return hash;
+}
+
+bool ValidStandaloneRecord(const StandaloneRecord& record, size_t slot) {
+    return record.generation != 0 && ((record.generation - 1) & 1) == slot
+        && record.format == StandaloneFormat && record.reserved == 0
+        && (record.choices >> 16) == 0
+        && (record.choices & 127) <= 100
+        && ((record.choices >> 7) & 63) <= 50
+        && (record.choices >> 14) <= StandaloneSpawnChoiceMax
+        && record.checksum == StandaloneChecksum(record);
+}
+
+void DecodeStandaloneRecord(const StandaloneRecord& record, km::SettingsState* state,
+                            uint32_t* spawn) {
+    const auto cap = record.choices & 127;
+    state->values = {
+        (record.choices & (1u << 13)) == 0,
+        ((record.choices >> 7) & 63) * 1000,
+        cap != 0,
+        static_cast<uint8_t>(cap == 0 ? 100 : cap),
+    };
+    *spawn = record.choices >> 14;
+}
+
+bool MountStandaloneStorage() {
+    if (!g_standalone_mounted) {
+        g_standalone_mounted = g_filesystem.mount_sd("kmsv") == km::ResultSuccess;
+    }
+    return g_standalone_mounted;
+}
+
+bool ReadStandaloneFile(km::FileHandle file, StandaloneRecord (&records)[2]) {
+    int64_t size = 0;
+    uint64_t read = 0;
+    return g_filesystem.get_file_size(&size, file) == km::ResultSuccess
+        && size == StandaloneFileSize
+        && g_filesystem.read_file(&read, file, 0, records, sizeof(records))
+            == km::ResultSuccess
+        && read == sizeof(records);
+}
+
+bool LoadStandalone(km::SettingsState* state, uint32_t* spawn) {
+    if (!MountStandaloneStorage()) {
+        return false;
+    }
+    km::FileHandle file{};
+    const auto opened = g_filesystem.open_file(&file, g_standalone_path, 1);
+    if (opened == PathNotFound) {
+        g_standalone_generation = 0;
+        return true;
+    }
+    if (opened != km::ResultSuccess) {
+        return false;
+    }
+    StandaloneRecord records[2]{};
+    const auto read = ReadStandaloneFile(file, records);
+    g_filesystem.close_file(file);
+    if (!read) {
+        return false;
+    }
+    const StandaloneRecord* newest = nullptr;
+    for (size_t slot = 0; slot < 2; ++slot) {
+        if (ValidStandaloneRecord(records[slot], slot)
+            && (newest == nullptr || records[slot].generation > newest->generation)) {
+            newest = &records[slot];
+        }
+    }
+    if (newest == nullptr) {
+        // The second slot remains empty until the first successful Apply.
+        // An interruption during file creation or that first write is recoverable.
+        constexpr StandaloneRecord empty{};
+        g_standalone_generation = 0;
+        return km::MemoryCompare(&records[1], &empty, sizeof(empty)) == 0;
+    }
+    DecodeStandaloneRecord(*newest, state, spawn);
+    g_standalone_generation = newest->generation;
+    return true;
+}
+
+bool WriteStandalone(const km::SettingsValues& requested, uint32_t spawn) {
+    if (g_standalone_generation == UINT64_MAX) {
+        return false;
+    }
+    km::FileHandle file{};
+    auto opened = g_filesystem.open_file(&file, g_standalone_path, 3);
+    if (opened == PathNotFound && g_standalone_generation == 0
+        && g_filesystem.create_file(g_standalone_path, StandaloneFileSize) == km::ResultSuccess) {
+        opened = g_filesystem.open_file(&file, g_standalone_path, 3);
+    }
+    if (opened != km::ResultSuccess) {
+        return false;
+    }
+
+    StandaloneRecord previous[2]{};
+    const auto cap = requested.level_cap_enabled ? requested.level_cap : 0u;
+    const auto rate = requested.experience_rate_basis_points / 1000;
+    const auto share = requested.experience_share ? 0u : 1u;
+    StandaloneRecord record{
+        g_standalone_generation + 1, StandaloneFormat,
+        cap | (rate << 7) | (share << 13) | (spawn << 14), 0, 0,
+    };
+    record.checksum = StandaloneChecksum(record);
+    const int64_t offset = (g_standalone_generation & 1) * sizeof(StandaloneRecord);
+    StandaloneRecord readback{};
+    uint64_t read = 0;
+    const km::WriteOption option{0};
+    const auto written = ReadStandaloneFile(file, previous)
+        && g_filesystem.write_file(file, offset, &record, sizeof(record), option)
+            == km::ResultSuccess
+        && g_filesystem.flush_file(file) == km::ResultSuccess
+        && g_filesystem.read_file(&read, file, offset, &readback, sizeof(readback))
+            == km::ResultSuccess
+        && read == sizeof(readback)
+        && km::MemoryCompare(&record, &readback, sizeof(record)) == 0;
+    g_filesystem.close_file(file);
+    if (written) {
+        g_standalone_generation = record.generation;
+    }
+    return written;
+}
+
+void PublishStandalone(const km::SettingsState& settings, uint32_t spawn) {
+    PublishSnapshot(km::PackSettingsSnapshot(settings));
+    __atomic_store_n(&g_spawn_choice, spawn, __ATOMIC_RELEASE);
+}
+
+bool ApplySettings(const km::SettingsValues& requested, int64_t spawn) {
     if (__atomic_load_n(&g_activation_state, __ATOMIC_ACQUIRE) != 2) {
         // State 1 means the journal is not readable yet and state 3 means the
         // retry worker currently owns initialization. Neither is corruption.
@@ -463,6 +722,22 @@ bool ApplySettings(const km::SettingsValues& requested) {
         }
         ReleaseSettingsLock();
         return false;
+    }
+
+    if (g_output_configuration.standalone == 1) {
+        const auto choice = static_cast<uint32_t>(spawn);
+        const auto written = WriteStandalone(requested, choice);
+        if (written) {
+            PublishStandalone(SessionSettings(requested), choice);
+        } else {
+            auto reconciled = SessionSettings(km::VanillaSettings);
+            uint32_t reconciled_spawn = 0;
+            if (LoadStandalone(&reconciled, &reconciled_spawn)) {
+                PublishStandalone(reconciled, reconciled_spawn);
+            }
+        }
+        ReleaseSettingsLock();
+        return written;
     }
 
     km::SettingsState committed{};
@@ -502,10 +777,14 @@ bool InitializeGameplayRuntime() {
         return expected_state == 2;
     }
 
-    km::SettingsState initial{};
-    if (!km::LoadSettingsJournal(g_filesystem, g_journal_path,
-                                 km::SettingsFamily::ScarletViolet,
-                                 g_title_id, RequiredPresence, &initial)) {
+    auto initial = SessionSettings(km::VanillaSettings);
+    uint32_t spawn = 0;
+    const auto loaded = g_output_configuration.standalone == 1
+        ? LoadStandalone(&initial, &spawn)
+        : km::LoadSettingsJournal(g_filesystem, g_journal_path,
+                                  km::SettingsFamily::ScarletViolet,
+                                  g_title_id, RequiredPresence, &initial);
+    if (!loaded) {
         __atomic_store_n(&g_activation_state, 1, __ATOMIC_RELEASE);
         return false;
     }
@@ -515,7 +794,7 @@ bool InitializeGameplayRuntime() {
         return false;
     }
 
-    PublishSnapshot(km::PackSettingsSnapshot(initial));
+    PublishStandalone(initial, spawn);
     __atomic_store_n(&g_activation_state, 2, __ATOMIC_RELEASE);
     return true;
 }
@@ -573,6 +852,21 @@ int NoOpHelper(LuaState*) {
     return 0;
 }
 
+int64_t GetSpawnChoice() {
+    if (g_output_configuration.standalone == 0) {
+        return -1;
+    }
+    return __atomic_load_n(&g_spawn_choice, __ATOMIC_ACQUIRE);
+}
+
+int RuntimeSpawnChoice(LuaState* state) {
+    if (__atomic_load_n(&g_activation_state, __ATOMIC_ACQUIRE) == 1) {
+        InitializeGameplayRuntime();
+    }
+    g_lua.push_integer(state, GetSpawnChoice());
+    return 1;
+}
+
 int RuntimeGet(LuaState* state) {
     if (__atomic_load_n(&g_activation_state, __ATOMIC_ACQUIRE) != 2) {
         InitializeGameplayRuntime();
@@ -580,10 +874,6 @@ int RuntimeGet(LuaState* state) {
     km::SettingsValues values{};
     if (__atomic_load_n(&g_activation_state, __ATOMIC_ACQUIRE) != 2
         || !ReadSnapshot(&values)) {
-        // The Options script always expects three return values. Returning no
-        // values during the worker's state-3 window leaves a rejected edit on
-        // screen even though it was never committed. Explicit retail values
-        // make that rejection visible and deterministic.
         values = km::VanillaSettings;
     }
     const auto cap = values.level_cap_enabled ? values.level_cap : 0;
@@ -592,16 +882,21 @@ int RuntimeGet(LuaState* state) {
     g_lua.push_integer(state, cap);
     g_lua.push_integer(state, rate);
     g_lua.push_integer(state, share);
-    return 3;
+    g_lua.push_integer(state, GetSpawnChoice());
+    return 4;
 }
 
 int RuntimeApply(LuaState* state) {
     const auto cap = g_lua.check_integer(state, 1);
     const auto rate = g_lua.check_integer(state, 2);
     const auto share = g_lua.check_integer(state, 3);
+    const auto spawn = g_lua.get_top(state) >= 4 ? g_lua.check_integer(state, 4)
+                                              : GetSpawnChoice();
+    const auto valid_spawn = g_output_configuration.standalone == 1
+        ? spawn >= 0 && spawn <= StandaloneSpawnChoiceMax : spawn == -1;
     bool success = false;
     if (cap >= 0 && cap <= 100 && rate >= 0 && rate <= 50
-        && share >= 0 && share <= 1) {
+        && share >= 0 && share <= 1 && valid_spawn) {
         if (__atomic_load_n(&g_activation_state, __ATOMIC_ACQUIRE) != 2) {
             InitializeGameplayRuntime();
         }
@@ -611,7 +906,7 @@ int RuntimeApply(LuaState* state) {
             cap != 0,
             static_cast<uint8_t>(cap == 0 ? 100 : cap),
         };
-        success = ApplySettings(requested);
+        success = ApplySettings(requested, spawn);
     }
     g_lua.push_integer(state, success ? 1 : 0);
     return 1;
@@ -634,15 +929,17 @@ extern "C" int km_sv_registration_hook(LuaState* state) {
     RegisterGlobal(state, "KMGameplayOptionsConstruct", NoOpHelper);
     RegisterGlobal(state, "KMGameplayOptionsLoad", NoOpHelper);
     RegisterGlobal(state, "KMGameplayOptionsApply", NoOpHelper);
+    RegisterGlobal(state, "KMGameplayProgressionInstall", NoOpHelper);
 
     // This native-binding callback runs during Lua VM construction, after the
     // game's filesystem layer is available and before scripts or gameplay can
-    // consume the settings. Applying the journal here does not depend on the
+    // consume the settings. Initializing here does not depend on the
     // player opening Options.
     const auto runtime_ready = InitializeGameplayRuntime();
 
     RegisterGlobal(state, "KMRuntimeGet", RuntimeGet);
     RegisterGlobal(state, "KMRuntimeApply", RuntimeApply);
+    RegisterGlobal(state, "KMRuntimeSpawnChoice", RuntimeSpawnChoice);
 
     const auto load_status = g_lua.load_buffer_x(
         state, OptionsHelperSource, sizeof(OptionsHelperSource) - 1,
@@ -651,7 +948,7 @@ extern "C" int km_sv_registration_hook(LuaState* state) {
         g_lua.pcall_k(state, 0, 0, 0, 0, nullptr);
     }
     g_lua.set_top(state, original_top);
-    if (!runtime_ready) {
+    if (!runtime_ready && g_output_configuration.standalone == 0) {
         // SD mounting can transiently lag Lua VM construction. Retry on a
         // dedicated sleeping worker until the authenticated journal becomes
         // readable; the game thread and Options screen never wait on a timer.
@@ -663,7 +960,9 @@ extern "C" int km_sv_registration_hook(LuaState* state) {
 extern "C" bool km_try_activate_sv(const km::ModuleRange* modules,
                                      size_t module_count,
                                      const km::GuestFilesystemApi* filesystem) {
-    if (modules == nullptr || module_count == 0 || filesystem == nullptr
+    if (modules == nullptr || module_count == 0 || g_output_configuration.standalone > 1
+        || filesystem == nullptr
+        || (g_output_configuration.standalone == 1 && filesystem->create_file == nullptr)
         || __atomic_load_n(&g_activation_state, __ATOMIC_ACQUIRE) != 0) {
         return false;
     }
@@ -695,11 +994,13 @@ extern "C" bool km_try_activate_sv(const km::ModuleRange* modules,
     g_main_base = main_module->base;
     g_title_id = title_id;
     g_journal_path = journal_path;
+    g_standalone_path = title_id == ScarletTitleId
+        ? ScarletStandalonePath : VioletStandalonePath;
     g_settings_snapshot = reinterpret_cast<uint64_t*>(
         g_main_base + RuntimeSnapshotOffset);
     // The managed exefs/main derivation reserves this aligned BSS slot. Zero is
     // the immutable hooks' explicit retail fallback and is safe to publish
-    // before the authenticated journal becomes readable.
+    // until the runtime has initialized.
     PublishSnapshot(0);
     ResolveLuaApi(g_main_base, &g_lua);
     g_km_sv_registration_resume = g_main_base + RegistrationResumeOffset;
@@ -723,6 +1024,10 @@ extern "C" bool km_try_activate_sv(const km::ModuleRange* modules,
     // verified hook is armed. Lua registration performs the same guarded
     // initialization synchronously when it arrives, while this worker covers
     // delayed SD mounting and guarantees that opening Options is not required.
-    StartInitializationWorker();
+    // Standalone storage uses nn::fs after the title creates the Lua VM.
+    // Its SDK mutexes require a game thread with SDK thread-local state.
+    if (g_output_configuration.standalone == 0) {
+        StartInitializationWorker();
+    }
     return true;
 }

@@ -10,6 +10,7 @@ type TrinityOutputConfirmationModalProps = {
   usesScarletVioletLayout?: boolean;
   includesExeFsOutput: boolean;
   isApplying: boolean;
+  isSvGameplaySettings?: boolean;
   mode: ChangePlanOutputMode;
   onCancel: () => void;
   onConfirm: () => void;
@@ -21,6 +22,7 @@ export function TrinityOutputConfirmationModal({
   usesScarletVioletLayout = false,
   includesExeFsOutput,
   isApplying,
+  isSvGameplaySettings = false,
   mode,
   onCancel,
   onConfirm,
@@ -110,7 +112,9 @@ export function TrinityOutputConfirmationModal({
               {translateLiteral('as loose LayeredFS RomFS files for Trinity Bypass.')}
             </p>
             <p className="modal-copy modal-copy-muted">
-              {includesExeFsOutput && !allowsNewBypassExecutable
+              {isSvGameplaySettings ? translateLiteral(
+                'Gameplay Settings adds exefs/main and exefs/subsdk8 alongside the current Trinity Bypass runtime. The Trinity file index is patched for the Gameplay Settings files.'
+              ) : includesExeFsOutput && !allowsNewBypassExecutable
                 ? translateLiteral(
                     'This writes or replaces files under romfs/ without patching the Trinity file index, and updates the existing exefs/main in Output Root. Both parts are required.'
                   )
@@ -126,7 +130,11 @@ export function TrinityOutputConfirmationModal({
                     </>
                   )}
             </p>
-            {includesExeFsOutput && allowsNewBypassExecutable ? (
+            {isSvGameplaySettings ? (
+              <p className="modal-copy modal-copy-muted">
+                {translateLiteral('Install the matching 4.0.0 Trinity Bypass ExeFS files in this Output Root first.')}
+              </p>
+            ) : includesExeFsOutput && allowsNewBypassExecutable ? (
               <p className="modal-copy modal-copy-muted">
                 {translateLiteral(
                   'The reviewed plan may create or replace standard exefs/main, or remove that loose override when the executable returns to vanilla.'

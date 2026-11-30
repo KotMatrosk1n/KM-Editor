@@ -81,9 +81,11 @@ internal static class SvSharedScript
         recipeInstructions[50] = 0x000083C2;
         children[28215] = recipe.WithCodeAndConstants(recipeInstructions, recipe.Constants);
         var hash = Convert.ToHexString(SHA256.HashData(chunk.WithRoot(root.WithChildren(children)).Serialize()));
-        if (hash != SvGameplayOptionsLuaTransformer.VanillaSourceSha256 && hash != SvGameplayOptionsLuaTransformer.DerivedSourceSha256)
+        var hasGameplayOptions = hash is SvGameplayOptionsLuaTransformer.DerivedSourceSha256
+            or SvGameplayOptionsLuaTransformer.PreviousDerivedSourceSha256;
+        if (hash != SvGameplayOptionsLuaTransformer.VanillaSourceSha256 && !hasGameplayOptions)
             throw new InvalidDataException("The shared script is not a supported S/V 4.0.0 source or recognized composed output.");
-        return new(chunk.Serialize(), labels, hasSummary, hash == SvGameplayOptionsLuaTransformer.DerivedSourceSha256, summaryNeedsUpdate);
+        return new(chunk.Serialize(), labels, hasSummary, hasGameplayOptions, summaryNeedsUpdate);
     }
 
     public static byte[] Compose(SvSharedScriptState state)

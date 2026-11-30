@@ -5,12 +5,16 @@ import {
   applyInGameSettingsPackageResponseSchema,
   inspectInGameSettingsPackageResponseSchema,
   previewInGameSettingsPackageResponseSchema,
+  stageSvGameplaySettingsRequestSchema,
+  stageSvGameplaySettingsResponseSchema,
   type ApplyInGameSettingsPackageRequest,
   type ApplyInGameSettingsPackageResponse,
   type InspectInGameSettingsPackageRequest,
   type InspectInGameSettingsPackageResponse,
   type PreviewInGameSettingsPackageRequest,
-  type PreviewInGameSettingsPackageResponse
+  type PreviewInGameSettingsPackageResponse,
+  type StageSvGameplaySettingsRequest,
+  type StageSvGameplaySettingsResponse
 } from './inGameSettingsPackageContracts';
 import {
   sendProjectBridgeRequest,
@@ -27,6 +31,7 @@ export type InGameSettingsPackageProjectBridgeApi = {
   previewInGameSettingsPackage: (
     request: PreviewInGameSettingsPackageRequest
   ) => Promise<PreviewInGameSettingsPackageResponse>;
+  stageSvGameplaySettings: (request: StageSvGameplaySettingsRequest) => Promise<StageSvGameplaySettingsResponse>;
 };
 
 export function createInGameSettingsPackageProjectBridgeApi(
@@ -53,6 +58,10 @@ export function createInGameSettingsPackageProjectBridgeApi(
         kmCommandNames.previewInGameSettingsPackage,
         request,
         previewInGameSettingsPackageResponseSchema
-      )
+      ),
+    stageSvGameplaySettings: (request) => sendProjectBridgeRequest(
+      transport, kmCommandNames.stageSvGameplaySettings,
+      stageSvGameplaySettingsRequestSchema.parse(request), stageSvGameplaySettingsResponseSchema
+    )
   };
 }

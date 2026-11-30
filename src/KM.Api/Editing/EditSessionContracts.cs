@@ -93,7 +93,11 @@ public sealed record PlannedFileWriteDto(
     IReadOnlyList<FileProvenanceDto> Sources,
     bool ReplacesExistingOutput,
     string Reason,
-    string? SourceFingerprint = null);
+    string? SourceFingerprint = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DeletesOutput { get; init; }
+}
 
 public sealed record ApplyResultDto(
     string ApplyId,

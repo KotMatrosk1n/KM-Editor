@@ -7,6 +7,7 @@ import type { OutputSafetyScope } from '../../bridge/outputSafetyContracts';
 import type { ProjectBridge } from '../../bridge/projectBridge';
 import { ContextHelp } from '../../components/ContextHelp';
 import { useLocalization } from '../../localization';
+import { isScarletVioletGame } from '../../workflowGameSupport';
 import './GameplaySettingsSection.css';
 import { InGameSettingsPackagePanel, type GameplaySettingsDestinations } from './InGameSettingsPackagePanel';
 
@@ -161,7 +162,8 @@ export function hasGameplaySettingsOutputScope(
   return Boolean(
     scope?.paths.baseExeFsPath?.trim() &&
       scope.paths.outputRootPath?.trim() &&
-      scope.paths.selectedGame
+      scope.paths.selectedGame &&
+      (!isScarletVioletGame(scope.paths.selectedGame) || scope.paths.baseRomFsPath?.trim())
   );
 }
 

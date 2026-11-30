@@ -762,6 +762,30 @@ public static class SvGameplaySettingsMainPatcher
         }
     }
 
+    internal static void EnsureCompatiblePeerRestoreLayout(NsoFile baseline, NsoFile current, string operation)
+    {
+        const int bssOffset = 0x3C;
+        var header = current.RawHeader;
+        var text = current.Text.DecompressedData.AsSpan();
+        // Normalize the reservation for comparison only after recognizing the installed scaffold.
+        if (BinaryPrimitives.ReadInt32LittleEndian(baseline.RawHeader.AsSpan(bssOffset)) == ExpectedDataHeaderAux
+            && BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(bssOffset)) == ExpectedDataHeaderAux + RuntimeBssReservationLength
+            && text.Length == RuntimeShareStubOffset + RuntimeShareStubLength
+            && ReadInstruction(text, ShareDecisionOffset) == EncodeUnconditionalBranch(ShareDecisionOffset, RuntimeShareStubOffset)
+            && ReadInstruction(text, RateEpilogueOffset) == EncodeUnconditionalBranch(RateEpilogueOffset, RuntimeRateStubOffset)
+            && ReadInstruction(text, CapMergeCallOffset) == EncodeBranchLink(CapMergeCallOffset, RuntimeCapStubOffset)
+            && text.Slice(RuntimeRateStubOffset, RuntimeRateStubLength).SequenceEqual(CreateRuntimeRateStub())
+            && text.Slice(RuntimeCapStubOffset, RuntimeCapStubLength).SequenceEqual(CreateRuntimeCapStub())
+            && text.Slice(RuntimeShareStubOffset, RuntimeShareStubLength).SequenceEqual(CreateRuntimeShareStub()))
+        {
+            header = header.ToArray();
+            baseline.RawHeader.AsSpan(bssOffset, sizeof(int)).CopyTo(header.AsSpan(bssOffset));
+        }
+
+        if (!NsoExecutableCompatibility.BaseLayoutMatches(baseline.RawHeader, header, out var mismatch))
+            throw new InvalidDataException($"{operation} requires a compatible base executable: {mismatch}");
+    }
+
     private static void ValidateRuntimeEnvelopeComposition(
         NsoFile before,
         NsoFile after)

@@ -149,7 +149,7 @@ public static class EditSessionBridgeMapper
             write.Sources.Select(ToDto).ToArray(),
             write.ReplacesExistingOutput,
             write.Reason,
-            write.SourceFingerprint);
+            write.SourceFingerprint) { DeletesOutput = write.DeletesOutput };
     }
 
     private static PlannedFileWrite ToCore(PlannedFileWriteDto write)
@@ -159,7 +159,7 @@ public static class EditSessionBridgeMapper
             write.Sources.Select(ToCore).ToArray(),
             write.ReplacesExistingOutput,
             write.Reason,
-            write.SourceFingerprint);
+            write.SourceFingerprint) { DeletesOutput = write.DeletesOutput };
     }
 
     public static PendingEditDto ToPendingEditDto(PendingEdit edit)

@@ -589,8 +589,15 @@ import { getIvScreenPendingOperation } from './features/iv-screen/ivScreenPendin
 import { canStageAdvancedEditorAction } from './features/advanced-editors/stageActionGuard';
 import {
   GameplaySettingsSection,
-  gameplaySettingsScopeKey
+  gameplaySettingsScopeKey,
+  hasGameplaySettingsOutputScope
 } from './features/gameplay-settings/GameplaySettingsSection';
+import {
+  SvGameplaySettingsSection,
+  svGameplaySettingsDomain,
+  svGameplaySettingsOperationKeys
+} from './features/gameplay-settings/SvGameplaySettingsSection';
+import type { InGameSettingsPackageOperation } from './bridge/inGameSettingsPackageContracts';
 import { CameraControlSection } from './features/camera-control/CameraControlSection';
 import { BattleItemsSection } from './features/battle-items/BattleItemsSection';
 import { CameraHookSection } from './features/camera-control/CameraHookSection';
@@ -11131,6 +11138,27 @@ export function App({
       () => bridge.loadSummaryStats({ paths: createProjectPaths(draftPaths), session }),
       response => setSummaryStatsWorkflow(response.workflow),
       () => generation === summaryStatsGenerationRef.current && signature === getEditSessionSignature(editSessionRef.current));
+  };
+
+  const handleStageSvGameplaySettings = async (sourceRevision: string, operation: InGameSettingsPackageOperation) => {
+    const activeSession = getEditSessionForSection('gameplaySettings');
+    if (editSessionRef.current && !activeSession) return;
+    const paths = createProjectPaths(draftPathsRef.current);
+    prepareScopedEditorPanelAction('gameplaySettings');
+    try {
+      await runEditSessionMutation(
+        async session => bridge.stageSvGameplaySettings({
+          paths,
+          session: session ?? (await bridge.startEditSession({ paths })).session,
+          sourceRevision,
+          operation
+        }),
+        () => setEditSessionSection('gameplaySettings'),
+        activeSession ?? undefined
+      );
+    } catch (error) {
+      setScopedEditorPanelDiagnostics('gameplaySettings', toBridgeDiagnostics(error));
+    }
   };
 
   const handleStageSummaryStats = async (sourceRevision: string, enabled: boolean) => {
@@ -22198,7 +22226,19 @@ export function App({
               scope={outputSafetyScope}
             />
           ) : null}
-          {activeSection === 'gameplaySettings' ? (
+          {activeSection === 'gameplaySettings' ? isScarletVioletProject ? (
+            <SvGameplaySettingsSection
+              key={outputSafetyScope ? gameplaySettingsScopeKey(outputSafetyScope) : 'setup'}
+              bridge={bridge}
+              scope={hasGameplaySettingsOutputScope(outputSafetyScope) ? outputSafetyScope : null}
+              session={getEditSessionForSection('gameplaySettings')}
+              anotherSessionIsActive={editSession !== null && getEditSessionForSection('gameplaySettings') === null}
+              isBusy={isEditSessionOperationBusy || hasCriticalWriteOperation}
+              isStaging={isEditSessionMutating}
+              onStage={handleStageSvGameplaySettings}
+              panelOutput={getOutputSafeScopedEditorPanelOutput('gameplaySettings')}
+            />
+          ) : (
             <GameplaySettingsSection
               onOpenCameraHook={() => void handleNavigateSection('cameraHook')}
               destinations={applicationWorkspaceSnapshot.document?.gameplaySettingsDestinations}
@@ -22334,7 +22374,8 @@ export function App({
               isChangePlanCreating={isChangePlanCreating}
               isEditSessionMutating={isEditSessionMutating}
               isSessionValidating={isSessionValidating}
-              supportsTrinityOutput={supportsTrinityOutput && !editSession?.authoringBinding}
+              supportsTrinityOutput={supportsTrinityOutput && !editSession?.authoringBinding &&
+                !editSession?.pendingEdits.some(edit => edit.domain === svGameplaySettingsDomain && edit.field !== 'install')}
               supportsZaRecompOutput={isPokemonLegendsZAProject && !editSession?.authoringBinding}
               onCancelEditSession={handleCancelEditSession}
               onOpenEditor={handleNavigateSection}
@@ -22413,6 +22454,7 @@ export function App({
         <TrinityOutputConfirmationModal
           includesExeFsOutput={getExeFsPlanWrite(visibleChangePlan) !== null}
           allowsNewBypassExecutable={hasTeraBlastEdits(editSession)}
+          isSvGameplaySettings={editSession?.pendingEdits.some(edit => edit.domain === svGameplaySettingsDomain)}
           usesScarletVioletLayout={isScarletVioletGame(selectedGame)}
           isApplying={isChangePlanApplying}
           mode={trinityOutputConfirmation.mode}
@@ -35572,6 +35614,7 @@ function formatPendingEditDomain(domain: string) {
     'workflow.distortions': 'Space Time Distortions',
     'workflow.weather': 'Weather',
     'workflow.gameplayRules': 'Gameplay Rules',
+    [svGameplaySettingsDomain]: 'Gameplay Settings',
     'workflow.exefs': 'ExeFS Patches',
     'workflow.exefsPatches': 'ExeFS Patches',
     'workflow.fairyGymBoosts': 'Fairy Gym Boosts',
@@ -35673,6 +35716,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.starmobiles': 'starmobiles',
     'workflow.titan-swapper': 'titanSwapper',
     'workflow.summaryStats': 'summaryStats',
+    [svGameplaySettingsDomain]: 'gameplaySettings',
     'workflow.fashionUnlock': 'fashionUnlock',
     'workflow.giftPokemon': 'giftPokemon',
     'workflow.gymUniformRemoval': 'gymUniformRemoval',
@@ -36191,6 +36235,18 @@ function getPendingEditDisplayDetails(
       return getTrainerPoolsPendingEditDisplayDetails(edit, context, editorLabel);
     case 'workflow.habitatCoordinates':
       return getHabitatPendingEditDisplayDetails(edit, editorLabel);
+    case svGameplaySettingsDomain: {
+      const operation = edit.field as InGameSettingsPackageOperation;
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel,
+        recordLabel: '',
+        recordLocalizationKey: 'gameplaySettings.title',
+        fieldLocalizationKey: 'gameplaySettings.sv.output',
+        newValueLabel: '',
+        newValueLocalizationKey: Object.hasOwn(svGameplaySettingsOperationKeys, operation)
+          ? svGameplaySettingsOperationKeys[operation] : undefined
+      });
+    }
     case 'workflow.summaryStats': {
       let enabled: boolean | undefined;
       try { const value = JSON.parse(edit.newValue ?? '{}').Enabled; if (typeof value === 'boolean') enabled = value; }
@@ -58257,8 +58313,10 @@ function ChangesSection({
   ]);
   const exeFsPlanWrite = getExeFsPlanWrite(changePlan);
   const includesExeFsOutput = exeFsPlanWrite !== null;
+  const isSvGameplaySettings = pendingEdits.some(edit => edit.domain === svGameplaySettingsDomain);
   const canPreserveTrinityBypass =
     !includesExeFsOutput ||
+    isSvGameplaySettings ||
     hasTeraBlastEdits(editSession) ||
     exeFsPlanWrite.sources.some((source) => source.layer === 'layered');
   const hybridOutputExplanation =
@@ -58438,7 +58496,9 @@ function ChangesSection({
             <span>
               {translateLiteral(supportsZaRecompOutput
                 ? 'Standalone and Trinity outputs write to standard exefs/main. ZA Recomp puts its executable patch in the same mod folder as the RomFS edits.'
-                : hybridOutputExplanation)}
+                : isSvGameplaySettings
+                  ? 'Gameplay Settings needs both ExeFS and RomFS. Trinity Bypass uses subsdk8 for the Gameplay Settings runtime.'
+                  : hybridOutputExplanation)}
               {!canPreserveTrinityBypass ? (
                 <>
                   {' '}

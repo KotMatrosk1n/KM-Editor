@@ -31,122 +31,142 @@ internal static class SvGameplayOptionsRomFsMaterializer
             "English",
             "9D898387467CA715E9ADA7B99062E58F652AFA56FB57E5352C3F67409777ECC3",
             "Level Cap",
-            "Prevent battle EXP from raising Pokémon above the selected level.",
+            "Prevent battle EXP or candy from raising Pokémon above the selected level.",
             "Experience Rate",
             "Set battle EXP from 0% through 500% of the normal amount.",
             "Experience Share",
             "Choose whether eligible Pokémon that did not battle receive EXP.",
             "Off",
             "On",
-            "Lv."),
+            "Lv.",
+            "Wild Spawn Limit",
+            "Set how many wild Pokémon can appear around you."),
         new(
             "Spanish",
             "2826E5BE74AC9B6DD081E241EE8286D01942A52383DC2F4EBCA94F6E71D3C82C",
             "Límite de nivel",
-            "Impide que la experiencia de combate supere el nivel elegido.",
+            "Impide superar el nivel elegido con combates o caramelos.",
             "Porcentaje de experiencia",
             "Ajusta la experiencia de combate del 0% al 500% del valor normal.",
             "Reparto de experiencia",
             "Decide si los Pokémon aptos que no combatan reciben experiencia.",
             "Desactivado",
             "Activado",
-            "Nv."),
+            "Nv.",
+            "Límite de Pokémon salvajes",
+            "Elige cuántos Pokémon salvajes pueden aparecer a tu alrededor."),
         new(
             "French",
             "5DB3FC950FD11908F92A5A3B2C4F425F00905F16691D5357ED2FFE1180D76022",
             "Plafond de niveau",
-            "Empêche l'EXP de combat de dépasser le niveau choisi.",
+            "Les combats et les bonbons ne permettent pas de dépasser le niveau choisi.",
             "Taux d'EXP",
             "Règle l'EXP de combat de 0% à 500% du montant normal.",
             "Partage d'EXP",
             "Permet aux Pokémon éligibles hors combat de recevoir de l'EXP.",
             "Désactivé",
             "Activé",
-            "N."),
+            "N.",
+            "Limite de Pokémon sauvages",
+            "Règle le nombre de Pokémon sauvages qui peuvent apparaître autour de vous."),
         new(
             "German",
             "0793BB71D9D11359A499A2E5F37C8393880010E91AA0D68C775C4FC5EED3922E",
             "Level-Begrenzung",
-            "Verhindert, dass Kampf-EP Pokémon über den gewählten Level bringen.",
+            "Kämpfe und Bonbons können Pokémon nicht über den gewählten Level bringen.",
             "EP-Rate",
             "Legt Kampf-EP auf 0% bis 500% des normalen Werts fest.",
             "EP-Teiler",
             "Legt fest, ob berechtigte Pokémon ohne Kampfeinsatz EP erhalten.",
             "Aus",
             "Ein",
-            "Lv."),
+            "Lv.",
+            "Limit wilder Pokémon",
+            "Legt fest, wie viele wilde Pokémon in deiner Nähe erscheinen können."),
         new(
             "Italian",
             "F401865C07DD223D1F83C2C9A64D916B639A4E015E8984058B9FFBB7CE9D9AD9",
             "Limite livello",
-            "Impedisce ai PE lotta di superare il livello scelto.",
+            "Le lotte e le caramelle non fanno superare il livello scelto.",
             "Tasso esperienza",
             "Imposta i PE lotta dallo 0% al 500% del valore normale.",
             "Condivisione esperienza",
             "Decide se i Pokémon idonei che non lottano ricevono PE.",
             "Disattivato",
             "Attivato",
-            "Lv."),
+            "Lv.",
+            "Limite Pokémon selvatici",
+            "Imposta quanti Pokémon selvatici possono apparire nei dintorni."),
         new(
             "JPN",
             "470B9F3DD648A120513FBAEB437B50CB67263705456A99A452E879447D2FFBE9",
             "レベル上限",
-            "バトルで得る経験値で 選んだレベルをこえないようにします。",
+            "バトルや アメで 選んだレベルを こえないようにします。",
             "経験値倍率",
             "バトルで得る経験値を 0%から500%に設定します。",
             "経験値シェア",
             "バトルに参加していない対象のポケモンが 経験値を受け取るか設定します。",
             "オフ",
             "オン",
-            "Lv."),
+            "Lv.",
+            "野生ポケモンの上限",
+            "周りに出現する 野生ポケモンの 数の上限を設定します。"),
         new(
             "JPN_KANJI",
             "470B9F3DD648A120513FBAEB437B50CB67263705456A99A452E879447D2FFBE9",
             "レベル上限",
-            "バトルで得る経験値で 選んだレベルをこえないようにします。",
+            "バトルや アメで 選んだレベルを 超えないようにします。",
             "経験値倍率",
             "バトルで得る経験値を 0%から500%に設定します。",
             "経験値シェア",
             "バトルに参加していない対象のポケモンが 経験値を受け取るか設定します。",
             "オフ",
             "オン",
-            "Lv."),
+            "Lv.",
+            "野生ポケモンの上限",
+            "周りに出現する 野生ポケモンの 数の上限を設定します。"),
         new(
             "Korean",
             "91313FA21072F5EEB4906D7C9F3DAAD8015B08E5E6C3E609B57B7C0BB5A8E18B",
             "레벨 상한",
-            "배틀 경험치로 선택한 레벨을 넘지 않도록 합니다.",
+            "배틀과 사탕으로 선택한 레벨을 넘지 않도록 합니다.",
             "경험치 배율",
             "배틀 경험치를 기본의 0%부터 500%까지 설정합니다.",
             "경험치 공유",
             "배틀에 참가하지 않은 대상 포켓몬도 경험치를 받을지 설정합니다.",
             "끄기",
             "켜기",
-            "Lv."),
+            "Lv.",
+            "야생 포켓몬 수 제한",
+            "주변에 나타날 수 있는 야생 포켓몬 수를 설정합니다."),
         new(
             "Simp_Chinese",
             "CE187E9196A73958AD938CA236EDC2D850298393033ABB6302C1E455DEBF26BE",
             "等级上限",
-            "防止对战经验值使宝可梦超过所选等级。",
+            "防止宝可梦通过对战或糖果超过所选等级。",
             "经验值倍率",
             "将对战经验值设为通常的0%至500%。",
             "经验值共享",
             "设置未参加对战的符合条件的宝可梦是否获得经验值。",
             "关闭",
             "开启",
-            "等级"),
+            "等级",
+            "野生宝可梦数量上限",
+            "设置周围可出现的野生宝可梦数量上限。"),
         new(
             "Trad_Chinese",
             "17397B7A716526998A824FA7DFBB953D6B93FD0C9AD2CFBE2BD0FDFBB0B33268",
             "等級上限",
-            "防止對戰經驗值使寶可夢超過所選等級。",
+            "防止寶可夢透過對戰或糖果超過所選等級。",
             "經驗值倍率",
             "將對戰經驗值設為通常的0%至500%。",
             "經驗值共享",
             "設定未參加對戰的符合條件的寶可夢是否獲得經驗值。",
             "關閉",
             "開啟",
-            "等級"),
+            "等級",
+            "野生寶可夢數量上限",
+            "設定周圍可出現的野生寶可夢數量上限。"),
     ];
 
     private static readonly IReadOnlyList<string> RequiredLanguages =
@@ -328,7 +348,7 @@ internal static class SvGameplayOptionsRomFsMaterializer
 
     private static MessageDefinition[] CreateMessages()
     {
-        var result = new List<MessageDefinition>(160);
+        var result = new List<MessageDefinition>(165);
         AddMessage(result, "km_ui_gameplay_level_cap_name", locale => locale.CapName);
         AddMessage(result, "km_ui_gameplay_level_cap_info", locale => locale.CapInfo);
         AddMessage(result, "km_ui_gameplay_level_cap_000", locale => locale.Off);
@@ -357,7 +377,12 @@ internal static class SvGameplayOptionsRomFsMaterializer
         AddMessage(result, "km_ui_gameplay_experience_share_info", locale => locale.ShareInfo);
         AddMessage(result, "km_ui_gameplay_experience_share_000", locale => locale.On);
         AddMessage(result, "km_ui_gameplay_experience_share_001", locale => locale.Off);
-        if (result.Count != 160
+        AddMessage(result, "km_ui_gameplay_spawn_limit_name", locale => locale.SpawnName);
+        AddMessage(result, "km_ui_gameplay_spawn_limit_info", locale => locale.SpawnInfo);
+        AddMessage(result, "km_ui_gameplay_spawn_limit_000", _ => "15");
+        AddMessage(result, "km_ui_gameplay_spawn_limit_001", _ => "20");
+        AddMessage(result, "km_ui_gameplay_spawn_limit_002", _ => "30");
+        if (result.Count != 165
             || result.Select(message => message.Key).Distinct(StringComparer.Ordinal).Count()
                 != result.Count)
         {
@@ -512,5 +537,7 @@ internal static class SvGameplayOptionsRomFsMaterializer
         string ShareInfo,
         string Off,
         string On,
-        string LevelPrefix);
+        string LevelPrefix,
+        string SpawnName,
+        string SpawnInfo);
 }

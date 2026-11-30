@@ -9,7 +9,7 @@ namespace KM.Tools.Application;
 
 /// <summary>Reviews current loose menu sources without claiming or modifying their ownership.</summary>
 internal sealed class NativeGameplayMenuRomFsSources(ProjectPaths paths, CancellationToken cancellationToken,
-    IReadOnlyDictionary<string, byte[]?>? normalizedSources = null)
+    IReadOnlyDictionary<string, byte[]?>? normalizedSources = null, string? preferredRomFsPrefix = null)
 {
     private const int MaximumSourceBytes = 64 * 1024 * 1024;
     private readonly List<OutputReadDependency> dependencies = [];
@@ -19,6 +19,20 @@ internal sealed class NativeGameplayMenuRomFsSources(ProjectPaths paths, Cancell
     {
         if (!relativePath.StartsWith("romfs/", StringComparison.Ordinal))
             throw new InvalidDataException("A menu source must be a normalized RomFS path.");
+        if (preferredRomFsPrefix is not null)
+        {
+            var suffix = relativePath[6..];
+            var preferred = preferredRomFsPrefix + suffix;
+            var source = Read(new RelativeOutputPath(preferred));
+            if (normalizedSources is not null && normalizedSources.TryGetValue(preferred, out var restored))
+                return restored ?? original;
+            if (source.Bytes is not null) return source.Bytes;
+            var alternatives = new[] { "romfs/", SharedGameplayMenuReceipt.TrinityManagerRomFsPrefix, "" }
+                .Where(prefix => prefix != preferredRomFsPrefix)
+                .Select(prefix => Read(new RelativeOutputPath(prefix + suffix)));
+            return alternatives.OrderByDescending(candidate => candidate.Modified)
+                .Select(candidate => candidate.Bytes).FirstOrDefault(bytes => bytes is not null) ?? original;
+        }
         var standalone = Read(new RelativeOutputPath(relativePath));
         if (normalizedSources is not null && normalizedSources.TryGetValue(relativePath, out var normalized))
             return normalized ?? original;

@@ -2,7 +2,7 @@
 
 import type { ProjectGame } from '../../bridge/contracts';
 import type { WorkbenchSection } from '../../workbench/workbenchSections';
-import { workflowNavigationGroups, type WorkflowNavigationGroup } from '../../workflowGameSupport';
+import { isScarletVioletGame, workflowNavigationGroups, type WorkflowNavigationGroup } from '../../workflowGameSupport';
 
 export type CategoryPreference = { id: string; name?: string; editorIds: string[] };
 export type CategoryLayout = { version: 1; categories: CategoryPreference[] };
@@ -101,7 +101,18 @@ export function resolveEditorCategories(
 }
 
 export function resolveEditorCategoriesForGame(layout: CategoryLayout, game: ProjectGame): EditorCategory[] {
-  return resolveEditorCategories(layout, workflowNavigationGroups.filter(group => !group.games || group.games.includes(game)));
+  const defaults = workflowNavigationGroups.filter(group => !group.games || group.games.includes(game));
+  if (isScarletVioletGame(game)) return resolveEditorCategories(layout, defaults);
+
+  return resolveEditorCategories(layout, defaults.map(group => {
+    if (group.id === 'advancedEditors') {
+      return { ...group, sectionIds: group.sectionIds.filter(id => id !== 'gameplaySettings') };
+    }
+    if (group.id === 'betaEditors') {
+      return { ...group, sectionIds: ['gameplaySettings', ...group.sectionIds] };
+    }
+    return group;
+  }));
 }
 
 export function changeCategoryLayout(layout: CategoryLayout, action: CategoryAction, game?: ProjectGame): CategoryLayout | CategoryIssue {
@@ -133,6 +144,7 @@ export function changeCategoryLayout(layout: CategoryLayout, action: CategoryAct
     const source = groups.find(candidate => candidate.sectionIds.includes(action.id as WorkbenchSection));
     const target = groups.find(candidate => candidate.id === action.categoryId);
     if (!source || !target) return 'stale';
+    if (game && action.id === 'gameplaySettings' && !isScarletVioletGame(game)) return 'locked';
     if (source.id === 'betaEditors' || target.id === 'betaEditors') return 'locked';
     if (action.beforeId === action.id) return layout;
     let beforeId = action.beforeId as WorkbenchSection | null;

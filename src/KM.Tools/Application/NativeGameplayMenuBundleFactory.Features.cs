@@ -7,6 +7,19 @@ namespace KM.Tools.Application;
 
 public static partial class NativeGameplayMenuBundleFactory
 {
+    internal static byte[] ConfigureStandaloneScarletVioletOutput(byte[] runtime)
+    {
+        var nso = NsoFile.Parse(runtime);
+        var data = nso.Data.DecompressedData.ToArray();
+        ReadOnlySpan<byte> marker = "KMSVOUTPUT0001!\0"u8;
+        var offset = data.AsSpan().IndexOf(marker);
+        if (offset < 0 || offset + 20 > data.Length || data.AsSpan(offset + 1).IndexOf(marker) >= 0
+            || BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset + 16)) != 0)
+            throw new InvalidDataException("The Scarlet and Violet native menu output configuration is invalid.");
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + 16), 1);
+        return nso.Write(dataDecompressedData: data);
+    }
+
     private static byte[] ConfigureSwShFeatures(byte[] runtime, SwShNativeMenuFeatures features)
     {
         if ((uint)features is < 1 or > 7)

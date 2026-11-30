@@ -42,6 +42,7 @@ public static class ChangePlanReview
                 currentWrite.TargetRelativePath,
                 StringComparison.Ordinal)
             && reviewedWrite.ReplacesExistingOutput == currentWrite.ReplacesExistingOutput
+            && reviewedWrite.DeletesOutput == currentWrite.DeletesOutput
             && string.Equals(reviewedWrite.Reason, currentWrite.Reason, StringComparison.Ordinal)
             && string.Equals(
                 reviewedWrite.SourceFingerprint,

@@ -21,8 +21,7 @@ bool TryActivateNativeMenu() {
     km::ModuleRange modules[16]{};
     size_t module_count = 0;
     km::GuestFilesystemApi filesystem{};
-    if (!km::FindMappedModules(modules, 16, &module_count)
-        || !km::ResolveGuestFilesystem(modules, module_count, &filesystem)) {
+    if (!km::FindMappedModules(modules, 16, &module_count)) {
         return false;
     }
 
@@ -33,8 +32,12 @@ bool TryActivateNativeMenu() {
         return false;
     }
 
+    const auto filesystem_available = km::ResolveGuestFilesystem(modules, module_count, &filesystem);
     if (title_id == ScarletTitleId || title_id == VioletTitleId) {
-        return km_try_activate_sv(modules, module_count, &filesystem);
+        return km_try_activate_sv(modules, module_count, filesystem_available ? &filesystem : nullptr);
+    }
+    if (!filesystem_available) {
+        return false;
     }
     if (title_id == SwordTitleId) {
         return km::TryInstallSwShNativeSettings(

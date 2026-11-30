@@ -370,6 +370,7 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "summary-stats.load",
     "summary-stats.setting.stage",
     "support.report.build",
+    "sv.gameplaySettings.stage",
     "svCache.clear",
     "svCache.settings.update",
     "svCache.status",
@@ -3204,6 +3205,7 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "spreadsheetImport.preview"
             | "startingItems.stage"
             | "summary-stats.setting.stage"
+            | "sv.gameplaySettings.stage"
             | "staticEncounters.field.update"
             | "staticEncounters.fields.update"
             | "teraRaids.field.update"

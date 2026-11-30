@@ -37,6 +37,8 @@ public sealed record PlannedFileWrite(
     string Reason,
     string? SourceFingerprint = null)
 {
+    public bool DeletesOutput { get; init; }
+
     // Internal source-boundary evidence for durable named operations. Native
     // plan review continues to use SourceFingerprint, which may additionally
     // bind the exact pending-edit intent. Bridge DTOs intentionally omit this.

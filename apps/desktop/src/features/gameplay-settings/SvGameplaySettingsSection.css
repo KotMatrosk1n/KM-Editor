@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.sv-gameplay-package {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.sv-gameplay-package-header,
+.sv-gameplay-package-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.sv-gameplay-package-header {
+  justify-content: space-between;
+}
+
+.sv-gameplay-settings-editor :is(.panel-heading, .field-note) {
+  margin: 0;
+}
+
+.sv-gameplay-package-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--color-text-muted);
+}
+
+.sv-gameplay-package-status::before {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.sv-gameplay-package-status[data-enabled='true'] {
+  color: var(--color-success);
+}
+
+.sv-gameplay-package-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface-muted);
+}
+
+.sv-gameplay-package-metadata dt {
+  margin-block-end: 0.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.sv-gameplay-package-metadata dd,
+.sv-gameplay-file-group dd {
+  margin: 0;
+}
+
+.sv-gameplay-package-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.75rem;
+}
+
+.sv-gameplay-file-group {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface-muted);
+}
+
+.sv-gameplay-file-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+}
+
+.sv-gameplay-file-group h3 svg {
+  color: var(--color-gold);
+}
+
+.sv-gameplay-file-group dl {
+  margin: 0;
+  padding: 0 0.9rem;
+}
+
+.sv-gameplay-file-group dl > div {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 2fr) minmax(0, 3fr);
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+}
+
+.sv-gameplay-file-group dl > div + div {
+  border-top: 1px solid var(--color-border);
+}
+
+.sv-gameplay-file-group dd {
+  color: var(--color-text-muted);
+}

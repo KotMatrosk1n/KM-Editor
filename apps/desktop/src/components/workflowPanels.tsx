@@ -224,7 +224,8 @@ export function ChangePlanSection({ changePlan }: { changePlan: ChangePlan }) {
                   <dt>{translateLiteral('Output state')}</dt>
                   <dd>
                     {translateLiteral(
-                      write.replacesExistingOutput ? 'Replaces output file' : 'Creates output file'
+                      write.deletesOutput ? 'Deletes output file'
+                        : write.replacesExistingOutput ? 'Replaces output file' : 'Creates output file'
                     )}
                   </dd>
                 </div>
