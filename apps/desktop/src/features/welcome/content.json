@@ -2,6 +2,157 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.4",
+      "summary": {
+        "en": "KM Editor 2.7.4 adds in-game Gameplay Settings for Scarlet and Violet, expands Main Mission 20 editing in Legends Z-A, and shows artwork versions and download progress.",
+        "de": "KM Editor 2.7.4 ergänzt Gameplay-Einstellungen im Spiel für Karmesin und Purpur, erweitert den Editor für Hauptmission 20 in Legenden Z-A und zeigt Grafikversionen und Download-Fortschritt an.",
+        "es": "KM Editor 2.7.4 añade ajustes de juego para Escarlata y Púrpura, amplía la edición de la misión principal 20 en Leyendas Z-A y muestra la versión y el progreso de descarga de los recursos gráficos.",
+        "fr": "KM Editor 2.7.4 ajoute des réglages en jeu à Écarlate et Violet, étend l’édition de la mission principale 20 dans Légendes Z-A et affiche la version des ressources graphiques ainsi que la progression de leur téléchargement.",
+        "ru": "KM Editor 2.7.4 добавляет настройки игрового процесса в Scarlet и Violet, расширяет редактор главной миссии 20 в Legends Z-A и показывает версию и ход загрузки графических ресурсов.",
+        "uk": "KM Editor 2.7.4 додає налаштування ігрового процесу в Scarlet і Violet, розширює редактор головної місії 20 у Legends Z-A і показує версію та перебіг завантаження графічних ресурсів.",
+        "zh": "KM Editor 2.7.4 为《朱／紫》添加游戏内玩法设置，扩展了《传说 Z-A》主线任务 20 编辑功能，并显示美术资源版本和下载进度。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Workspace",
+            "de": "Arbeitsbereich",
+            "es": "Área de trabajo",
+            "fr": "Espace de travail",
+            "ru": "Рабочая область",
+            "uk": "Робоча область",
+            "zh": "工作区"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Settings > Updates shows the installed artwork version, download size, and progress. Windows setup also shows artwork download progress.",
+                "de": "Einstellungen > Updates zeigt die installierte Grafikversion, die Download-Größe und den Fortschritt. Das Windows-Setup zeigt ebenfalls den Download-Fortschritt an.",
+                "es": "Ajustes > Actualizaciones muestra la versión instalada de los recursos gráficos, el tamaño de descarga y el progreso. El instalador de Windows también muestra ese progreso.",
+                "fr": "Paramètres > Mises à jour affiche la version installée des ressources graphiques, la taille du téléchargement et sa progression. Le programme d’installation Windows affiche aussi cette progression.",
+                "ru": "В разделе «Настройки > Обновления» видны установленная версия графических ресурсов, размер и ход загрузки. Установщик Windows тоже показывает ход этой загрузки.",
+                "uk": "У розділі «Налаштування > Оновлення» видно встановлену версію графічних ресурсів, розмір і перебіг завантаження. Інсталятор Windows також показує перебіг завантаження.",
+                "zh": "设置 > 更新会显示已安装的美术资源版本、下载大小和进度。Windows 安装程序也会显示美术资源下载进度。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "With a matching, verified 2.7.3 installer in the cache, Windows can download only the changes needed for the 2.7.4 installer when a patch is available.",
+                "de": "Wenn das passende, geprüfte Installationsprogramm für 2.7.3 im Cache liegt und ein Patch verfügbar ist, kann Windows nur die nötigen Änderungen für Version 2.7.4 herunterladen.",
+                "es": "Si la caché contiene el instalador 2.7.3 verificado que corresponde y hay un parche disponible, Windows puede descargar solo los cambios necesarios para el instalador 2.7.4.",
+                "fr": "Si le programme d’installation 2.7.3 correspondant et vérifié se trouve en cache et qu’un correctif est disponible, Windows peut télécharger uniquement les changements nécessaires pour la version 2.7.4.",
+                "ru": "Если в кэше есть подходящий проверенный установщик 2.7.3 и доступен патч, Windows может загрузить только изменения для установщика 2.7.4.",
+                "uk": "Якщо в кеші є відповідний перевірений інсталятор 2.7.3 і доступне виправлення, Windows може завантажити лише зміни для інсталятора 2.7.4.",
+                "zh": "如果缓存中有匹配且通过验证的 2.7.3 安装程序，并且补丁可用，Windows 可以只下载生成 2.7.4 安装程序所需的变更。"
+              },
+              "audience": [
+                "all"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Scarlet And Violet",
+            "de": "Karmesin und Purpur",
+            "es": "Escarlata y Púrpura",
+            "fr": "Écarlate et Violet",
+            "ru": "Scarlet и Violet",
+            "uk": "Scarlet і Violet",
+            "zh": "朱与紫"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Enable Gameplay Settings in Advanced Editors for Scarlet or Violet 4.0.0. Open Options in game to change Level Cap, Experience Rate, Experience Share, and Wild Spawn Limit. Confirm your choices in Options to keep them for the next launch.",
+                "de": "Aktiviere Gameplay-Einstellungen unter „Erweiterte Editoren“ für Karmesin oder Purpur 4.0.0. In den Spieloptionen kannst du Levelgrenze, EP-Rate, EP-Teiler und das Limit für wilde Pokémon ändern. Bestätige die Auswahl in den Optionen, damit sie beim nächsten Start erhalten bleibt.",
+                "es": "Activa los ajustes de juego en Editores avanzados para Escarlata o Púrpura 4.0.0. Abre las opciones del juego para cambiar el límite de nivel, la tasa de experiencia, el reparto de experiencia y el límite de Pokémon salvajes. Confirma tus ajustes para conservarlos en el próximo inicio.",
+                "fr": "Activez les réglages de jeu dans les éditeurs avancés pour Écarlate ou Violet 4.0.0. Dans les options du jeu, vous pouvez modifier le niveau maximum, le taux d’expérience, le partage d’expérience et la limite de Pokémon sauvages. Confirmez vos choix pour les retrouver au prochain lancement.",
+                "ru": "Для Scarlet или Violet 4.0.0 включите настройки игрового процесса в расширенных редакторах. В параметрах игры можно изменить предел уровня, множитель и распределение опыта, а также лимит диких покемонов. Подтвердите выбор, чтобы сохранить его для следующего запуска.",
+                "uk": "Для Scarlet або Violet 4.0.0 увімкніть налаштування ігрового процесу в розширених редакторах. У параметрах гри можна змінити обмеження рівня, множник і розподіл досвіду та ліміт диких покемонів. Підтвердьте вибір, щоб зберегти його для наступного запуску.",
+                "zh": "对于《朱》或《紫》4.0.0，请在高级编辑器中启用玩法设置。在游戏选项中可以调整等级上限、经验倍率、经验分享和野生宝可梦生成上限。在选项中确认后，下次启动时将保留这些设置。"
+              },
+              "audience": [
+                "sv"
+              ]
+            },
+            {
+              "body": {
+                "en": "The level cap applies to normal battle experience, Rare Candy, and Exp. Candy.",
+                "de": "Die Levelgrenze gilt für EP aus normalen Kämpfen, Sonderbonbons und EP-Bonbons.",
+                "es": "El límite de nivel se aplica a la experiencia de los combates normales, los Caramelos Raros y los Caramelos Exp.",
+                "fr": "Le niveau maximum s’applique à l’expérience des combats ordinaires, aux Super Bonbons et aux Bonbons Exp.",
+                "ru": "Предел уровня действует для опыта в обычных боях, редких конфет и конфет опыта.",
+                "uk": "Обмеження рівня діє для досвіду зі звичайних боїв, рідкісних цукерок і цукерок досвіду.",
+                "zh": "等级上限适用于普通对战经验、神奇糖果和经验糖果。"
+              },
+              "audience": [
+                "sv"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Main Mission 20 lets you choose the species and form of the three pokemon at the Old Building entrance and the pokemon that returns after the battles. The dialogue uses the returning pokemon’s name.",
+                "de": "In Hauptmission 20 kannst du Art und Form der drei Pokémon am Eingang des alten Gebäudes und des nach den Kämpfen zurückkehrenden Pokémon wählen. Der Dialog verwendet den Namen des zurückkehrenden Pokémon.",
+                "es": "La misión principal 20 permite elegir la especie y la forma de los tres Pokémon de la entrada del edificio antiguo y del que vuelve tras los combates. El diálogo usa el nombre del Pokémon que regresa.",
+                "fr": "Dans la mission principale 20, vous pouvez choisir l’espèce et la forme des trois Pokémon à l’entrée du vieux bâtiment et du Pokémon qui revient après les combats. Le dialogue reprend le nom du Pokémon qui revient.",
+                "ru": "В главной миссии 20 можно выбрать вид и форму трёх покемонов у входа в старое здание и покемона, который возвращается после боёв. Его имя используется в диалогах.",
+                "uk": "У головній місії 20 можна вибрати вид і форму трьох покемонів біля входу до старої будівлі та покемона, який повертається після боїв. Його ім’я використовується в діалогах.",
+                "zh": "主线任务 20 允许选择旧建筑入口处三只宝可梦，以及对战后返回的宝可梦的种类和形态。对话会使用返回的宝可梦的名字。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Main Missions appears only in Legends Z-A. Switching back restores its saved sidebar layout.",
+                "de": "Hauptmissionen erscheint nur in Legenden Z-A. Beim Zurückwechseln wird die gespeicherte Seitenleiste wiederhergestellt.",
+                "es": "Misiones principales solo aparece en Leyendas Z-A. Al volver al juego se recupera el diseño guardado de la barra lateral.",
+                "fr": "Missions principales apparaît uniquement dans Légendes Z-A. En revenant à ce jeu, vous retrouvez la disposition enregistrée de la barre latérale.",
+                "ru": "Раздел главных миссий виден только в Legends Z-A. При возврате к игре восстанавливается сохранённый вид боковой панели.",
+                "uk": "Розділ головних місій видно лише в Legends Z-A. Після повернення до гри відновлюється збережений вигляд бічної панелі.",
+                "zh": "主线任务仅在《传说 Z-A》中显示，切换回来时会恢复已保存的侧栏布局。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.3...v2.7.4"
+        }
+      ]
+    },
+    {
       "version": "2.7.3",
       "summary": {
         "en": "KM Editor 2.7.3 reworks editor layouts across all supported games. It expands Behavior editing in Sword and Shield, adds wild held items in Scarlet and Violet, and lets you replace the cutscene pokemon in Legends Z-A's Main Mission 20.",
@@ -3045,6 +3196,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "gameplay-settings-2-7-4",
+      "title": {
+        "en": "Set your own pace in Scarlet and Violet",
+        "de": "Bestimme dein Tempo in Karmesin und Purpur",
+        "es": "Juega a tu ritmo en Escarlata y Púrpura",
+        "fr": "Jouez à votre rythme dans Écarlate et Violet",
+        "ru": "Играйте в своём темпе в Scarlet и Violet",
+        "uk": "Грайте у своєму темпі в Scarlet і Violet",
+        "zh": "按自己的节奏游玩《朱／紫》"
+      },
+      "body": {
+        "en": "With Gameplay Settings enabled, you can set a level cap for a challenge run or adjust how quickly your party gains experience. Find all four controls in the game’s Options menu.",
+        "de": "Mit aktivierten Gameplay-Einstellungen kannst du für eine Herausforderung eine Levelgrenze setzen oder ändern, wie schnell dein Team Erfahrung sammelt. Alle vier Einstellungen findest du in den Spieloptionen.",
+        "es": "Con los ajustes de juego activados, puedes fijar un límite de nivel para un reto o cambiar la velocidad a la que tu equipo gana experiencia. Las cuatro opciones están en el menú del juego.",
+        "fr": "Avec les réglages de jeu activés, vous pouvez fixer un niveau maximum pour un défi ou modifier la vitesse à laquelle votre équipe gagne de l’expérience. Les quatre réglages se trouvent dans les options du jeu.",
+        "ru": "Включите настройки игрового процесса, чтобы задать предел уровня для испытания или изменить скорость получения опыта командой. Все четыре настройки находятся в параметрах игры.",
+        "uk": "Увімкніть налаштування ігрового процесу, щоб задати обмеження рівня для випробування або змінити швидкість отримання досвіду командою. Усі чотири налаштування є в параметрах гри.",
+        "zh": "启用玩法设置后，可以为挑战设定等级上限，或调整队伍获取经验的速度。四项设置都可以在游戏的选项菜单中找到。"
+      },
+      "audience": [
+        "all"
+      ],
+      "published": "2026-12-01",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Gameplay Settings guide",
+            "de": "Anleitung zu Gameplay-Einstellungen",
+            "es": "Guía de ajustes de juego",
+            "fr": "Guide des réglages de jeu",
+            "ru": "Руководство по настройкам игры",
+            "uk": "Посібник із налаштувань гри",
+            "zh": "玩法设置指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Gameplay-Settings"
+        }
+      ]
+    },
     {
       "id": "editor-layouts-2-7-3",
       "title": {

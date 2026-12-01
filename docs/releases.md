@@ -28,6 +28,8 @@ KM Editor 2.7.3 establishes the installer cache used by later updates. When the 
 
 Artwork is checked separately on startup and through **Settings > Updates > Check for Artwork Updates**. KM Editor verifies the signed manifest, reuses verified artwork, and downloads missing or changed files from the pack.
 
+The Updates tab shows the installed artwork version, the size of an available download, and transfer progress. Windows setup shows artwork download progress during finalization.
+
 Artwork versions are set in `apps/desktop/artwork-version.json` and included in the signed manifest. When artwork changes, bump this version and record the new catalog SHA256 reported by the artwork pack build. Desktop releases with the same artwork keep the same artwork version.
 
 If native update checks are unavailable, Settings falls back to opening the newer GitHub Release page.
