@@ -152,6 +152,8 @@ internal static class ZaTrainerNameCatalog
             ["Ev_m10_2000_mizu"] = RivalNameKeys,
             ["Ev_m10_9710"] = "oldboss",
             ["Ev_sub_003_001"] = "sub_121",
+            ["Ev_sub_025_010"] = "TRNAME_STAR_M",
+            ["Ev_sub_025_030"] = "TRNAME_STAR_M",
             ["Ev_sub_086_010"] = "sub_085",
             ["Ev_sub_087_010"] = "sub_085",
             ["Ev_sub_114_multi"] = "battleg",
