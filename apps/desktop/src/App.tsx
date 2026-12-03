@@ -60341,8 +60341,16 @@ function filterTrainers(trainers: TrainerRecord[], searchText: string) {
     return trainers;
   }
 
+  if (/^\d+$/.test(normalizedSearch)) {
+    const trainerId = Number(normalizedSearch);
+    return trainers.filter((trainer) => trainer.trainerId === trainerId);
+  }
+
   return trainers.filter((trainer) =>
-    trainer.name.toLocaleLowerCase().includes(normalizedSearch)
+    trainer.name.toLocaleLowerCase().includes(normalizedSearch) ||
+    trainer.team.some((pokemon) =>
+      pokemon.speciesId > 0 && pokemon.species.toLocaleLowerCase().includes(normalizedSearch)
+    )
   );
 }
 
