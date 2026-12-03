@@ -51,6 +51,7 @@ export const workbenchSections = [
   'typeChart',
   'angeFight',
   'mainMission20',
+  'sideMission70',
   'fairyGymBoosts',
   'marnieBoosts',
   'shakingTrees',

@@ -15,6 +15,7 @@ using KM.Formats.ZA;
 using KM.ZA.Data;
 using KM.ZA.AngeFight;
 using KM.ZA.MainMissions;
+using KM.ZA.SideMissions;
 using KM.ZA.Behavior;
 using KM.ZA.DumpImport;
 using KM.ZA.Encounters;
@@ -85,6 +86,7 @@ public sealed class ZaWorkflowService
     private readonly ZaTypeChartWorkflowService typeChartWorkflowService;
     private readonly ZaAngeFightWorkflowService angeFightWorkflowService;
     private readonly ZaMainMission20WorkflowService mainMission20WorkflowService;
+    private readonly ZaSideMission70WorkflowService sideMission70WorkflowService;
     private readonly ZaDumpImportWorkflowService dumpImportWorkflowService;
     private readonly ZaDumpImportExecutionService dumpImportExecutionService;
     private readonly ZaModMergerWorkflowService modMergerWorkflowService;
@@ -131,6 +133,7 @@ public sealed class ZaWorkflowService
         fashionUnlockEditSessionService = new ZaFashionUnlockEditSessionService(this.projectWorkspaceService, fashionUnlockWorkflowService);
         angeFightWorkflowService = new ZaAngeFightWorkflowService(fileSource);
         mainMission20WorkflowService = new ZaMainMission20WorkflowService(this.projectWorkspaceService, fileSource);
+        sideMission70WorkflowService = new ZaSideMission70WorkflowService(this.projectWorkspaceService, fileSource);
         dumpImportWorkflowService = new ZaDumpImportWorkflowService(itemsWorkflowService);
         modMergerWorkflowService = new ZaModMergerWorkflowService(this.projectWorkspaceService);
         itemsEditSessionService = new ZaItemsEditSessionService(
@@ -1303,6 +1306,7 @@ public sealed class ZaWorkflowService
             fashionUnlockWorkflowService.CreateSummary(project),
             angeFightWorkflowService.CreateSummary(project),
             mainMission20WorkflowService.CreateSummary(project),
+            sideMission70WorkflowService.CreateSummary(project),
             dumpImportWorkflowService.CreateSummary(project),
             modMergerWorkflowService.CreateSummary(project),
         ]);
@@ -1486,6 +1490,13 @@ public sealed class ZaWorkflowService
     public ZaMainMission20EditResult StageMainMission20(ProjectPaths paths, EditSession? session,
         string sourceRevision, IReadOnlyList<ZaMainMission20Update?>? updates) =>
         mainMission20WorkflowService.Stage(paths, session, sourceRevision, updates);
+
+    public ZaSideMission70Workflow LoadSideMission70(ProjectPaths paths) =>
+        sideMission70WorkflowService.Load(paths);
+
+    public ZaSideMission70EditResult StageSideMission70(ProjectPaths paths, EditSession? session,
+        string sourceRevision, IReadOnlyList<ZaSideMission70Update?>? updates) =>
+        sideMission70WorkflowService.Stage(paths, session, sourceRevision, updates);
 
     public ZaAngeFightWorkflow LoadAngeFight(ProjectPaths paths)
     {
@@ -1995,6 +2006,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.Validate(paths, session),
+            ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.Validate(paths, session),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedValidation(session),
             _ => pokemonEditSessionService.Validate(paths, session),
         };
@@ -2027,6 +2039,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedChangePlan(session),
             _ => pokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
         };
@@ -2060,6 +2073,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedApplyResult(session),
             _ => pokemonEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
         };
@@ -2443,6 +2457,7 @@ public sealed class ZaWorkflowService
             [ZaFashionUnlockEditSessionService.FashionUnlockEditDomain] => ZaEditSessionDomain.FashionUnlock,
             [ZaEditSessionSupport.AngeFightDomain] => ZaEditSessionDomain.AngeFight,
             [ZaMainMission20WorkflowService.Domain] => ZaEditSessionDomain.MainMission20,
+            [ZaSideMission70WorkflowService.Domain] => ZaEditSessionDomain.SideMission70,
             _ => ZaEditSessionDomain.Mixed,
         };
     }
@@ -2492,6 +2507,7 @@ public sealed class ZaWorkflowService
             ZaFashionUnlockEditSessionService.FashionUnlockEditDomain => ZaEditSessionDomain.FashionUnlock,
             ZaEditSessionSupport.AngeFightDomain => ZaEditSessionDomain.AngeFight,
             ZaMainMission20WorkflowService.Domain => ZaEditSessionDomain.MainMission20,
+            ZaSideMission70WorkflowService.Domain => ZaEditSessionDomain.SideMission70,
             null or "" => ZaEditSessionDomain.None,
             _ => ZaEditSessionDomain.Mixed,
         };
@@ -2511,6 +2527,7 @@ public sealed class ZaWorkflowService
             or ZaEditSessionDomain.StaticEncounters
             or ZaEditSessionDomain.GiftPokemon
             or ZaEditSessionDomain.MainMission20
+            or ZaEditSessionDomain.SideMission70
             or ZaEditSessionDomain.TradePokemon;
     }
 
@@ -2619,6 +2636,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.FashionUnlock => ZaFashionUnlockEditSessionService.FashionUnlockEditDomain,
             ZaEditSessionDomain.AngeFight => ZaEditSessionSupport.AngeFightDomain,
             ZaEditSessionDomain.MainMission20 => ZaMainMission20WorkflowService.Domain,
+            ZaEditSessionDomain.SideMission70 => ZaSideMission70WorkflowService.Domain,
             _ => string.Empty,
         };
     }
@@ -3071,6 +3089,7 @@ public sealed class ZaWorkflowService
         FashionUnlock,
         AngeFight,
         MainMission20,
+        SideMission70,
         Mixed,
     }
 }

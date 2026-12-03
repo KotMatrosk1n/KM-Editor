@@ -15,6 +15,10 @@ import {
   type LoadMainMission20Request, type LoadMainMission20Response, type StageMainMission20Request, type StageMainMission20Response,
   loadMainMission20RequestSchema, loadMainMission20ResponseSchema, stageMainMission20RequestSchema, stageMainMission20ResponseSchema
 } from './mainMission20Contracts';
+import {
+  type LoadSideMission70Request, type LoadSideMission70Response, type StageSideMission70Request, type StageSideMission70Response,
+  loadSideMission70RequestSchema, loadSideMission70ResponseSchema, stageSideMission70RequestSchema, stageSideMission70ResponseSchema
+} from './sideMission70Contracts';
 import { type LoadSummaryStatsRequest, type LoadSummaryStatsResponse, type StageSummaryStatsRequest, type StageSummaryStatsResponse,
   loadSummaryStatsRequestSchema, loadSummaryStatsResponseSchema, stageSummaryStatsRequestSchema, stageSummaryStatsResponseSchema } from './summaryStatsContracts';
 import { type LoadMarnieBoostsRequest, type LoadMarnieBoostsResponse, type StageMarnieBoostsRequest, type StageMarnieBoostsResponse,
@@ -891,7 +895,9 @@ export type ProjectBridge = {
   loadStarmobiles: (request: LoadStarmobilesRequest) => Promise<LoadStarmobilesResponse>;
   loadTitanSwapper: (request: LoadTitanSwapperRequest) => Promise<LoadTitanSwapperResponse>;
   loadMainMission20: (request: LoadMainMission20Request) => Promise<LoadMainMission20Response>;
+  loadSideMission70: (request: LoadSideMission70Request) => Promise<LoadSideMission70Response>;
   stageMainMission20: (request: StageMainMission20Request) => Promise<StageMainMission20Response>;
+  stageSideMission70: (request: StageSideMission70Request) => Promise<StageSideMission70Response>;
   loadSummaryStats: (request: LoadSummaryStatsRequest) => Promise<LoadSummaryStatsResponse>;
   loadMarnieBoosts: (request: LoadMarnieBoostsRequest) => Promise<LoadMarnieBoostsResponse>;
   loadShakingTrees: (request: LoadShakingTreesRequest) => Promise<LoadShakingTreesResponse>;
@@ -1775,6 +1781,10 @@ export function createProjectBridge(
       loadMainMission20RequestSchema.parse(request), loadMainMission20ResponseSchema),
     stageMainMission20: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageMainMission20,
       stageMainMission20RequestSchema.parse(request), stageMainMission20ResponseSchema),
+    loadSideMission70: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadSideMission70,
+      loadSideMission70RequestSchema.parse(request), loadSideMission70ResponseSchema),
+    stageSideMission70: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageSideMission70,
+      stageSideMission70RequestSchema.parse(request), stageSideMission70ResponseSchema),
     loadSummaryStats: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadSummaryStats,
       loadSummaryStatsRequestSchema.parse(request), loadSummaryStatsResponseSchema),
     loadMarnieBoosts: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadMarnieBoosts,

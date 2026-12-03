@@ -49,6 +49,7 @@ import { type GymUniformRemovalWorkflow } from './bridge/gymUniformRemovalContra
 import { type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
+import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
@@ -214,6 +215,7 @@ type WorkbenchState = {
   starmobilesWorkflow: StarmobilesWorkflow | null;
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
+  sideMission70Workflow: SideMission70Workflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
@@ -352,6 +354,7 @@ type WorkbenchState = {
   setStarmobilesWorkflow: (starmobilesWorkflow: StarmobilesWorkflow) => void;
   setTitanSwapperWorkflow: (titanSwapperWorkflow: TitanSwapperWorkflow) => void;
   setMainMission20Workflow: (mainMission20Workflow: MainMission20Workflow) => void;
+  setSideMission70Workflow: (sideMission70Workflow: SideMission70Workflow) => void;
   setSummaryStatsWorkflow: (summaryStatsWorkflow: SummaryStatsWorkflow) => void;
   setRestorationWorkflow: (restoreMissingPokemonWorkflow: RestorationWorkflow) => void;
   setShakingTreesWorkflow: (shakingTreesWorkflow: ShakingTreesWorkflow) => void;
@@ -563,6 +566,7 @@ function createLoadedWorkflowResetState(): Partial<WorkbenchState> {
     starmobilesWorkflow: null,
     titanSwapperWorkflow: null,
     mainMission20Workflow: null,
+    sideMission70Workflow: null,
     summaryStatsWorkflow: null,
     marnieBoostsWorkflow: null,
     shakingTreesWorkflow: null,
@@ -700,6 +704,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   starmobilesWorkflow: null,
   titanSwapperWorkflow: null,
   mainMission20Workflow: null,
+  sideMission70Workflow: null,
   summaryStatsWorkflow: null,
   marnieBoostsWorkflow: null,
   shakingTreesWorkflow: null,
@@ -1104,6 +1109,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   })),
   setMainMission20Workflow: (mainMission20Workflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'mainMission20'), mainMission20Workflow
+  })),
+  setSideMission70Workflow: (sideMission70Workflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission70'), sideMission70Workflow
   })),
   setSummaryStatsWorkflow: (summaryStatsWorkflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'summaryStats'), summaryStatsWorkflow

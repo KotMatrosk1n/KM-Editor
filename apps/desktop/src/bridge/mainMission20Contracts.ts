@@ -8,20 +8,25 @@ const speciesSchema = z.number().int().min(1).max(65535);
 const formSchema = z.number().int().min(0).max(65535);
 const sourceRevisionSchema = z.string().regex(/^[A-F0-9]{64}$/u);
 const pokemonSchema = z.strictObject({ species: speciesSchema, form: formSchema });
-const updateSchema = pokemonSchema.extend({ slotId: mainMission20SlotIdSchema });
-const workflowSchema = z.strictObject({
-  summary: workflowSummarySchema,
-  sourceRevision: z.union([sourceRevisionSchema, z.literal('')]),
-  missionTitle: z.string(),
-  slots: z.array(pokemonSchema.extend({
-    id: mainMission20SlotIdSchema, originalSpecies: speciesSchema, originalForm: formSchema
-  })).max(mainMission20SlotIdSchema.options.length),
-  speciesOptions: z.array(z.strictObject({
-    value: speciesSchema, label: z.string(),
-    formOptions: z.array(z.strictObject({ value: formSchema, label: z.string() })).min(1)
-  })),
-  diagnostics: z.array(apiDiagnosticSchema)
-}).refine(workflow => workflow.summary.id === 'mainMission20');
+export function createMissionPokemonSchemas<const Slots extends Record<string, string>>(id: string, slotIds: z.ZodEnum<Slots>) {
+  const updateSchema = pokemonSchema.extend({ slotId: slotIds });
+  const workflowSchema = z.strictObject({
+    summary: workflowSummarySchema,
+    sourceRevision: z.union([sourceRevisionSchema, z.literal('')]),
+    missionTitle: z.string(),
+    slots: z.array(pokemonSchema.extend({
+      id: slotIds, originalSpecies: speciesSchema, originalForm: formSchema
+    })).max(slotIds.options.length),
+    speciesOptions: z.array(z.strictObject({
+      value: speciesSchema, label: z.string(),
+      formOptions: z.array(z.strictObject({ value: formSchema, label: z.string() })).min(1)
+    })),
+    diagnostics: z.array(apiDiagnosticSchema)
+  }).refine(workflow => workflow.summary.id === id);
+  return { updateSchema, workflowSchema };
+}
+
+const { updateSchema, workflowSchema } = createMissionPokemonSchemas('mainMission20', mainMission20SlotIdSchema);
 
 export const loadMainMission20RequestSchema = z.strictObject({ paths: projectPathsSchema });
 export const loadMainMission20ResponseSchema = z.strictObject({ workflow: workflowSchema });

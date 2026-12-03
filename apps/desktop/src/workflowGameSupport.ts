@@ -41,6 +41,7 @@ import { type GymUniformRemovalWorkflow } from './bridge/gymUniformRemovalContra
 import { type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
+import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
@@ -80,6 +81,7 @@ export type WorkflowNavigationGroup = {
     | 'editors'
     | 'encountersPokemonSources'
     | 'mainMissions'
+    | 'sideMissions'
     | 'economy'
     | 'tools'
     | 'hooks'
@@ -122,6 +124,13 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     labelKey: 'workbench.navigation.mainMissions',
     games: ['za'],
     sectionIds: ['mainMission20']
+  },
+  {
+    id: 'sideMissions',
+    label: 'Side Missions',
+    labelKey: 'workbench.navigation.sideMissions',
+    games: ['za'],
+    sectionIds: ['sideMission70']
   },
   {
     id: 'economy',
@@ -209,6 +218,7 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'starmobiles',
   'titanSwapper',
   'mainMission20',
+  'sideMission70',
   'summaryStats',
   'marnieBoosts',
   'shakingTrees',
@@ -356,6 +366,7 @@ export type LoadedWorkflowStateBySection = {
   starmobilesWorkflow: StarmobilesWorkflow | null;
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
+  sideMission70Workflow: SideMission70Workflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
@@ -507,6 +518,8 @@ export function getLoadedWorkflowStateForSection(
       return state.starmobilesWorkflow !== null;
     case 'mainMission20':
       return state.mainMission20Workflow !== null;
+    case 'sideMission70':
+      return state.sideMission70Workflow !== null;
     case 'titanSwapper':
       return state.titanSwapperWorkflow !== null;
     case 'summaryStats':

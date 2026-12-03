@@ -9,6 +9,7 @@ export function createHistoryDisplayContext(selectedGame: ProjectGame): PendingE
     selectedGame,
     angeFightWorkflow: null,
     mainMission20Workflow: null,
+    sideMission70Workflow: null,
     bagHookWorkflow: null,
     catchCapWorkflow: null,
     dynamaxAdventuresWorkflow: null,
@@ -55,6 +56,9 @@ export async function loadHistoryDisplayContext(
   switch (domain) {
     case 'workflow.main-mission-20':
       context.mainMission20Workflow = (await bridge.loadMainMission20({ paths })).workflow;
+      break;
+    case 'workflow.side-mission-70':
+      context.sideMission70Workflow = (await bridge.loadSideMission70({ paths })).workflow;
       break;
     case 'workflow.items':
       context.itemsWorkflow = (await bridge.loadItemsWorkflow({ paths })).workflow;

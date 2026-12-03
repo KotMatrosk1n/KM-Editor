@@ -517,9 +517,10 @@ import { type TrainerWhiteoutWorkflow, type TrainerWhiteoutChange } from './brid
 import { BlueberrySection } from './features/blueberry/BlueberrySection';
 import { type BlueberryUpdate, type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { StarmobilesSection } from './features/starmobiles/StarmobilesSection';
-import { MainMission20Section } from './features/main-missions/MainMission20Section';
+import { MissionPokemonSection } from './features/main-missions/MissionPokemonSection';
 import { mainMission20SlotIdSchema, readMainMission20PendingPokemon, sameMainMission20Pokemon,
   type MainMission20Update, type MainMission20Workflow } from './bridge/mainMission20Contracts';
+import { sideMission70SlotIdSchema, type SideMission70Update, type SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
 import { type StarmobileUpdate, type StarmobilesWorkflow } from './bridge/starmobilesContracts';
@@ -3227,6 +3228,7 @@ export function App({
   const starmobilesWorkflow = useWorkbenchStore(state => state.starmobilesWorkflow);
   const titanSwapperWorkflow = useWorkbenchStore(state => state.titanSwapperWorkflow);
   const mainMission20Workflow = useWorkbenchStore(state => state.mainMission20Workflow);
+  const sideMission70Workflow = useWorkbenchStore(state => state.sideMission70Workflow);
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
   const restoreMissingPokemonWorkflow = useWorkbenchStore(state => state.restoreMissingPokemonWorkflow);
@@ -3252,6 +3254,7 @@ export function App({
   const setStarmobilesWorkflow = useWorkbenchStore(state => state.setStarmobilesWorkflow);
   const setTitanSwapperWorkflow = useWorkbenchStore(state => state.setTitanSwapperWorkflow);
   const setMainMission20Workflow = useWorkbenchStore(state => state.setMainMission20Workflow);
+  const setSideMission70Workflow = useWorkbenchStore(state => state.setSideMission70Workflow);
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
   const setShakingTreesWorkflow = useWorkbenchStore(state => state.setShakingTreesWorkflow);
@@ -3271,6 +3274,7 @@ export function App({
   const [isStarmobilesLoading, setIsStarmobilesLoading] = useState(false);
   const [isTitanSwapperLoading, setIsTitanSwapperLoading] = useState(false);
   const [isMainMission20Loading, setIsMainMission20Loading] = useState(false);
+  const [isSideMission70Loading, setIsSideMission70Loading] = useState(false);
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
   const [isShakingTreesLoading, setIsShakingTreesLoading] = useState(false);
@@ -3290,6 +3294,7 @@ export function App({
   const [isStarmobilesStaging, setIsStarmobilesStaging] = useState(false);
   const [isTitanSwapperStaging, setIsTitanSwapperStaging] = useState(false);
   const [isMainMission20Staging, setIsMainMission20Staging] = useState(false);
+  const [isSideMission70Staging, setIsSideMission70Staging] = useState(false);
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
   const [isShakingTreesStaging, setIsShakingTreesStaging] = useState(false);
@@ -4163,6 +4168,7 @@ export function App({
           starmobilesWorkflow,
           titanSwapperWorkflow,
           mainMission20Workflow,
+          sideMission70Workflow,
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
           restoreMissingPokemonWorkflow,
@@ -4226,6 +4232,7 @@ export function App({
       starmobilesWorkflow,
       titanSwapperWorkflow,
       mainMission20Workflow,
+      sideMission70Workflow,
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
       restoreMissingPokemonWorkflow,
@@ -4356,6 +4363,7 @@ export function App({
     starmobilesWorkflow,
     titanSwapperWorkflow,
     mainMission20Workflow,
+    sideMission70Workflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     restoreMissingPokemonWorkflow,
@@ -4522,6 +4530,8 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('starmobiles', dirty), [registerEditorDraftDirty]);
   const handleMainMission20DirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('mainMission20', dirty), [registerEditorDraftDirty]);
+  const handleSideMission70DirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('sideMission70', dirty), [registerEditorDraftDirty]);
   const handleTitanSwapperDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('titanSwapper', dirty), [registerEditorDraftDirty]);
   const handleSummaryStatsDirtyChange = useCallback(
@@ -11084,6 +11094,53 @@ export function App({
     }
     return accepted;
   };
+  const handleOpenSideMission70 = async () => {
+    await runRetainedWorkflowLoad('sideMission70', setIsSideMission70Loading,
+      () => bridge.loadSideMission70({ paths: createProjectPaths(draftPaths) }),
+      response => setSideMission70Workflow(response.workflow));
+  };
+
+  const handleStageSideMission70 = async (sourceRevision: string, updates: SideMission70Update[]) => {
+    const activeSession = getEditSessionForSection('sideMission70');
+    if (!activeSession || sideMission70Workflow?.sourceRevision !== sourceRevision) return false;
+
+    let accepted = false;
+    setIsSideMission70Staging(true);
+    prepareScopedEditorPanelAction('sideMission70');
+    try {
+      await runEditSessionMutation(async session => {
+        const stageSession = session ?? activeSession;
+        const response = await bridge.stageSideMission70({
+          paths: createProjectPaths(draftPaths), session: stageSession, sourceRevision, updates
+        });
+        const matches = response.session.sessionId === stageSession.sessionId &&
+          updates.every(update => {
+            const staged = response.session.pendingEdits.find(edit => edit.domain === 'workflow.side-mission-70'
+              && edit.owner === sourceRevision && edit.recordId === update.slotId);
+            const slot = sideMission70Workflow.slots.find(slot => slot.id === update.slotId);
+            return sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
+          });
+        const diagnostics = [...response.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
+          diagnostics.push({ severity: 'error', domain: 'workflow.side-mission-70',
+            code: 'KM-ZA-SIDE-MISSION-70-STAGE-RESPONSE', message: t('sideMission70.stageFailed') });
+        }
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { diagnostics, didSucceed, session: didSucceed ? response.session : stageSession };
+      }, response => {
+        setScopedEditorPanelDiagnostics('sideMission70', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setEditSessionSection('sideMission70');
+        }
+      }, activeSession);
+    } catch (error) {
+      setScopedEditorPanelDiagnostics('sideMission70', toBridgeDiagnostics(error));
+    } finally {
+      setIsSideMission70Staging(false);
+    }
+    return accepted;
+  };
 
   const handleOpenTitanSwapperWorkflow = async () => {
     const session = getEditSessionForSection('titanSwapper');
@@ -12989,6 +13046,9 @@ export function App({
         case 'mainMission20':
           if (!currentState.mainMission20Workflow) await handleOpenMainMission20();
           break;
+        case 'sideMission70':
+          if (!currentState.sideMission70Workflow) await handleOpenSideMission70();
+          break;
         case 'titanSwapper':
           if (!currentState.titanSwapperWorkflow) await handleOpenTitanSwapperWorkflow();
           break;
@@ -13416,6 +13476,12 @@ export function App({
           void handleOpenMainMission20();
         }
         break;
+      case 'sideMission70':
+        if (!sideMission70Workflow && !isSideMission70Loading) {
+          markLazyLoadStarted();
+          void handleOpenSideMission70();
+        }
+        break;
       case 'titanSwapper':
         if (!titanSwapperWorkflow && !isTitanSwapperLoading) { markLazyLoadStarted(); void handleOpenTitanSwapperWorkflow(); }
         break;
@@ -13682,6 +13748,7 @@ export function App({
     starmobilesWorkflow,
     titanSwapperWorkflow,
     mainMission20Workflow,
+    sideMission70Workflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     restoreMissingPokemonWorkflow,
@@ -13728,6 +13795,7 @@ export function App({
     isStarmobilesLoading,
     isTitanSwapperLoading,
     isMainMission20Loading,
+    isSideMission70Loading,
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
     isRestorationLoading,
@@ -19057,6 +19125,7 @@ export function App({
       'starmobiles',
       'titanSwapper',
       'mainMission20',
+      'sideMission70',
       'summaryStats',
       'marnieBoosts',
       'shakingTrees',
@@ -19125,6 +19194,7 @@ export function App({
       starmobiles: setIsStarmobilesLoading,
       titanSwapper: setIsTitanSwapperLoading,
       mainMission20: setIsMainMission20Loading,
+      sideMission70: setIsSideMission70Loading,
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
       shakingTrees: setIsShakingTreesLoading,
@@ -19474,6 +19544,12 @@ export function App({
       reloadTasks.set('mainMission20', async () => {
         const response = await bridge.loadMainMission20({ paths });
         if (canCommitRefresh()) setMainMission20Workflow(response.workflow);
+      });
+    }
+    if (sideMission70Workflow && refreshSections.has('sideMission70')) {
+      reloadTasks.set('sideMission70', async () => {
+        const response = await bridge.loadSideMission70({ paths });
+        if (canCommitRefresh()) setSideMission70Workflow(response.workflow);
       });
     }
     if (titanSwapperWorkflow && refreshSections.has('titanSwapper')) {
@@ -19957,6 +20033,7 @@ export function App({
     Boolean(typeChartWorkflow) ||
     Boolean(angeFightWorkflow) ||
     Boolean(mainMission20Workflow) ||
+    Boolean(sideMission70Workflow) ||
     Boolean(fairyGymBoostsWorkflow) ||
     Boolean(fashionCatalogWorkflow) ||
     Boolean(fashionUnlockWorkflow) ||
@@ -20671,6 +20748,7 @@ export function App({
               isTypeChartLoading={isTypeChartLoading}
               isAngeFightLoading={isAngeFightLoading}
               isMainMission20Loading={isMainMission20Loading}
+              isSideMission70Loading={isSideMission70Loading}
               isExeFsPatchLoading={isExeFsPatchLoading}
               isRoyalCandyLoading={isRoyalCandyLoading}
               isStartingItemsLoading={isStartingItemsLoading}
@@ -20718,6 +20796,7 @@ export function App({
               onOpenTypeChartWorkflow={() => void handleNavigateSection('typeChart')}
               onOpenAngeFightWorkflow={() => void handleNavigateSection('angeFight')}
               onOpenMainMission20={() => void handleNavigateSection('mainMission20')}
+              onOpenSideMission70={() => void handleNavigateSection('sideMission70')}
               onOpenItemsWorkflow={() => void handleNavigateSection('items')}
               onOpenMovesWorkflow={() => void handleNavigateSection('moves')}
               onOpenPokemonWorkflow={() => void handleNavigateSection('pokemon')}
@@ -21134,7 +21213,7 @@ export function App({
             isMainMission20Loading && !mainMission20Workflow ? (
               <WorkflowLoadingPanel label={t('workbench.section.main-mission-20.label')} />
             ) : (
-              <MainMission20Section
+              <MissionPokemonSection section="mainMission20"
                 key={getEditSessionForSection('mainMission20')?.sessionId ?? 'viewing'}
                 workflow={mainMission20Workflow}
                 session={getEditSessionForSection('mainMission20')}
@@ -21145,6 +21224,24 @@ export function App({
                 onStage={handleStageMainMission20}
                 onDirtyStateChange={handleMainMission20DirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('mainMission20')}
+              />
+            )
+          ) : null}
+          {activeSection === 'sideMission70' ? (
+            isSideMission70Loading && !sideMission70Workflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.side-mission-70.label')} />
+            ) : (
+              <MissionPokemonSection section="sideMission70"
+                key={getEditSessionForSection('sideMission70')?.sessionId ?? 'viewing'}
+                workflow={sideMission70Workflow}
+                session={getEditSessionForSection('sideMission70')}
+                isEditStarting={isEditStarting}
+                isStaging={isSideMission70Staging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={handleStageSideMission70}
+                onDirtyStateChange={handleSideMission70DirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission70')}
               />
             )
           ) : null}
@@ -22320,6 +22417,7 @@ export function App({
                 starmobilesWorkflow,
                 titanSwapperWorkflow,
                 mainMission20Workflow,
+                sideMission70Workflow,
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
                 shakingTreesWorkflow,
@@ -35605,6 +35703,7 @@ function formatPendingEditDomain(domain: string) {
   const labels: Record<string, string> = {
     'workflow.angeFight': 'Ange Fight',
     'workflow.main-mission-20': 'Main Mission 20',
+    'workflow.side-mission-70': 'Side Mission 70',
     'workflow.bagHook': 'Bag Hook',
     'workflow.battleCafeRewards': 'Battle Cafe Rewards',
     'workflow.catchCap': 'Catch Cap',
@@ -35684,6 +35783,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
   const sectionsByDomain: Record<string, WorkbenchSection> = {
     'workflow.angeFight': 'angeFight',
     'workflow.main-mission-20': 'mainMission20',
+    'workflow.side-mission-70': 'sideMission70',
     'workflow.bagHook': 'bagHook',
     'workflow.battleCafeRewards': 'battleCafeRewards',
     'workflow.behavior': 'behavior',
@@ -36008,15 +36108,20 @@ function getPendingEditDisplayDetails(
         recordLabel: entry?.label
       });
     }
-    case 'workflow.main-mission-20': {
+    case 'workflow.main-mission-20':
+    case 'workflow.side-mission-70': {
+      const isSideMission = edit.domain === 'workflow.side-mission-70';
+      const slotIds = isSideMission ? sideMission70SlotIdSchema : mainMission20SlotIdSchema;
+      const mission = isSideMission ? 'sideMission70' : 'mainMission20';
       const slot = edit.recordId;
       const pokemon = readMainMission20PendingPokemon(edit);
-      const species = context.mainMission20Workflow?.speciesOptions.find(option => option.value === pokemon?.species);
+      const workflow = isSideMission ? context.sideMission70Workflow : context.mainMission20Workflow;
+      const species = workflow?.speciesOptions.find(option => option.value === pokemon?.species);
       const form = species?.formOptions.find(option => option.value === pokemon?.form);
       return createPendingEditDisplayDetails(edit, {
         editorLabel,
-        recordLocalizationKey: mainMission20SlotIdSchema.safeParse(slot).success
-          ? `mainMission20.slot.${slot}`
+        recordLocalizationKey: slotIds.safeParse(slot).success
+          ? `${mission}.slot.${slot}`
           : undefined,
         fieldLocalizationKey: 'mainMission20.species',
         newValueLabel: pokemon
@@ -57637,6 +57742,7 @@ export type PendingEditContext = {
   summaryStatsWorkflow?: SummaryStatsWorkflow | null;
   angeFightWorkflow: AngeFightWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
+  sideMission70Workflow: SideMission70Workflow | null;
   bagHookWorkflow: BagHookWorkflow | null;
   catchCapWorkflow: CatchCapWorkflow | null;
   dynamaxAdventuresWorkflow: DynamaxAdventuresWorkflow | null;

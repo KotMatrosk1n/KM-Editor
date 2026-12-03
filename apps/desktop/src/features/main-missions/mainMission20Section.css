@@ -9,6 +9,12 @@
   margin: .6rem;
 }
 
+.side-mission-70-description {
+  margin: .6rem .65rem;
+  color: var(--color-text-muted);
+  font-size: .875rem;
+}
+
 @container (min-width: 35rem) {
   .main-mission-20-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -16,7 +22,7 @@
 }
 
 @container (min-width: 64rem) {
-  .main-mission-20-fields {
+  .main-mission-20-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
