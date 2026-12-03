@@ -5,6 +5,8 @@ using KM.Api.Diagnostics;
 using KM.Api.AngeFight;
 using KM.Api.MainMissions;
 using KM.ZA.MainMissions;
+using KM.ZA.SideMissions;
+using KM.Api.SideMissions;
 using KM.Api.BagHook;
 using KM.Api.BattleCafeRewards;
 using KM.Api.Behavior;
@@ -752,7 +754,9 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.StageTypeChartUninstall => DispatchStageTypeChartUninstall(requestJson),
                 KmCommandNames.LoadAngeFightWorkflow => DispatchLoadAngeFightWorkflow(requestJson),
                 KmCommandNames.LoadMainMission20 => DispatchLoadMainMission20(requestJson),
+                KmCommandNames.LoadSideMission70 => DispatchLoadSideMission70(requestJson),
                 KmCommandNames.StageMainMission20 => DispatchStageMainMission20(requestJson),
+                KmCommandNames.StageSideMission70 => DispatchStageSideMission70(requestJson),
                 KmCommandNames.StageAngeFight => DispatchStageAngeFight(requestJson),
                 KmCommandNames.StageAngeFightUninstall => DispatchStageAngeFightUninstall(requestJson),
                 KmCommandNames.LoadFairyGymBoostsWorkflow => DispatchLoadFairyGymBoostsWorkflow(requestJson),
@@ -4924,6 +4928,13 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadMainMission20(paths));
         return SerializeSuccess(new LoadMainMission20Response(workflow), request.RequestId);
     }
+    private string DispatchLoadSideMission70(string requestJson)
+    {
+        var request = DeserializeRequest<LoadSideMission70Request>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadSideMission70(paths));
+        return SerializeSuccess(new LoadSideMission70Response(workflow), request.RequestId);
+    }
 
     private string DispatchStageMainMission20(string requestJson)
     {
@@ -4934,6 +4945,17 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             ?.Select(update => update is null ? null : new ZaMainMission20Update(update.SlotId, update.Species, update.Form)).ToArray();
         var result = zaWorkflowService.StageMainMission20(paths, session, request.Payload.SourceRevision, updates);
         return SerializeSuccess(new StageMainMission20Response(EditSessionBridgeMapper.ToDto(result.Session),
+            result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+    }
+    private string DispatchStageSideMission70(string requestJson)
+    {
+        var request = DeserializeRequest<StageSideMission70Request>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+        var updates = request.Payload.Updates
+            ?.Select(update => update is null ? null : new ZaSideMission70Update(update.SlotId, update.Species, update.Form)).ToArray();
+        var result = zaWorkflowService.StageSideMission70(paths, session, request.Payload.SourceRevision, updates);
+        return SerializeSuccess(new StageSideMission70Response(EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }
 
@@ -8881,7 +8903,9 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageMoveVanilla or
             KmCommandNames.StageEncounterSlotVanilla or
             KmCommandNames.LoadMainMission20 or
+            KmCommandNames.LoadSideMission70 or
             KmCommandNames.StageMainMission20 or
+            KmCommandNames.StageSideMission70 or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
             KmCommandNames.StageAngeFightUninstall or
@@ -8964,7 +8988,9 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageTypeChart or
             KmCommandNames.StageTypeChartUninstall or
             KmCommandNames.LoadMainMission20 or
+            KmCommandNames.LoadSideMission70 or
             KmCommandNames.StageMainMission20 or
+            KmCommandNames.StageSideMission70 or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
             KmCommandNames.StageAngeFightUninstall or

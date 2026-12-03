@@ -4,7 +4,7 @@ import { Clapperboard, Save, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { EditSession } from '../../bridge/contracts';
 import { readMainMission20PendingPokemon, sameMainMission20Pokemon, type MainMission20Pokemon,
-  type MainMission20Update, type MainMission20Workflow } from '../../bridge/mainMission20Contracts';
+  type MainMission20Workflow } from '../../bridge/mainMission20Contracts';
 import { ContextHelp } from '../../components/ContextHelp';
 import { EditorFieldGroup } from '../../components/EditorRecordDetails';
 import { EditorSessionBar, EditorSessionBarActions } from '../../components/EditorSessionBar';
@@ -15,33 +15,38 @@ import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../com
 import { useLocalization } from '../../localization';
 import './mainMission20Section.css';
 
-type Props = {
-  workflow: MainMission20Workflow | null;
+type MissionSection = 'mainMission20' | 'sideMission70';
+type MissionUpdate<SlotId extends string> = MainMission20Pokemon & { slotId: SlotId };
+type MissionWorkflow<SlotId extends string> = Omit<MainMission20Workflow, 'slots'> & {
+  slots: Array<Omit<MainMission20Workflow['slots'][number], 'id'> & { id: SlotId }>;
+};
+
+type Props<SlotId extends string> = {
+  section: MissionSection;
+  workflow: MissionWorkflow<SlotId> | null;
   session: EditSession | null;
   isEditStarting: boolean;
   isStaging: boolean;
   onStartEditSession: () => void | Promise<void>;
   onCancelEditSession: (discard: () => void) => void;
-  onStage: (sourceRevision: string, updates: MainMission20Update[]) => Promise<boolean>;
+  onStage: (sourceRevision: string, updates: MissionUpdate<SlotId>[]) => Promise<boolean>;
   onDirtyStateChange: (dirty: boolean) => void;
   panelOutput: WorkflowPanelOutput;
 };
 
-type SlotId = MainMission20Update['slotId'];
-type Drafts = Partial<Record<SlotId, MainMission20Pokemon>>;
-
-export function MainMission20Section({ workflow, session, isEditStarting, isStaging, onStartEditSession,
-  onCancelEditSession, onStage, onDirtyStateChange, panelOutput }: Props) {
+export function MissionPokemonSection<SlotId extends string>({ section, workflow, session, isEditStarting, isStaging,
+  onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, panelOutput }: Props<SlotId>) {
   const { t, translateLiteral } = useLocalization();
   const id = useId();
-  const [drafts, setDrafts] = useState<Drafts>({});
-  const title = t('workbench.section.main-mission-20.label');
-  const sceneLabel = t('mainMission20.scene');
+  const [drafts, setDrafts] = useState<Partial<Record<SlotId, MainMission20Pokemon>>>({});
+  const slug = section === 'mainMission20' ? 'main-mission-20' : 'side-mission-70';
+  const title = t('workbench.section.' + slug + '.label');
+  const sceneLabel = t(section + '.scene');
   const speciesLabel = translateLiteral('Species');
   const formLabel = translateLiteral('Form');
   const revision = workflow?.sourceRevision ?? '';
   const canEdit = workflow?.summary.availability === 'available' && Boolean(workflow.slots.length);
-  const pending = session?.pendingEdits.filter(edit => edit.domain === 'workflow.main-mission-20'
+  const pending = session?.pendingEdits.filter(edit => edit.domain === 'workflow.' + slug
     && edit.owner === revision) ?? [];
   const slots = (workflow?.slots ?? []).map(slot => {
     const edit = pending.find(edit => edit.recordId === slot.id);
@@ -106,13 +111,16 @@ export function MainMission20Section({ workflow, session, isEditStarting, isStag
           <EditorFieldGroup label={sceneLabel} headingValue={
             <ContextHelp label={sceneLabel}>
               <p data-localization-ignore="true">{workflow?.missionTitle}</p>
-              <p>{t('mainMission20.sceneHelp')}</p>
+              {section === 'mainMission20' ? <p>{t('mainMission20.sceneHelp')}</p> : null}
             </ContextHelp>
           }>
-            <div className="editor-detail-columns main-mission-20-fields">
+            {section === 'sideMission70' ? (
+              <p className="side-mission-70-description">{t('sideMission70.description')}</p>
+            ) : null}
+            <div className={'editor-detail-columns main-mission-20-fields ' + slug + '-grid'}>
               {slots.map(slot => {
                 const inputId = `${id}-${slot.id}`;
-                const label = t(`mainMission20.slot.${slot.id}`);
+                const label = t(`${section}.slot.${slot.id}`);
                 const value = drafts[slot.id] ?? slot.staged;
                 const forms = options.find(option => option.value === value.species)?.formOptions ?? [];
                 const original = options.find(option => option.value === slot.originalSpecies);
@@ -127,7 +135,7 @@ export function MainMission20Section({ workflow, session, isEditStarting, isStag
                       <div className={`path-field editable-field-control${value.species !== slot.staged.species ? ' editable-field-changed' : ''}`}>
                         <FieldLabel htmlFor={`${inputId}-species`} label={speciesLabel} />
                         <SearchableOptionInput ariaLabel={speciesLabel} id={`${inputId}-species`} disabled={!session || !canEdit}
-                          data-km-source-site="main-mission-20-species" isFiniteCatalog localizeOptions={false}
+                          data-km-source-site={slug + '-species'} isFiniteCatalog localizeOptions={false}
                           options={options} value={String(value.species)} wrapSelectedValue
                           onChange={next => {
                             const species = options.find(option => String(option.value) === next);
@@ -138,7 +146,7 @@ export function MainMission20Section({ workflow, session, isEditStarting, isStag
                       <div className={`path-field editable-field-control${value.form !== slot.staged.form ? ' editable-field-changed' : ''}`}>
                         <FieldLabel htmlFor={`${inputId}-form`} label={formLabel} />
                         <SearchableOptionInput ariaLabel={formLabel} id={`${inputId}-form`} disabled={!session || !canEdit || !forms.length}
-                          data-km-source-site="main-mission-20-form" isFiniteCatalog options={forms}
+                          data-km-source-site={slug + '-form'} isFiniteCatalog options={forms}
                           value={String(value.form)} wrapSelectedValue onChange={next => {
                             const form = forms.find(option => String(option.value) === next);
                             if (form) selectPokemon(slot.id, { species: value.species, form: form.value }, slot.staged);

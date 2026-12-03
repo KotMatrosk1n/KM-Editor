@@ -13,6 +13,7 @@ export type ScopedEditorPanelState = WorkflowPanelOutput & {
 export const scopedEditorPanelSectionIds = new Set<WorkbenchSection>([
   'angeFight',
   'mainMission20',
+  'sideMission70',
   'bagHook',
   'royalCandy',
   'startingItems',

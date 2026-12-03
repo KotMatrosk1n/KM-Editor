@@ -29,6 +29,8 @@ using KM.ZA.Encounters;
 using KM.ZA.AngeFight;
 using KM.Api.MainMissions;
 using KM.ZA.MainMissions;
+using KM.ZA.SideMissions;
+using KM.Api.SideMissions;
 using KM.ZA.GameModules;
 using KM.ZA.Gifts;
 using KM.ZA.Items;
@@ -57,6 +59,13 @@ public static class ZaBridgeMapper
                 slot.OriginalPokemon.Species, slot.OriginalPokemon.Form)).ToArray(),
             workflow.SpeciesOptions.Select(option => new MainMission20SpeciesOptionDto(option.Value, option.Label,
                 option.FormOptions.Select(form => new MainMission20FormOptionDto(form.Value, form.Label)).ToArray())).ToArray(),
+            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+    public static SideMission70WorkflowDto ToDto(ZaSideMission70Workflow workflow) =>
+        new(ToDto(workflow.Summary), workflow.SourceRevision, workflow.MissionTitle,
+            workflow.Slots.Select(slot => new SideMission70SlotDto(slot.Id, slot.Pokemon.Species, slot.Pokemon.Form,
+                slot.OriginalPokemon.Species, slot.OriginalPokemon.Form)).ToArray(),
+            workflow.SpeciesOptions.Select(option => new SideMission70SpeciesOptionDto(option.Value, option.Label,
+                option.FormOptions.Select(form => new SideMission70FormOptionDto(form.Value, form.Label)).ToArray())).ToArray(),
             workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
 
     public static LoadFashionUnlockWorkflowResponse ToDto(ZaFashionUnlockWorkflow workflow)

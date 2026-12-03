@@ -10,6 +10,7 @@ export const workflowRetentionMinimumRecent = 2;
 export const workflowStoreKeyBySection = {
   angeFight: 'angeFightWorkflow',
   mainMission20: 'mainMission20Workflow',
+  sideMission70: 'sideMission70Workflow',
   bagHook: 'bagHookWorkflow',
   battleCafeRewards: 'battleCafeRewardsWorkflow',
   behavior: 'behaviorWorkflow',
@@ -115,6 +116,7 @@ type WorkflowRetentionLimits = {
 const pendingEditSectionByDomain: Readonly<Record<string, RetainedWorkflowSection>> = {
   'workflow.angeFight': 'angeFight',
   'workflow.main-mission-20': 'mainMission20',
+  'workflow.side-mission-70': 'sideMission70',
   'workflow.bagHook': 'bagHook',
   'workflow.battleCafeRewards': 'battleCafeRewards',
   'workflow.behavior': 'behavior',

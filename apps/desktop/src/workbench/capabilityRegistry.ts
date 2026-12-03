@@ -496,6 +496,14 @@ export const workbenchCapabilityRegistry = [
     icon: Clapperboard
   }),
   workflow({
+    id: 'sideMission70',
+    label: 'Side Mission 70',
+    description: 'Replace the two overworld Pokémon in Side Mission 70.',
+    domain: 'workflow.side-mission-70',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
     description: 'Edit the verified Fairy Gym quiz boost and drop outcomes for every answer.',
     games: swordShieldGames,
     icon: Sparkles,

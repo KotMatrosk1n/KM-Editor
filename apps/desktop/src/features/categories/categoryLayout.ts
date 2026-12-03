@@ -87,7 +87,9 @@ export function resolveEditorCategories(
     let group = groups.find(candidate => candidate.id === definition.id);
     if (!group) {
       group = { ...definition, custom: false, sectionIds: [] };
-      groups.push(group);
+      const mainMissionsIndex = definition.id === 'sideMissions' ? groups.findIndex(item => item.id === 'mainMissions') : -1;
+      if (mainMissionsIndex >= 0) groups.splice(mainMissionsIndex + 1, 0, group);
+      else groups.push(group);
     }
     for (const id of definition.sectionIds) {
       if (!assigned.has(id) && !lockedEditors.has(id)) {
