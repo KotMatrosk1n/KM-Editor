@@ -2237,6 +2237,7 @@
     "fieldHelp.catalog.encounter.weight": "Définit le poids relatif de sélection. Le pourcentage réel dépend du poids total de tous les emplacements admissibles",
     "fieldHelp.catalog.encounter.heldItemChance": "Probabilité qu’un Pokémon de cette ligne de rencontre tienne l’objet sélectionné",
     "fieldHelp.catalog.encounter.level": "Définit un niveau minimal, maximal ou fixe utilisé lors de la création du Pokémon rencontré",
+    "fieldHelp.catalog.encounter.mapSilhouette": "Détermine si cet emplacement ajoute une silhouette à la fiche de progression de la Zone Sauvage. Un autre emplacement inclus de la même espèce peut toujours ajouter sa silhouette",
     "fieldHelp.catalog.encounter.population": "Contrôle le nombre de Pokémon que cet emplacement ou générateur peut créer. Les minima et maxima associés doivent rester cohérents",
     "fieldHelp.catalog.encounter.strength": "Définit une valeur de renforcement Z-A pour la statistique indiquée. Elle est distincte des IV ordinaires",
     "fieldHelp.catalog.raid.probability": "Définit la probabilité de sélection de cette entrée de raid pour le nombre d'étoiles indiqué",

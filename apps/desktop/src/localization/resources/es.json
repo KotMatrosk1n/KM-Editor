@@ -2237,6 +2237,7 @@
     "fieldHelp.catalog.encounter.weight": "Establece el peso relativo de selección. El porcentaje real depende del peso total de todos los espacios válidos",
     "fieldHelp.catalog.encounter.heldItemChance": "Probabilidad de que un Pokémon de esta fila de encuentro lleve el objeto seleccionado",
     "fieldHelp.catalog.encounter.level": "Establece un nivel mínimo, máximo o fijo usado al crear el Pokémon del encuentro",
+    "fieldHelp.catalog.encounter.mapSilhouette": "Controla si esta ranura añade una silueta a la tarjeta de progreso de la Zona Salvaje. Otra ranura incluida de la misma especie aún puede añadir su silueta",
     "fieldHelp.catalog.encounter.population": "Controla cuántos Pokémon puede crear este espacio o generador. Los campos mínimo y máximo relacionados deben ser coherentes",
     "fieldHelp.catalog.encounter.strength": "Establece un valor de refuerzo de Z-A para la estadística indicada. Es independiente de los IV normales",
     "fieldHelp.catalog.raid.probability": "Establece la probabilidad de selección de esta entrada para el nivel de estrellas indicado",

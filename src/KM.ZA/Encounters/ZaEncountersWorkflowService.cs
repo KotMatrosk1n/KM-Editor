@@ -49,6 +49,7 @@ internal sealed class ZaEncountersWorkflowService
     internal const string VanillaTalentVCountField = "vanillaTalentVCount";
     public const string WeightField = "weight";
     public const string SlotMaxCountField = "slotMaxCount";
+    public const string ShowMapIconField = "showMapIcon";
     public const string AppearanceMinCountField = "appearanceMinCount";
     public const string AppearanceMaxCountField = "appearanceMaxCount";
 
@@ -1289,6 +1290,11 @@ internal sealed class ZaEncountersWorkflowService
                 CanEditSlotMaxCount = includeEditorMetadata
                     && hasMatchingScalarSlot
                     && scalarSlot!.CanEditMaxCount,
+                CanEditWildZoneCompletion = includeEditorMetadata
+                    && isNumberedWildZone
+                    && hasMatchingScalarSlot
+                    && scalarSlot!.CanEditShowMapIcon
+                    && scalarSlot.ShowMapIcon == encounter.Value.ShowMapIcon,
                 AppearanceMinCount = appearanceCounts.Minimum,
                 AppearanceMaxCount = appearanceCounts.Maximum,
                 AppearanceObjectCount = appearanceCounts.ObjectCount,
@@ -1570,6 +1576,7 @@ internal sealed class ZaEncountersWorkflowService
             new(Move4IdField, "Move 4", "integer", -1, MaximumOptionValue(moveOptions, ushort.MaxValue), moveOptions),
             new(WeightField, "Weight", "integer", 0, int.MaxValue, Array.Empty<ZaEncounterEditableFieldOption>()),
             new(SlotMaxCountField, "Slot Max Count", "integer", 0, int.MaxValue, Array.Empty<ZaEncounterEditableFieldOption>()),
+            new(ShowMapIconField, "Map silhouette", "integer", 0, 1, [new(0, "Included"), new(1, "Not included")]),
             new(AppearanceMinCountField, "Overall Min Count", "integer", 0, int.MaxValue, Array.Empty<ZaEncounterEditableFieldOption>()),
             new(AppearanceMaxCountField, "Overall Max Count", "integer", 0, int.MaxValue, Array.Empty<ZaEncounterEditableFieldOption>()),
         ];

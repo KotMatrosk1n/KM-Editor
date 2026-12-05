@@ -165,29 +165,12 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
                 baseRow,
                 baseAlphaChance)
             .ToList();
-        fields.AddRange(
-        [
-            CreateField(
-                ZaEncountersWorkflowService.WeightField,
-                baseSpawnerSlot.Weight,
-                currentSpawnerSlot.Weight != baseSpawnerSlot.Weight),
-            CreateField(
-                ZaEncountersWorkflowService.SlotMaxCountField,
-                baseSpawnerSlot.MaxCount,
-                currentSpawnerSlot.MaxCount != baseSpawnerSlot.MaxCount),
-        ]);
-
-        if (currentAppearance is not null && baseAppearance is not null)
-        {
-            fields.Add(CreateField(
-                ZaEncountersWorkflowService.AppearanceMinCountField,
-                baseAppearance.Minimum,
-                currentAppearance.Minimum != baseAppearance.Minimum));
-            fields.Add(CreateField(
-                ZaEncountersWorkflowService.AppearanceMaxCountField,
-                baseAppearance.Maximum,
-                currentAppearance.Maximum != baseAppearance.Maximum));
-        }
+        fields.AddRange(CreateSpawnerFields(
+            currentSpawnerSlot,
+            baseSpawnerSlot,
+            currentAppearance,
+            baseAppearance,
+            slot.ContributesToWildZoneCompletion is not null));
 
         if (!ValidateChangedValues(
                 workflow,
@@ -210,6 +193,10 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
                 field.RequiresWrite
                 && field.Field == ZaEncountersWorkflowService.SlotMaxCountField)
             && !currentSpawnerSlot.CanEditMaxCount
+            || fields.Any(field =>
+                field.RequiresWrite
+                && field.Field == ZaEncountersWorkflowService.ShowMapIconField)
+            && !currentSpawnerSlot.CanEditShowMapIcon
             || fields.Any(field =>
                 field.RequiresWrite
                 && field.Field == ZaEncountersWorkflowService.AppearanceMinCountField)
@@ -321,7 +308,8 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
                 currentSpawnerSlot,
                 baseSpawnerSlot,
                 currentSpawnerAppearance,
-                baseSpawnerAppearance);
+                baseSpawnerAppearance,
+                slot.ContributesToWildZoneCompletion is not null);
             if (!ValidateChangedFieldBounds(workflow, spawnerFields)
                 || !ValidateChangedSpawnerCounts(
                     spawnerFields,
@@ -340,6 +328,11 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
                     value == baseSpawnerSlot.MaxCount
                     && (currentSpawnerSlot.MaxCount == baseSpawnerSlot.MaxCount
                         || currentSpawnerSlot.CanEditMaxCount),
+                ZaEncountersWorkflowService.ShowMapIconField =>
+                    slot.ContributesToWildZoneCompletion is not null
+                    && value == baseSpawnerSlot.ShowMapIcon
+                    && (currentSpawnerSlot.ShowMapIcon == baseSpawnerSlot.ShowMapIcon
+                        || currentSpawnerSlot.CanEditShowMapIcon),
                 _ => false,
             };
         }
@@ -602,6 +595,8 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
             && alphaBonusMatches
             && slot.Weight == spawnerSlot.Weight
             && slot.SlotMaxCount == spawnerSlot.MaxCount
+            && (slot.ContributesToWildZoneCompletion is null
+                || slot.ContributesToWildZoneCompletion == (spawnerSlot.ShowMapIcon == 0))
             && appearanceMatches;
     }
 
@@ -775,7 +770,8 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
         ZaPokemonSpawnerEncountDataInfo currentSlot,
         ZaPokemonSpawnerEncountDataInfo baseSlot,
         AppearanceState? currentAppearance,
-        AppearanceState? baseAppearance)
+        AppearanceState? baseAppearance,
+        bool isNumberedWildZone)
     {
         var fields = new List<ZaEncounterVanillaFieldValue>
         {
@@ -788,6 +784,14 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
                 baseSlot.MaxCount,
                 currentSlot.MaxCount != baseSlot.MaxCount),
         };
+        if (isNumberedWildZone)
+        {
+            fields.Add(CreateField(
+                ZaEncountersWorkflowService.ShowMapIconField,
+                baseSlot.ShowMapIcon,
+                currentSlot.ShowMapIcon != baseSlot.ShowMapIcon));
+        }
+
         if (currentAppearance is not null && baseAppearance is not null)
         {
             fields.AddRange(CreateAppearanceFields(
@@ -1177,7 +1181,8 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
     {
         return field is
             ZaEncountersWorkflowService.WeightField
-            or ZaEncountersWorkflowService.SlotMaxCountField;
+            or ZaEncountersWorkflowService.SlotMaxCountField
+            or ZaEncountersWorkflowService.ShowMapIconField;
     }
 
     private static bool IsAppearanceField(string? field)

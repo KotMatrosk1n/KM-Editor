@@ -7,10 +7,9 @@ namespace KM.ZA.Data;
 
 /// <summary>
 /// Preserves a Pokémon spawner FlatBuffer byte-for-byte while allowing edits to
-/// materialized scalar fields and verified owned vector lengths whose storage
-/// already exists.
+/// materialized scalar fields, verified owned vector lengths, and the map icon flag of each slot.
 /// </summary>
-internal sealed class ZaPokemonSpawnerDataDocument
+internal sealed partial class ZaPokemonSpawnerDataDocument
 {
     private readonly byte[] originalBytes;
     private readonly Dictionary<int, int> pendingInt32Writes = [];
@@ -30,7 +29,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
         .SelectMany(group => group.Spawners)
         .OfType<ZaPokemonSpawnerDataEntry>();
 
-    public bool HasChanges => pendingInt32Writes.Count > 0;
+    public bool HasChanges => pendingInt32Writes.Count > 0 || pendingMapIconTables.Count > 0;
 
     public static ZaPokemonSpawnerDataDocument Parse(
         byte[] bytes,
@@ -52,6 +51,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
 
         EnsureBounded(groupVector.Value.Length, maximumTableRecords, "The Z-A scalar spawner group table");
 
+        var canCopyRoot = HasKnownMapIconLayout(reader, rootPosition, fieldCount: 1);
         var groups = new List<ZaPokemonSpawnerDataGroup?>(groupVector.Value.Length);
         var sourceIndex = 0;
         var nestedCount = 0;
@@ -77,6 +77,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
             nestedCount = checked(nestedCount + spawnerVector.Value.Length);
             EnsureBounded(nestedCount, maximumNestedRecords, "The Z-A scalar spawner rows");
 
+            var canCopyGroup = canCopyRoot && HasKnownMapIconLayout(reader, groupPosition.Value, fieldCount: 1);
             var spawners = new List<ZaPokemonSpawnerDataEntry?>(spawnerVector.Value.Length);
             for (var spawnerIndex = 0; spawnerIndex < spawnerVector.Value.Length; spawnerIndex++)
             {
@@ -94,6 +95,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
                     sourceIndex,
                     groupIndex,
                     spawnerIndex,
+                    canCopyGroup,
                     maximumTableRecords,
                     maximumNestedRecords,
                     ref nestedCount));
@@ -124,7 +126,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
             BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(position, sizeof(int)), value);
         }
 
-        return output;
+        return pendingMapIconTables.Count == 0 ? output : WriteMapIconTables(output);
     }
 
     public bool TrySetSlotWeight(
@@ -359,6 +361,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
         int sourceIndex,
         int groupIndex,
         int spawnerIndex,
+        bool canCopyGroup,
         int? maximumTableRecords,
         int? maximumNestedRecords,
         ref int nestedCount)
@@ -372,6 +375,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
         var slots = ReadSlots(
             reader,
             spawnerPosition,
+            canCopyGroup && HasKnownMapIconLayout(reader, spawnerPosition, fieldCount: 6),
             maximumTableRecords,
             maximumNestedRecords,
             ref nestedCount);
@@ -443,6 +447,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
     private static IReadOnlyList<ZaPokemonSpawnerEncountDataInfo?> ReadSlots(
         ZaPokemonSpawnerFlatBufferReader reader,
         int spawnerPosition,
+        bool canCopySpawner,
         int? maximumTableRecords,
         int? maximumNestedRecords,
         ref int nestedCount)
@@ -469,6 +474,7 @@ internal sealed class ZaPokemonSpawnerDataDocument
 
             var weight = reader.GetInt32(slotPosition.Value, fieldIndex: 1);
             var maxCount = reader.GetInt32(slotPosition.Value, fieldIndex: 2);
+            var showMapIcon = reader.GetInt32(slotPosition.Value, fieldIndex: ShowMapIconFieldIndex);
             var tagVector = reader.GetStringVector(slotPosition.Value, fieldIndex: 4);
             if (tagVector is not null)
             {
@@ -497,7 +503,15 @@ internal sealed class ZaPokemonSpawnerDataDocument
                 tagVector?.LengthPosition,
                 tagVector?.DataPosition,
                 popActionId.Value,
-                popActionId.Position));
+                popActionId.Position)
+            {
+                ShowMapIcon = showMapIcon.Value,
+                OriginalShowMapIcon = showMapIcon.Value,
+                ShowMapIconPosition = showMapIcon.Position,
+                CanEditShowMapIcon = showMapIcon.Value is 0 or 1
+                    && canCopySpawner
+                    && HasKnownMapIconLayout(reader, slotPosition.Value, fieldCount: 12),
+            });
         }
 
         return slots;
@@ -699,6 +713,15 @@ internal sealed class ZaPokemonSpawnerDataDocument
                             $"slot:{group.GroupIndex}:{spawner.SpawnerIndex}:{slot.SlotIndex}:max",
                             false,
                             () => slot.MaxCountPosition = null));
+                    }
+
+                    if (slot.ShowMapIconPosition is { } showMapIconPosition)
+                    {
+                        owners.Add((
+                            showMapIconPosition,
+                            $"slot:{group.GroupIndex}:{spawner.SpawnerIndex}:{slot.SlotIndex}:map-icon",
+                            false,
+                            () => slot.ShowMapIconPosition = null));
                     }
 
                     if (slot.PopActionIdPosition is { } popActionIdPosition)
@@ -920,6 +943,13 @@ internal sealed class ZaPokemonSpawnerEncountDataInfo
     public IReadOnlyList<string?> Tags { get; internal set; }
 
     public int PopActionId { get; internal set; }
+
+    public int ShowMapIcon { get; internal set; }
+
+    public bool CanEditShowMapIcon { get; init; }
+    internal int OriginalShowMapIcon { get; init; }
+
+    internal int? ShowMapIconPosition { get; set; }
 
     public bool CanEditWeight => WeightPosition is not null;
 
@@ -1193,7 +1223,7 @@ internal sealed class ZaPokemonSpawnerFlatBufferReader
         return true;
     }
 
-    private int? GetFieldPosition(int tablePosition, int fieldIndex)
+    internal int? GetFieldPosition(int tablePosition, int fieldIndex)
     {
         if (fieldIndex < 0)
         {
@@ -1228,7 +1258,7 @@ internal sealed class ZaPokemonSpawnerFlatBufferReader
         _ = GetTableLayout(tablePosition);
     }
 
-    private (int VTablePosition, int VTableLength, int ObjectLength) GetTableLayout(int tablePosition)
+    internal (int VTablePosition, int VTableLength, int ObjectLength) GetTableLayout(int tablePosition)
     {
         EnsureRange(tablePosition, sizeof(int), "table header");
         var vTableDistance = ReadInt32(tablePosition);

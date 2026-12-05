@@ -3215,7 +3215,8 @@ internal sealed class ZaEncountersEditSessionService
     private static bool AffectsSpawnerSlot(string? field)
     {
         return field is ZaEncountersWorkflowService.WeightField
-            or ZaEncountersWorkflowService.SlotMaxCountField;
+            or ZaEncountersWorkflowService.SlotMaxCountField
+            or ZaEncountersWorkflowService.ShowMapIconField;
     }
 
     private static bool AffectsAppearanceCounts(string? field)
@@ -3362,6 +3363,8 @@ internal sealed class ZaEncountersEditSessionService
                 "Spawn weight is read-only because its source FlatBuffer scalar is omitted.",
             ZaEncountersWorkflowService.SlotMaxCountField when !slot.CanEditSlotMaxCount =>
                 "Slot maximum count is read-only because its source FlatBuffer scalar is omitted.",
+            ZaEncountersWorkflowService.ShowMapIconField when !slot.CanEditWildZoneCompletion =>
+                "The map silhouette is editable only on supported numbered Wild Zone slots.",
             ZaEncountersWorkflowService.AppearanceMinCountField
                 or ZaEncountersWorkflowService.AppearanceMaxCountField
                 when slot.AppearanceObjectCount == 0
@@ -4245,6 +4248,7 @@ internal sealed class ZaEncountersEditSessionService
             ZaEncountersWorkflowService.VanillaTalentVCountField => slot with { TalentVCount = value },
             ZaEncountersWorkflowService.WeightField => slot with { Weight = value },
             ZaEncountersWorkflowService.SlotMaxCountField => slot with { SlotMaxCount = value },
+            ZaEncountersWorkflowService.ShowMapIconField => slot with { ContributesToWildZoneCompletion = value == 0 },
             ZaEncountersWorkflowService.AppearanceMinCountField => slot with { AppearanceMinCount = value },
             ZaEncountersWorkflowService.AppearanceMaxCountField => slot with { AppearanceMaxCount = value },
             _ => slot,
@@ -4393,6 +4397,19 @@ internal sealed class ZaEncountersEditSessionService
                     }
 
                     changed = document.TrySetSlotMaxCount(
+                        groupIndex,
+                        spawnerIndex,
+                        slot.Slot,
+                        value,
+                        out error);
+                    break;
+                case ZaEncountersWorkflowService.ShowMapIconField:
+                    if (sourceSlot.ShowMapIcon == value)
+                    {
+                        return;
+                    }
+
+                    changed = document.TrySetSlotShowMapIcon(
                         groupIndex,
                         spawnerIndex,
                         slot.Slot,
@@ -5399,6 +5416,9 @@ internal sealed class ZaEncountersEditSessionService
                 $"Set {table.Location} slot {slot.Slot + 1} weight to {value}.",
             ZaEncountersWorkflowService.SlotMaxCountField =>
                 $"Set {table.Location} slot {slot.Slot + 1} maximum count to {value}.",
+            ZaEncountersWorkflowService.ShowMapIconField => value == 0
+                ? $"Include {table.Location} slot {slot.Slot + 1} on the Wild Zone completion card."
+                : $"Exclude {table.Location} slot {slot.Slot + 1} from the Wild Zone completion card.",
             ZaEncountersWorkflowService.AppearanceMinCountField =>
                 $"Set {table.Location} overall minimum count to {value} for every appearance object.",
             ZaEncountersWorkflowService.AppearanceMaxCountField =>
