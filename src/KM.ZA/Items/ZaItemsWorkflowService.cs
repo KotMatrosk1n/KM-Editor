@@ -96,35 +96,6 @@ internal sealed class ZaItemsWorkflowService
         [7] = "Mega Stones",
     };
 
-    private static readonly IReadOnlyList<string> NatureNames =
-    [
-        "Hardy",
-        "Lonely",
-        "Brave",
-        "Adamant",
-        "Naughty",
-        "Bold",
-        "Docile",
-        "Relaxed",
-        "Impish",
-        "Lax",
-        "Timid",
-        "Hasty",
-        "Serious",
-        "Jolly",
-        "Naive",
-        "Modest",
-        "Mild",
-        "Quiet",
-        "Bashful",
-        "Rash",
-        "Calm",
-        "Gentle",
-        "Sassy",
-        "Careful",
-        "Quirky",
-    ];
-
     private static readonly IReadOnlyList<ZaItemEditableFieldOption> BooleanOptions =
     [
         new(0, "No"),
@@ -143,7 +114,7 @@ internal sealed class ZaItemsWorkflowService
     private static readonly IReadOnlyList<ZaItemEditableFieldOption> NatureOptions =
     [
         new(-1, "-1 None"),
-        .. CreateIndexedOptions(NatureNames),
+        .. CreateIndexedOptions(ZaNatureLabels.Names),
     ];
 
     private static readonly IReadOnlyList<ZaItemEditableField> BaseEditableFields =
@@ -175,7 +146,7 @@ internal sealed class ZaItemsWorkflowService
         Field(AccuracyBoostField, "Accuracy boost", "integer", int.MinValue, int.MaxValue),
         Field(CriticalHitBoostField, "Critical hit boost", "integer", int.MinValue, int.MaxValue),
         Field(EffectGuardField, "Effect guard", "integer", int.MinValue, int.MaxValue),
-        Field(MintNatureField, "Mint nature", "integer", -1, NatureNames.Count - 1, NatureOptions),
+        Field(MintNatureField, "Mint nature", "integer", -1, ZaNatureLabels.MaximumFixedNature, NatureOptions),
         Field(HealPowerField, "Healing power", "integer", int.MinValue, int.MaxValue),
         Field(HealPercentageField, "Heal percentage", "integer", 0, 100),
         Field(RevivalCountField, "Revival count", "integer", int.MinValue, int.MaxValue),
@@ -428,7 +399,7 @@ internal sealed class ZaItemsWorkflowService
 
     internal static string FormatNature(int value) => value < 0
         ? "None"
-        : FormatIndexed(value, NatureNames, "Nature");
+        : FormatIndexed(value, ZaNatureLabels.Names, "Nature");
 
     private static void DetectMachineWazaLayout(
         ZaWorkflowFile source,

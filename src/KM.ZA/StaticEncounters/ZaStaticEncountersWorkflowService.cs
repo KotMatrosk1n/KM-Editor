@@ -83,32 +83,7 @@ internal sealed class ZaStaticEncountersWorkflowService
     private static readonly IReadOnlyList<ZaStaticEncounterEditableFieldOption> NatureOptions =
     [
         new(-1, "Random / game default"),
-        new(0, "Default (game behavior)"),
-        new(1, "Hardy (neutral)"),
-        new(2, "Lonely (+Atk, -Def)"),
-        new(3, "Brave (+Atk, -Spe)"),
-        new(4, "Adamant (+Atk, -Sp. Atk)"),
-        new(5, "Naughty (+Atk, -Sp. Def)"),
-        new(6, "Bold (+Def, -Atk)"),
-        new(7, "Docile (neutral)"),
-        new(8, "Relaxed (+Def, -Spe)"),
-        new(9, "Impish (+Def, -Sp. Atk)"),
-        new(10, "Lax (+Def, -Sp. Def)"),
-        new(11, "Timid (+Spe, -Atk)"),
-        new(12, "Hasty (+Spe, -Def)"),
-        new(13, "Serious (neutral)"),
-        new(14, "Jolly (+Spe, -Sp. Atk)"),
-        new(15, "Naive (+Spe, -Sp. Def)"),
-        new(16, "Modest (+Sp. Atk, -Atk)"),
-        new(17, "Mild (+Sp. Atk, -Def)"),
-        new(18, "Quiet (+Sp. Atk, -Spe)"),
-        new(19, "Bashful (neutral)"),
-        new(20, "Rash (+Sp. Atk, -Sp. Def)"),
-        new(21, "Calm (+Sp. Def, -Atk)"),
-        new(22, "Gentle (+Sp. Def, -Def)"),
-        new(23, "Sassy (+Sp. Def, -Spe)"),
-        new(24, "Careful (+Sp. Def, -Sp. Atk)"),
-        new(25, "Quirky (neutral)"),
+        .. ZaNatureLabels.NamesWithStatEffects.Select((label, value) => new ZaStaticEncounterEditableFieldOption(value, label)),
     ];
 
     private static readonly IReadOnlyList<string> SupportedFields =
@@ -1001,7 +976,7 @@ internal sealed class ZaStaticEncountersWorkflowService
             CreateField(LevelField, "Level", "Pokemon", 0, 100),
             CreateField(HeldItemIdField, "Held item", "Pokemon", 0, MaximumOptionValue(itemOptions, int.MaxValue), itemOptions),
             CreateField(AbilityField, "Ability mode", "Pokemon", 0, 255, AbilityModeOptions),
-            CreateField(NatureField, "Nature", "Pokemon", -1, 25, NatureOptions),
+            CreateField(NatureField, "Nature", "Pokemon", -1, ZaNatureLabels.MaximumFixedNature, NatureOptions),
             CreateField(GenderField, "Gender", "Pokemon", -1, 2, GenderOptions),
             CreateField(
                 ShinyLockField,

@@ -67016,6 +67016,16 @@ const knownSpeciesFormLabelDefinitions: readonly SpeciesFormLabelDefinition[] = 
     [1, '10% Forme'],
     [2, 'Complete Forme']
   ]),
+  createFormLabelDefinition(718, ['zygarde'], [
+    [2, '10% Forme Power Construct'],
+    [3, '50% Forme Power Construct'],
+    [4, 'Complete Forme'],
+    [5, 'Mega']
+  ], undefined, 'za'),
+  createFormLabelDefinition(720, ['hoopa'], [
+    [0, 'Confined'],
+    [1, 'Unbound']
+  ], undefined, 'za'),
   createFormLabelDefinition(744, ['rockruff'], [
     [0, 'Standard'],
     [1, 'Own Tempo']
