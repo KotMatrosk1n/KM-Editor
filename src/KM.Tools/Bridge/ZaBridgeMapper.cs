@@ -1231,6 +1231,7 @@ public static class ZaBridgeMapper
             slot.CanEditAppearanceCounts)
         {
             FormOptions = slot.FormOptions.Select(ToDto).ToArray(),
+            CanEditWildZoneCompletion = slot.ContributesToWildZoneCompletion is null ? null : slot.CanEditWildZoneCompletion,
             CanRevertToVanilla = slot.CanRevertToVanilla,
             RevertToVanillaBlockedReason = slot.RevertToVanillaBlockedReason,
             HeldItemId = slot.HeldItemId,

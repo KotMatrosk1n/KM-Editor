@@ -48,6 +48,8 @@ public sealed record ZaEncounterSlotRecord(
 
     public bool CanEditSlotMaxCount { get; init; }
 
+    public bool CanEditWildZoneCompletion { get; init; }
+
     public int? AppearanceMinCount { get; init; }
 
     public int? AppearanceMaxCount { get; init; }

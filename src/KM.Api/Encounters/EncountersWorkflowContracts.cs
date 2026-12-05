@@ -78,6 +78,9 @@ public sealed record EncounterSlotRecordDto(
         Array.Empty<EncounterEditableFieldOptionDto>();
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanEditWildZoneCompletion { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? CanRevertToVanilla { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

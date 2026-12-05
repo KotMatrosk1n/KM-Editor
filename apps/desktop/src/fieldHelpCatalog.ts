@@ -263,6 +263,7 @@ const encounterFieldKeys: Record<string, FieldHelpKey> = {
   levelmin: 'fieldHelp.catalog.encounter.level',
   playerpartnerlevel: 'fieldHelp.catalog.encounter.level',
   probability: 'fieldHelp.catalog.encounter.probability',
+  showmapicon: 'fieldHelp.catalog.encounter.mapSilhouette',
   slotmaxcount: 'fieldHelp.catalog.encounter.population',
   weight: 'fieldHelp.catalog.encounter.weight'
 };

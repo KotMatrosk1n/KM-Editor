@@ -2237,6 +2237,7 @@
     "fieldHelp.catalog.encounter.weight": "Legt das relative Auswahlgewicht fest. Der tatsächliche Prozentsatz hängt vom Gesamtgewicht aller zulässigen Plätze ab",
     "fieldHelp.catalog.encounter.heldItemChance": "Wahrscheinlichkeit, dass ein Pokémon aus dieser Begegnungszeile das ausgewählte Item trägt",
     "fieldHelp.catalog.encounter.level": "Legt Minimum, Maximum oder festen Level fest, der beim Erzeugen des Pokémon verwendet wird",
+    "fieldHelp.catalog.encounter.mapSilhouette": "Legt fest, ob dieser Platz eine Silhouette zur Abschlusskarte der Wildzone beiträgt. Ein anderer enthaltener Platz derselben Spezies kann die Silhouette weiterhin hinzufügen",
     "fieldHelp.catalog.encounter.population": "Steuert, wie viele Pokémon dieser Platz oder Spawner erzeugen darf. Zugehörige Minima und Maxima müssen zusammenpassen",
     "fieldHelp.catalog.encounter.strength": "Legt einen Z-A-Verstärkungswert für den genannten Statuswert fest. Er ist von normalen DV getrennt",
     "fieldHelp.catalog.raid.probability": "Legt die Auswahlwahrscheinlichkeit dieses Raid-Eintrags für die im Feld genannte Sternstufe fest",

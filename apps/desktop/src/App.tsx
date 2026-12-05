@@ -1936,6 +1936,7 @@ const encounterLevelMaxFieldName = 'levelMax';
 const svEncounterHeldItemChanceFieldName = 'heldItemChancePercent';
 const zaEncounterWeightFieldName = 'weight';
 const zaEncounterSlotMaxCountFieldName = 'slotMaxCount';
+const zaEncounterShowMapIconFieldName = 'showMapIcon';
 const zaEncounterAppearanceMinCountFieldName = 'appearanceMinCount';
 const zaEncounterAppearanceMaxCountFieldName = 'appearanceMaxCount';
 const zaEncounterAlphaChanceFieldName = 'alphaChancePercent';
@@ -1962,7 +1963,8 @@ const zaEncounterStrengthenFieldNames = new Set<string>([
 ]);
 const zaEncounterSlotSpecificFieldNames = new Set([
   zaEncounterWeightFieldName,
-  zaEncounterSlotMaxCountFieldName
+  zaEncounterSlotMaxCountFieldName,
+  zaEncounterShowMapIconFieldName
 ]);
 const zaEncounterAppearanceFieldNames = new Set([
   zaEncounterAppearanceMinCountFieldName,
@@ -37485,6 +37487,7 @@ function localizePendingEditFieldLabel(
     const localizationKey = {
       [zaEncounterWeightFieldName]: 'za.spawnSettings.weightLabel',
       [zaEncounterSlotMaxCountFieldName]: 'za.spawnSettings.slotMaxCountLabel',
+      [zaEncounterShowMapIconFieldName]: 'za.wildZoneCompletion.detailLabel',
       [zaEncounterAppearanceMinCountFieldName]: 'za.spawnSettings.overallMinCountLabel',
       [zaEncounterAppearanceMaxCountFieldName]: 'za.spawnSettings.overallMaxCountLabel'
     }[edit.field ?? ''];
@@ -38038,10 +38041,7 @@ function getEncounterEditableFieldGroup(field: NumericEditableField, isSvEncount
     return 'Probability';
   }
 
-  if (
-    field.field === zaEncounterWeightFieldName ||
-    field.field === zaEncounterSlotMaxCountFieldName
-  ) {
+  if (zaEncounterSlotSpecificFieldNames.has(field.field)) {
     return 'Spawner Slot';
   }
 
@@ -38098,6 +38098,17 @@ function localizeZaEncounterSpawnerField(
 ) {
   if (editorFamily !== 'za') {
     return field;
+  }
+
+  if (field.field === zaEncounterShowMapIconFieldName) {
+    return {
+      ...field,
+      label: translate('za.wildZoneCompletion.detailLabel'),
+      options: field.options.map((option) => ({
+        ...option,
+        label: translate(getZaWildZoneCompletionStatusKey(option.value === 0 ? 'contributing' : 'excluded'))
+      }))
+    };
   }
 
   const labelKeyByField: Record<string, string> = {
@@ -45226,6 +45237,7 @@ function createEncounterBatchDraftPlan(
       : null;
     const initialFields = editableFields.filter(field =>
       (!scripted || !zaEncounterMoveFieldNames.has(field.field)) &&
+      (field.field !== zaEncounterShowMapIconFieldName || slot.canEditWildZoneCompletion === true) &&
       (!zaEncounterStrengthenFieldNames.has(field.field) || slot.canEditStrengthenValues === true)
     ).map(field => {
       const numeric = toNumericEditableControlField(field, getContextualFieldOptions(field, {
@@ -45346,6 +45358,10 @@ function getProjectedEncounterSlot(
     levelMin: read(encounterLevelMinFieldName, slot.levelMin),
     levelMax: read(encounterLevelMaxFieldName, slot.levelMax),
     weight: read(editorFamily === 'za' ? zaEncounterWeightFieldName : encounterProbabilityFieldName, slot.weight),
+    contributesToWildZoneCompletion: slot.canEditWildZoneCompletion === true &&
+      typeof slot.contributesToWildZoneCompletion === 'boolean'
+      ? read(zaEncounterShowMapIconFieldName, slot.contributesToWildZoneCompletion ? 0 : 1) === 0
+      : slot.contributesToWildZoneCompletion,
     alphaChancePercent: typeof slot.alphaChancePercent === 'number' && !isZaGuaranteedAlphaSlot(slot)
       ? read(zaEncounterAlphaChanceFieldName, slot.alphaChancePercent)
       : slot.alphaChancePercent
@@ -45513,6 +45529,7 @@ function SelectedEncounterPanel({
         .filter(
           (field) =>
             (!isZaScriptedBossTable || !zaEncounterMoveFieldNames.has(field.field)) &&
+            (field.field !== zaEncounterShowMapIconFieldName || encounterSlot?.canEditWildZoneCompletion === true) &&
             (!zaEncounterStrengthenFieldNames.has(field.field) ||
               encounterSlot?.canEditStrengthenValues === true)
         )
@@ -45541,6 +45558,7 @@ function SelectedEncounterPanel({
       editableFields,
       editorFamily,
       encounterSlot?.alphaChancePercent,
+      encounterSlot?.canEditWildZoneCompletion,
       encounterSlot?.isAlpha,
       encounterSlot?.formOptions,
       encounterSlot?.species,
@@ -45594,6 +45612,7 @@ function SelectedEncounterPanel({
       encounterSlot?.strengthenSpeed,
       encounterSlot?.slot,
       encounterSlot?.slotMaxCount,
+      encounterSlot?.contributesToWildZoneCompletion,
       encounterSlot?.speciesId,
       encounterSlot?.weight,
       table?.tableId
@@ -45830,6 +45849,7 @@ function SelectedEncounterPanel({
         .filter(
           (field) =>
             (!isZaScriptedBossTable || !zaEncounterMoveFieldNames.has(field.field)) &&
+            (field.field !== zaEncounterShowMapIconFieldName || encounterSlot?.canEditWildZoneCompletion === true) &&
             (!zaEncounterStrengthenFieldNames.has(field.field) ||
               encounterSlot?.canEditStrengthenValues === true)
         )
@@ -47068,10 +47088,10 @@ function SelectedEncounterPanel({
                         });
                         const slotCompletionStatus =
                           isZaEncounterTable &&
-                          typeof slot.contributesToWildZoneCompletion === 'boolean'
+                          typeof preview.contributesToWildZoneCompletion === 'boolean'
                             ? t(
                                 getZaWildZoneCompletionStatusKey(
-                                  slot.contributesToWildZoneCompletion
+                                  preview.contributesToWildZoneCompletion
                                     ? 'contributing'
                                     : 'excluded'
                                 )
@@ -47171,7 +47191,7 @@ function SelectedEncounterPanel({
                               <strong title={encounterSlotLayoutFamily ? slotLabel : undefined}>{slotLabel}</strong>
                               {slotCompletionStatus ? (
                                 <small className={`za-wild-zone-completion-status za-wild-zone-completion-status-${
-                                  slot.contributesToWildZoneCompletion ? 'contributing' : 'excluded'
+                                  preview.contributesToWildZoneCompletion ? 'contributing' : 'excluded'
                                 }`}>{slotCompletionStatus}</small>
                               ) : null}
                             </span>
@@ -47322,6 +47342,7 @@ function SelectedEncounterPanel({
                             </div>
                           ) : null}
                           {isZaEncounterTable &&
+                          encounterSlot.canEditWildZoneCompletion !== true &&
                           typeof encounterSlot.contributesToWildZoneCompletion === 'boolean' ? (
                             <div>
                               <dt>{t('za.wildZoneCompletion.detailLabel')}</dt>
@@ -63057,6 +63078,10 @@ function getEditableEncounterFieldValue(encounterSlot: EncounterSlotRecord, fiel
       return encounterSlot.weight;
     case zaEncounterSlotMaxCountFieldName:
       return encounterSlot.slotMaxCount ?? null;
+    case zaEncounterShowMapIconFieldName:
+      return typeof encounterSlot.contributesToWildZoneCompletion === 'boolean'
+        ? (encounterSlot.contributesToWildZoneCompletion ? 0 : 1)
+        : null;
     case zaEncounterAppearanceMinCountFieldName:
       return encounterSlot.appearanceMinCount ?? null;
     case zaEncounterAppearanceMaxCountFieldName:
