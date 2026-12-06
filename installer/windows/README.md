@@ -243,7 +243,7 @@ GitHub Release flag rather than an MSI version suffix.
 
 The launcher saves a copy of a successfully installed setup in the current user's local
 application data for use as a Zstandard dictionary. Desktop Release can publish a direct
-delta from each of up to three recent stable releases that support this cache. It includes
+delta from the immediately previous stable release when that release supports this cache. It includes
 a delta only when it reproduces the full setup and saves at least 15 percent. The updater
 verifies the cached dictionary and delta, then verifies the rebuilt setup with the same
 Minisign signature as the complete download. Any delta failure falls back to the complete

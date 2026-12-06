@@ -2,6 +2,146 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.5",
+      "summary": {
+        "en": "KM Editor 2.7.5 adds Side Mission 70 and Wild Zone map silhouette editing in Legends Z-A, expands trainer search, and fixes scrolling in the 3D Model Editor.",
+        "de": "KM Editor 2.7.5 ergänzt die Bearbeitung von Nebenmission 70 und der Silhouetten auf der Wildsektorkarte in Legenden Z-A, erweitert die Trainersuche und behebt das Scrollproblem im 3D-Modell-Editor.",
+        "es": "KM Editor 2.7.5 permite editar la misión secundaria 70 y las siluetas del mapa de las zonas salvajes en Leyendas Z-A, amplía la búsqueda de entrenadores y corrige el desplazamiento en el editor de modelos 3D.",
+        "fr": "KM Editor 2.7.5 permet de modifier la mission secondaire 70 et les silhouettes sur la carte des zones sauvages dans Légendes Z-A, améliore la recherche de Dresseurs et corrige le défilement dans l’éditeur de modèles 3D.",
+        "ru": "KM Editor 2.7.5 добавляет редактирование побочной миссии 70 и силуэтов на карте диких зон в Legends Z-A, расширяет поиск тренеров и исправляет прокрутку в редакторе 3D-моделей.",
+        "uk": "KM Editor 2.7.5 додає редагування побічної місії 70 і силуетів на мапі диких зон у Legends Z-A, розширює пошук тренерів і виправляє прокручування в редакторі 3D-моделей.",
+        "zh": "KM Editor 2.7.5 新增《传说 Z-A》支线任务 70 和野生特区地图剪影编辑，扩展训练家搜索，并修复 3D 模型编辑器的滚动问题。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Workspace",
+            "de": "Arbeitsbereich",
+            "es": "Área de trabajo",
+            "fr": "Espace de travail",
+            "ru": "Рабочая область",
+            "uk": "Робоча область",
+            "zh": "工作区"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Scroll through Parts, Materials, Textures, and Scene in the 3D Model Editor in every supported game.",
+                "de": "In allen unterstützten Spielen lassen sich die Bereiche Teile, Materialien, Texturen und Szene im 3D-Modell-Editor wieder scrollen.",
+                "es": "Ya puedes desplazarte por las pestañas Partes, Materiales, Texturas y Escena del editor de modelos 3D en todos los juegos compatibles.",
+                "fr": "Le défilement fonctionne à nouveau dans les onglets Pièces, Matériaux, Textures et Scène de l’éditeur de modèles 3D pour tous les jeux pris en charge.",
+                "ru": "Во всех поддерживаемых играх снова работает прокрутка вкладок деталей, материалов, текстур и сцены в редакторе 3D-моделей.",
+                "uk": "У всіх підтримуваних іграх знову працює прокручування вкладок деталей, матеріалів, текстур і сцени в редакторі 3D-моделей.",
+                "zh": "所有受支持游戏的 3D 模型编辑器均已恢复零件、材质、纹理和场景四个标签页的滚动。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "In Sword, Shield, Scarlet, Violet, and Legends Z-A, search Trainers by trainer name, party pokemon, or exact trainer ID.",
+                "de": "In Schwert, Schild, Karmesin, Purpur und Legenden Z-A kannst du in der Trainersuche nach Trainernamen, Team-Pokémon oder der exakten Trainer-ID suchen.",
+                "es": "En Espada, Escudo, Escarlata, Púrpura y Leyendas Z-A, busca entrenadores por nombre, por Pokémon del equipo o por su ID exacto.",
+                "fr": "Dans Épée, Bouclier, Écarlate, Violet et Légendes Z-A, recherchez les Dresseurs par nom, par Pokémon de leur équipe ou par identifiant exact.",
+                "ru": "В Sword, Shield, Scarlet, Violet и Legends Z-A можно искать тренеров по имени, покемону в команде или точному ID тренера.",
+                "uk": "У Sword, Shield, Scarlet, Violet і Legends Z-A можна шукати тренерів за іменем, покемоном у команді або точним ID тренера.",
+                "zh": "在《剑》《盾》《朱》《紫》和《传说 Z-A》中，可按训练家姓名、队伍中的宝可梦或精确的训练家 ID 搜索。"
+              },
+              "audience": [
+                "swsh",
+                "sv",
+                "za"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Open Side Missions > Side Mission 70 to change the species and forms of the two field pokemon.",
+                "de": "Unter Nebenmissionen > Nebenmission 70 kannst du Art und Form der beiden Pokémon im Feld ändern.",
+                "es": "Abre Misiones secundarias > Misión secundaria 70 para cambiar la especie y la forma de los dos Pokémon que aparecen sobre el terreno.",
+                "fr": "Ouvrez Missions secondaires > Mission secondaire 70 pour changer l’espèce et la forme des deux Pokémon présents sur le terrain.",
+                "ru": "Откройте «Побочные миссии > Побочная миссия 70», чтобы изменить виды и формы двух покемонов на местности.",
+                "uk": "Відкрийте «Побічні місії > Побічна місія 70», щоб змінити види й форми двох покемонів на місцевості.",
+                "zh": "打开“支线任务 > 支线任务 70”，可更改场地上两只宝可梦的种类和形态。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Use Map silhouette in Wild Encounters to choose which spawner slots contribute a pokemon silhouette to the Wild Zone map.",
+                "de": "Mit Kartensilhouette in Wilde Begegnungen legst du fest, welche Spawnplätze eine Pokémon-Silhouette auf der Wildsektorkarte anzeigen.",
+                "es": "Usa Silueta del mapa en Encuentros salvajes para elegir qué espacios de aparición aportan una silueta de Pokémon al mapa de la zona salvaje.",
+                "fr": "Dans Rencontres sauvages, utilisez Silhouette sur la carte pour choisir les emplacements d’apparition qui contribuent à une silhouette de Pokémon sur la carte de la zone sauvage.",
+                "ru": "В редакторе диких встреч настройка «Силуэт на карте» определяет, какие слоты появления добавляют силуэт покемона на карту дикой зоны.",
+                "uk": "У редакторі диких зустрічей параметр «Силует на мапі» визначає, які слоти появи додають силует покемона на мапу дикої зони.",
+                "zh": "在野生遭遇中使用“地图剪影”，可选择哪些生成槽位会在野生特区地图上显示宝可梦剪影。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed Zygarde and Hoopa form names and corrected nature selection for wild and overworld encounters, gifts, and trades.",
+                "de": "Die Formnamen von Zygarde und Hoopa sowie die Wahl des Wesens für wilde Begegnungen, Begegnungen auf der Oberwelt, Geschenke und Tausche wurden korrigiert.",
+                "es": "Se corrigieron los nombres de las formas de Zygarde y Hoopa y la selección de naturaleza en encuentros salvajes y del mundo abierto, regalos e intercambios.",
+                "fr": "Les noms des formes de Zygarde et de Hoopa et la sélection de la nature dans les rencontres sauvages et sur le terrain, les cadeaux et les échanges ont été corrigés.",
+                "ru": "Исправлены названия форм Зайгарда и Хупы и выбор характера для диких встреч, встреч на местности, подарков и обменов.",
+                "uk": "Виправлено назви форм Зайґарда й Хупи та вибір характеру для диких зустрічей, зустрічей на місцевості, подарунків і обмінів.",
+                "zh": "修正了基格尔德和胡帕的形态名称，以及野生遭遇、场景遭遇、赠送和交换的性格选择。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed trainer names for the Side Mission 70 Grunts and multi battle allies such as Andi and Marcia.",
+                "de": "Die Trainernamen der Rüpel aus Nebenmission 70 und von Mehrkampf-Verbündeten wie Andi und Marcia wurden korrigiert.",
+                "es": "Se corrigieron los nombres de los reclutas de la misión secundaria 70 y de aliados en combates múltiples, como Andi y Marcia.",
+                "fr": "Les noms des Sbires de la mission secondaire 70 et d’alliés en combat multiple, comme Andi et Marcia, ont été corrigés.",
+                "ru": "Исправлены имена рядовых противников в побочной миссии 70 и союзников в групповых боях, в том числе Andi и Marcia.",
+                "uk": "Виправлено імена рядових супротивників у побічній місії 70 та союзників у групових боях, зокрема Andi й Marcia.",
+                "zh": "修正了支线任务 70 中手下的训练家名称，以及 Andi、Marcia 等多人对战队友的名称。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.4...v2.7.5"
+        }
+      ]
+    },
+    {
       "version": "2.7.4",
       "summary": {
         "en": "KM Editor 2.7.4 adds in-game Gameplay Settings for Scarlet and Violet, expands Main Mission 20 editing in Legends Z-A, and shows artwork versions and download progress.",
@@ -3196,6 +3336,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "side-mission-70-2-7-5",
+      "title": {
+        "en": "Change the field pokemon in Side Mission 70",
+        "de": "Ändere die Pokémon im Feld in Nebenmission 70",
+        "es": "Cambia los Pokémon de la misión secundaria 70",
+        "fr": "Changez les Pokémon sur le terrain dans la mission secondaire 70",
+        "ru": "Замените покемонов на местности в побочной миссии 70",
+        "uk": "Замініть покемонів на місцевості в побічній місії 70",
+        "zh": "更改支线任务 70 的场地宝可梦"
+      },
+      "body": {
+        "en": "Open Side Mission 70 in Legends Z-A and choose a species and form for each of the two field pokemon. The trainers’ parties are edited separately in Trainers.",
+        "de": "Öffne Nebenmission 70 in Legenden Z-A und wähle Art und Form für beide Pokémon im Feld. Die Teams der Trainer bearbeitest du separat im Trainer-Editor.",
+        "es": "Abre la misión secundaria 70 en Leyendas Z-A y elige la especie y la forma de cada uno de los dos Pokémon que aparecen sobre el terreno. Los equipos se editan por separado en Entrenadores.",
+        "fr": "Ouvrez la mission secondaire 70 dans Légendes Z-A et choisissez l’espèce et la forme de chacun des deux Pokémon sur le terrain. Les équipes se modifient séparément dans Dresseurs.",
+        "ru": "Откройте побочную миссию 70 в Legends Z-A и выберите вид и форму для каждого из двух покемонов на местности. Команды меняются отдельно в редакторе тренеров.",
+        "uk": "Відкрийте побічну місію 70 у Legends Z-A й виберіть вид і форму для кожного з двох покемонів на місцевості. Команди змінюються окремо в редакторі тренерів.",
+        "zh": "在《传说 Z-A》中打开支线任务 70，为场地上的两只宝可梦分别选择种类和形态。对手的队伍可在训练家编辑器中另行编辑。"
+      },
+      "audience": [
+        "all"
+      ],
+      "published": "2026-12-06",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Side Mission 70 guide",
+            "de": "Anleitung zu Nebenmission 70",
+            "es": "Guía de la misión secundaria 70",
+            "fr": "Guide de la mission secondaire 70",
+            "ru": "Руководство по побочной миссии 70",
+            "uk": "Посібник із побічної місії 70",
+            "zh": "支线任务 70 指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Legends-Z-A-Side-Mission-70"
+        }
+      ]
+    },
     {
       "id": "gameplay-settings-2-7-4",
       "title": {
