@@ -36,29 +36,29 @@ if (-not $BaseInstaller) {
         Write-Warning 'Could not list earlier releases. Publishing the full setup without deltas.'
         return $deltas
     }
-    $tags = $releaseList | ConvertFrom-Json | ForEach-Object { $_.tagName } |
+    $previousTag = $releaseList | ConvertFrom-Json | ForEach-Object { $_.tagName } |
         Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]$_.Substring(1) -lt [version]$Version } |
         Sort-Object { [version]$_.Substring(1) } -Descending |
-        Select-Object -First 3
-    $BaseInstaller = foreach ($tag in $tags) {
-        $metadata = gh release download $tag --repo $repository --pattern latest.json --output -
-        if ($LASTEXITCODE -ne 0) { continue }
-        try {
-            $previous = $metadata | ConvertFrom-Json -AsHashtable
-        } catch {
-            Write-Warning "Could not read updater metadata for $tag."
-            continue
-        }
-        if (-not $previous -or -not $previous.Contains('setup_deltas')) { continue }
-        $name = "KM.Editor.Setup_$($tag.Substring(1))_x64.exe"
-        $localBase = Join-Path $WorkDirectory $name
-        gh release download $tag --repo $repository --pattern $name --dir $WorkDirectory --clobber | Out-Host
-        if ($LASTEXITCODE -eq 0) {
-            $localBase
-        } else {
-            Write-Warning "No compatible full setup found for $tag."
-        }
+        Select-Object -First 1
+    if (-not $previousTag) { return $deltas }
+
+    $metadata = gh release download $previousTag --repo $repository --pattern latest.json --output -
+    if ($LASTEXITCODE -ne 0) { return $deltas }
+    try {
+        $previous = $metadata | ConvertFrom-Json -AsHashtable
+    } catch {
+        Write-Warning "Could not read updater metadata for $previousTag."
+        return $deltas
     }
+    if (-not $previous -or -not $previous.Contains('setup_deltas')) { return $deltas }
+
+    $name = "KM.Editor.Setup_$($previousTag.Substring(1))_x64.exe"
+    gh release download $previousTag --repo $repository --pattern $name --dir $WorkDirectory --clobber | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "No compatible full setup found for $previousTag."
+        return $deltas
+    }
+    $BaseInstaller = Join-Path $WorkDirectory $name
 }
 
 foreach ($base in $BaseInstaller) {
