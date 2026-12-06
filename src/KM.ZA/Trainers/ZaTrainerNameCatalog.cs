@@ -156,6 +156,7 @@ internal static class ZaTrainerNameCatalog
             ["Ev_sub_025_030"] = "TRNAME_STAR_M",
             ["Ev_sub_086_010"] = "sub_085",
             ["Ev_sub_087_010"] = "sub_085",
+            ["Ev_sub_103_multi"] = "alias01",
             ["Ev_sub_114_multi"] = "battleg",
             ["Ev_sub_140_020_hono"] = RivalNameKeys,
             ["Ev_sub_140_020_kusa"] = RivalNameKeys,
@@ -302,6 +303,13 @@ internal static class ZaTrainerNameCatalog
     {
         return !string.IsNullOrWhiteSpace(trainerId)
             && trainerId.StartsWith("dim_rank_", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? ResolveCharacterNameKey(string? trainerId)
+    {
+        return string.Equals(trainerId, "Ev_sub_145_010_multi", StringComparison.OrdinalIgnoreCase)
+            ? "sub_145"
+            : null;
     }
 
     public static bool IsSharedRivalRoster(string? trainerId)

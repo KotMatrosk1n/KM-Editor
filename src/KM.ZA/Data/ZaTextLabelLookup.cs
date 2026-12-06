@@ -77,6 +77,8 @@ internal sealed class ZaTextLabelLookup
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
         [],
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+        [],
+        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
         new Dictionary<ulong, int>());
 
     private readonly IReadOnlyList<string> itemNames;
@@ -91,6 +93,8 @@ internal sealed class ZaTextLabelLookup
     private readonly IReadOnlyDictionary<string, int> placeNameIndices;
     private readonly IReadOnlyList<string> trainerNames;
     private readonly IReadOnlyDictionary<string, int> trainerNameIndices;
+    private readonly IReadOnlyList<string> characterNames;
+    private readonly IReadOnlyDictionary<string, int> characterNameIndices;
     private readonly IReadOnlyList<string> trainerTypes;
     private readonly IReadOnlyDictionary<string, int> trainerTypeIndices;
     private readonly IReadOnlyDictionary<ulong, int> trainerTypeHashIndices;
@@ -108,6 +112,8 @@ internal sealed class ZaTextLabelLookup
         IReadOnlyDictionary<string, int> placeNameIndices,
         IReadOnlyList<string> trainerNames,
         IReadOnlyDictionary<string, int> trainerNameIndices,
+        IReadOnlyList<string> characterNames,
+        IReadOnlyDictionary<string, int> characterNameIndices,
         IReadOnlyList<string> trainerTypes,
         IReadOnlyDictionary<string, int> trainerTypeIndices,
         IReadOnlyDictionary<ulong, int> trainerTypeHashIndices)
@@ -124,6 +130,8 @@ internal sealed class ZaTextLabelLookup
         this.placeNameIndices = placeNameIndices;
         this.trainerNames = trainerNames;
         this.trainerNameIndices = trainerNameIndices;
+        this.characterNames = characterNames;
+        this.characterNameIndices = characterNameIndices;
         this.trainerTypes = trainerTypes;
         this.trainerTypeIndices = trainerTypeIndices;
         this.trainerTypeHashIndices = trainerTypeHashIndices;
@@ -163,6 +171,8 @@ internal sealed class ZaTextLabelLookup
             LoadKeyIndicesWithFallback(project, fileSource, language, ZaDataPaths.PlaceNameKeys, "place name keys", diagnostics),
             LoadIndexedTableWithFallback(project, fileSource, language, ZaDataPaths.TrainerNames, "trainer names", diagnostics),
             LoadKeyIndicesWithFallback(project, fileSource, language, ZaDataPaths.TrainerNameKeys, "trainer name keys", diagnostics),
+            LoadIndexedTableWithFallback(project, fileSource, language, ZaDataPaths.CharacterNames, "character names", diagnostics),
+            LoadKeyIndicesWithFallback(project, fileSource, language, ZaDataPaths.CharacterNameKeys, "character name keys", diagnostics),
             LoadIndexedTableWithFallback(project, fileSource, language, ZaDataPaths.TrainerTypes, "trainer class names", diagnostics),
             LoadKeyIndicesWithFallback(project, fileSource, language, ZaDataPaths.TrainerTypeKeys, "trainer class keys", diagnostics),
             LoadKeyHashIndicesWithFallback(project, fileSource, language, ZaDataPaths.TrainerTypeKeys, "trainer class keys", diagnostics));
@@ -238,6 +248,8 @@ internal sealed class ZaTextLabelLookup
 
         return names.Length == 0 ? null : string.Join("/", names);
     }
+
+    public string? CharacterNameFromKey(string? key) => GetKeyed(characterNames, characterNameIndices, key);
 
     public static string NormalizeTrainerName(string name, string? trainerClass = null)
     {
@@ -693,11 +705,17 @@ internal sealed class ZaTextLabelLookup
             return;
         }
 
-        var baseKey = $"sub_{rest[..3]}";
         var suffix = rest.Length > 3
             ? rest[3..].TrimStart('_')
             : string.Empty;
 
+        // A mission's numbered and default name keys can belong to the opposing trainer.
+        if (suffix.Split('_').Contains("multi", StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var baseKey = $"sub_{rest[..3]}";
         AddSubquestVariantCandidates(candidates, baseKey, suffix);
         candidates.Add(baseKey);
     }

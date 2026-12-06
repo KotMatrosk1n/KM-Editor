@@ -24,6 +24,8 @@ internal static class ZaTrainerDisplayIdentityResolver
             : labels.TrainerNameFromText(trainer.TrainerId, trainerId)
                 ?? labels.TrainerNameFromKeys(
                     ZaTrainerNameCatalog.ResolveTrainerNameKeys(trainer.TrainerId))
+                ?? labels.CharacterNameFromKey(
+                    ZaTrainerNameCatalog.ResolveCharacterNameKey(trainer.TrainerId))
                 ?? ZaLabels.FormatTrainerIdForLookup(
                     trainer.TrainerId
                         ?? $"Trainer {trainerId.ToString(CultureInfo.InvariantCulture)}",
