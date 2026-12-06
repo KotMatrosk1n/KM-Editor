@@ -81,6 +81,8 @@ public static class ZaDataPaths
 
     public static string TrainerNameKeys(string language) => CommonMessage(language, "trname.tbl");
 
+    public static string CharacterNames(string language) => CommonMessage(language, "namelist.dat");
+    public static string CharacterNameKeys(string language) => CommonMessage(language, "namelist.tbl");
     public static string TrainerTypes(string language) => CommonMessage(language, "trtype.dat");
 
     public static string TrainerTypeKeys(string language) => CommonMessage(language, "trtype.tbl");
