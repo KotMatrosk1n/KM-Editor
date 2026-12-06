@@ -16,7 +16,7 @@ The custom setup release assets are:
 - `artwork.json` and `artwork-<sha256>.pack`, the signed artwork manifest and its separately downloadable pack
 - `SHA256SUMS.txt` for the uploaded assets
 
-A release can also include a verified binary patch from the immediately previous stable release, identified in `latest.json`. The full signed setup is available for fresh installs and updates from any older version.
+Releases can also include verified binary patches for specific previous setup versions identified in `latest.json`.
 
 ## Desktop Update Checks
 

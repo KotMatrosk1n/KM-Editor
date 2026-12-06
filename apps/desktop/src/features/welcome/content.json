@@ -53,20 +53,6 @@
                 "sv",
                 "za"
               ]
-            },
-            {
-              "body": {
-                "en": "Windows can use the smaller 2.7.5 download if it has a verified 2.7.4 installer in its cache. The full Windows installer is also available.",
-                "de": "Windows kann das kleinere Update auf 2.7.5 herunterladen, wenn das geprüfte Setup für 2.7.4 im Cache liegt. Das vollständige Windows-Setup ist ebenfalls verfügbar.",
-                "es": "Windows puede usar la descarga reducida de 2.7.5 si tiene un instalador verificado de 2.7.4 en caché. El instalador completo para Windows también está disponible.",
-                "fr": "Windows peut utiliser le téléchargement réduit de la version 2.7.5 si le programme d’installation vérifié de la version 2.7.4 est en cache. Le programme d’installation Windows complet reste disponible.",
-                "ru": "Windows может загрузить уменьшенное обновление до 2.7.5, если в кеше есть проверенный установщик 2.7.4. Полный установщик Windows тоже доступен.",
-                "uk": "Windows може завантажити менше оновлення до 2.7.5, якщо в кеші є перевірений інсталятор 2.7.4. Повний інсталятор Windows також доступний.",
-                "zh": "如果缓存中有已验证的 2.7.4 安装程序，Windows 可使用体积更小的 2.7.5 下载。也可以下载完整的 Windows 安装程序。"
-              },
-              "audience": [
-                "all"
-              ]
             }
           ]
         },
