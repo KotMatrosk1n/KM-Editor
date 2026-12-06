@@ -329,6 +329,7 @@ public static class PokemonFormLabels
                 (4, "Complete Forme"),
                 (5, "Complete Forme Power Construct"),
             ], null, all),
+            Definition(718, ["Zygarde"], [(5, "Mega")], null, [PokemonFormLabelFamily.LegendsZA]),
             Definition(720, ["Hoopa"], [(0, "Confined"), (1, "Unbound")], null, svZa),
             Definition(724, ["Decidueye"], [(1, "Hisuian")], "Alolan", svZa),
             Definition(741, ["Oricorio"], [

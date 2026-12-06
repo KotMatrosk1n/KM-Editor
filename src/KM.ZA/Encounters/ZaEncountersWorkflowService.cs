@@ -93,32 +93,7 @@ internal sealed class ZaEncountersWorkflowService
     private static readonly IReadOnlyList<ZaEncounterEditableFieldOption> NatureOptions =
     [
         new(-1, "Random"),
-        new(0, "Default (game behavior)"),
-        new(1, "Hardy"),
-        new(2, "Lonely"),
-        new(3, "Brave"),
-        new(4, "Adamant"),
-        new(5, "Naughty"),
-        new(6, "Bold"),
-        new(7, "Docile"),
-        new(8, "Relaxed"),
-        new(9, "Impish"),
-        new(10, "Lax"),
-        new(11, "Timid"),
-        new(12, "Hasty"),
-        new(13, "Serious"),
-        new(14, "Jolly"),
-        new(15, "Naive"),
-        new(16, "Modest"),
-        new(17, "Mild"),
-        new(18, "Quiet"),
-        new(19, "Bashful"),
-        new(20, "Rash"),
-        new(21, "Calm"),
-        new(22, "Gentle"),
-        new(23, "Sassy"),
-        new(24, "Careful"),
-        new(25, "Quirky"),
+        .. ZaNatureLabels.Names.Select((label, value) => new ZaEncounterEditableFieldOption(value, label)),
     ];
 
     private static readonly IReadOnlyList<ZaEncounterEditableFieldOption> FlawlessIvCountOptions =
@@ -1545,7 +1520,7 @@ internal sealed class ZaEncountersWorkflowService
             new(HeldItemIdField, "Held item", "integer", 0, MaximumOptionValue(itemOptions, int.MaxValue), itemOptions),
             new(GenderField, "Gender", "integer", -1, 2, GenderOptions),
             new(AbilityField, "Ability mode", "integer", 0, 255, AbilityModeOptions),
-            new(NatureField, "Nature", "integer", -1, 25, NatureOptions),
+            new(NatureField, "Nature", "integer", -1, ZaNatureLabels.MaximumFixedNature, NatureOptions),
             new(
                 ShinyModeField,
                 "Shiny lock",

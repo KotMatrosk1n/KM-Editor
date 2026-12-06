@@ -247,7 +247,10 @@ internal static class ZaLabels
     {
         if (form == 0)
         {
-            return "Base";
+            return speciesId is 718 or 720
+                ? PokemonFormLabels.ResolveFormLabel(
+                    speciesId, speciesName ?? string.Empty, form, PokemonFormLabelFamily.LegendsZA) ?? "Base"
+                : "Base";
         }
 
         var key = $"{speciesId.ToString(CultureInfo.InvariantCulture)}:{form.ToString(CultureInfo.InvariantCulture)}";
@@ -271,10 +274,8 @@ internal static class ZaLabels
             return "Mega";
         }
 
-        return !string.IsNullOrWhiteSpace(speciesName)
-            && PokemonFormLabels.ResolveFormLabel(speciesId, speciesName, form, PokemonFormLabelFamily.LegendsZA) is { } knownLabel
-                ? knownLabel
-                : $"Form {form.ToString(CultureInfo.InvariantCulture)}";
+        return PokemonFormLabels.ResolveFormLabel(speciesId, speciesName ?? string.Empty, form, PokemonFormLabelFamily.LegendsZA)
+            ?? $"Form {form.ToString(CultureInfo.InvariantCulture)}";
     }
 
     public static string PokemonWithForm(int speciesId, int form, string speciesName)
@@ -284,12 +285,8 @@ internal static class ZaLabels
             return "Empty";
         }
 
-        if (form == 0)
-        {
-            return speciesName;
-        }
-
-        return $"{speciesName} ({PokemonFormLabel(speciesId, form, speciesName)})";
+        var formLabel = PokemonFormLabel(speciesId, form, speciesName);
+        return form == 0 && formLabel == "Base" ? speciesName : $"{speciesName} ({formLabel})";
     }
 
     public static string FormatRawNameForLookup(string raw)
