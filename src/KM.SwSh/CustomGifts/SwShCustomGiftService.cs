@@ -36,6 +36,12 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     }
 
     public SwShCustomGiftEditResult Stage(ProjectPaths paths, SwShCustomGiftCatalog catalog, EditSession? session)
+        => StageCore(paths, catalog, session);
+
+    public SwShCustomGiftEditResult StageIntegrityRepair(ProjectPaths paths, EditSession? session)
+        => StageCore(paths, null, session);
+
+    private SwShCustomGiftEditResult StageCore(ProjectPaths paths, SwShCustomGiftCatalog? catalog, EditSession? session)
     {
         var current = session ?? EditSession.Start();
         var diagnostics = new List<ValidationDiagnostic>();
@@ -43,6 +49,12 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         RequireEditable(state, diagnostics);
         if (state is not null && !HasErrors(diagnostics))
         {
+            if (catalog is null)
+            {
+                if (!state.NeedsRepair || current.PendingEdits.Any(edit => edit.Domain == Domain))
+                    return new(Workflow(state, diagnostics), current, diagnostics);
+                catalog = state.Catalog;
+            }
             try
             {
                 var normalized = Normalize(catalog, state);
@@ -188,7 +200,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                 {
                     catalog = installed;
                     damagedDefinitions = true;
-                    diagnostics.Add(new(DiagnosticSeverity.Warning, "Gift definitions were recovered from the verified receiver. Stage and review to repair the catalog.",
+                    diagnostics.Add(new(DiagnosticSeverity.Warning, "Gift definitions were recovered from the verified receiver.",
                         File: SwShCustomGiftModule.CatalogPath, Domain: Domain, Field: "catalog") { Code = RecoveredCode });
                 }
             }

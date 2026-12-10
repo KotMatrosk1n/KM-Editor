@@ -18,8 +18,15 @@ public sealed partial class ProjectBridgeDispatcher
     private string DispatchStageCustomGifts(string requestJson)
     {
         var request = DeserializeRequest<StageCustomGiftsRequest>(requestJson);
-        var result = customGiftService.Stage(ProjectBridgeMapper.ToCore(request.Payload.Paths), ToCore(request.Payload.Catalog),
-            request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session));
+        var payload = request.Payload;
+        if (payload.CheckIntegrity == (payload.Catalog is not null))
+            return SerializeFailure(SwShCustomGiftService.SessionCode,
+                "Request either a custom gift integrity check or a catalog edit.", request.RequestId);
+        var paths = ProjectBridgeMapper.ToCore(payload.Paths);
+        var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
+        var result = payload.Catalog is { } catalog
+            ? customGiftService.Stage(paths, ToCore(catalog), session)
+            : customGiftService.StageIntegrityRepair(paths, session);
         return SerializeSuccess(new StageCustomGiftsResponse(ToDto(result.Workflow), EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }

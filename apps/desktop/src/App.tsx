@@ -10724,39 +10724,6 @@ export function App({
       () => generation === mysteryGiftGenerationRef.current);
   };
 
-  const handleStageMysteryGift = async (catalog: CustomGiftCatalog) => {
-    const activeSession = getEditSessionForSection('mysteryGift');
-    if (!activeSession) return false;
-    let accepted = false;
-    mysteryGiftGenerationRef.current += 1;
-    royalGiftGenerationRef.current += 1;
-    setIsMysteryGiftStaging(true);
-    prepareScopedEditorPanelAction('mysteryGift');
-    try {
-      await runEditSessionMutation(async session => {
-        const response = await bridge.stageCustomGifts({ paths: createProjectPaths(draftPaths), session, catalog });
-        const acknowledged = getCustomGiftPendingCatalog(response.session);
-        const matches = response.workflow.canEdit && response.session.sessionId === activeSession.sessionId
-          && acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog);
-        const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
-        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
-          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
-        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
-        return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
-      }, response => {
-        setScopedEditorPanelDiagnostics('mysteryGift', response.diagnostics);
-        if (response.didSucceed) {
-          accepted = true;
-          setMysteryGiftWorkflow(response.workflow);
-          setRoyalGiftWorkflow(response.workflow);
-          setEditSessionSection('mysteryGift');
-        }
-      }, activeSession);
-    } catch (error) { setScopedEditorPanelDiagnostics('mysteryGift', toBridgeDiagnostics(error)); }
-    finally { setIsMysteryGiftStaging(false); }
-    return accepted;
-  };
-
   const handleOpenRoyalGiftWorkflow = async () => {
     if (!useWorkbenchStore.getState().pokemonWorkflow) await handleOpenPokemonWorkflow();
     const generation = royalGiftGenerationRef.current;
@@ -10766,36 +10733,38 @@ export function App({
       () => generation === royalGiftGenerationRef.current);
   };
 
-  const handleStageRoyalGift = async (catalog: CustomGiftCatalog) => {
-    const activeSession = getEditSessionForSection('royalGift');
+  const handleStageCustomGifts = async (section: 'mysteryGift' | 'royalGift', catalog?: CustomGiftCatalog) => {
+    const activeSession = getEditSessionForSection(section);
     if (!activeSession) return false;
     let accepted = false;
     royalGiftGenerationRef.current += 1;
     mysteryGiftGenerationRef.current += 1;
-    setIsRoyalGiftStaging(true);
-    prepareScopedEditorPanelAction('royalGift');
+    const setStaging = section === 'royalGift' ? setIsRoyalGiftStaging : setIsMysteryGiftStaging;
+    setStaging(true);
+    prepareScopedEditorPanelAction(section);
     try {
       await runEditSessionMutation(async session => {
-        const response = await bridge.stageCustomGifts({ paths: createProjectPaths(draftPaths), session, catalog });
+        const request = { paths: createProjectPaths(draftPaths), session };
+        const response = await bridge.stageCustomGifts(catalog ? { ...request, catalog } : { ...request, checkIntegrity: true });
         const acknowledged = getCustomGiftPendingCatalog(response.session);
         const matches = response.workflow.canEdit && response.session.sessionId === activeSession.sessionId
-          && acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog);
+          && (!catalog || acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog));
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
           diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
       }, response => {
-        setScopedEditorPanelDiagnostics('royalGift', response.diagnostics);
+        setScopedEditorPanelDiagnostics(section, response.diagnostics);
         if (response.didSucceed) {
           accepted = true;
           setRoyalGiftWorkflow(response.workflow);
           setMysteryGiftWorkflow(response.workflow);
-          setEditSessionSection('royalGift');
+          if (getCustomGiftPendingCatalog(response.session)) setEditSessionSection(section);
         }
       }, activeSession);
-    } catch (error) { setScopedEditorPanelDiagnostics('royalGift', toBridgeDiagnostics(error)); }
-    finally { setIsRoyalGiftStaging(false); }
+    } catch (error) { setScopedEditorPanelDiagnostics(section, toBridgeDiagnostics(error)); }
+    finally { setStaging(false); }
     return accepted;
   };
 
@@ -22377,7 +22346,8 @@ export function App({
                 key={getEditSessionForSection('mysteryGift')?.sessionId ?? 'viewing'}
                 isStaging={isMysteryGiftStaging} isEditing={getEditSessionForSection('mysteryGift') !== null}
                 isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
-                onCancelEditSession={requestCancelEditSession} onStage={handleStageMysteryGift}
+                onCancelEditSession={requestCancelEditSession} onStage={catalog => handleStageCustomGifts('mysteryGift', catalog)}
+                onCheckIntegrity={() => handleStageCustomGifts('mysteryGift')}
                 onDirtyStateChange={handleMysteryGiftDirtyChange} onRefresh={handleOpenMysteryGiftWorkflow}
                 isLoading={isMysteryGiftLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('mysteryGift')}
                 renderPokemonFields={props => <CustomGiftPokemonFields {...props} pokemonWorkflow={pokemonWorkflow} />} />
@@ -22388,7 +22358,8 @@ export function App({
                 key={getEditSessionForSection('royalGift')?.sessionId ?? 'viewing'}
                 isStaging={isRoyalGiftStaging} isEditing={getEditSessionForSection('royalGift') !== null}
                 isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
-                onCancelEditSession={requestCancelEditSession} onStage={handleStageRoyalGift}
+                onCancelEditSession={requestCancelEditSession} onStage={catalog => handleStageCustomGifts('royalGift', catalog)}
+                onCheckIntegrity={() => handleStageCustomGifts('royalGift')}
                 onDirtyStateChange={handleRoyalGiftDirtyChange} onRefresh={handleOpenRoyalGiftWorkflow}
                 isLoading={isRoyalGiftLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('royalGift')}
                 renderPokemonFields={props => <CustomGiftPokemonFields {...props} pokemonWorkflow={pokemonWorkflow} />} />

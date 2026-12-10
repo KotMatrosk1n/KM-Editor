@@ -54,7 +54,11 @@ export const customGiftWorkflowSchema = z.strictObject({
   catalog: customGiftCatalogDataSchema.nullable(), editableFields: z.array(giftPokemonEditableFieldSchema), diagnostics: z.array(apiDiagnosticSchema)
 });
 export const loadCustomGiftsRequestSchema = z.strictObject({ paths: projectPathsSchema });
-export const stageCustomGiftsRequestSchema = z.strictObject({ paths: projectPathsSchema, catalog: customGiftCatalogSchema, session: editSessionSchema.nullable() });
+const customGiftStageFields = { paths: projectPathsSchema, session: editSessionSchema.nullable() };
+export const stageCustomGiftsRequestSchema = z.union([
+  z.strictObject({ ...customGiftStageFields, catalog: customGiftCatalogSchema }),
+  z.strictObject({ ...customGiftStageFields, checkIntegrity: z.literal(true) }),
+]);
 export const loadCustomGiftsResponseSchema = z.strictObject({ workflow: customGiftWorkflowSchema });
 export const stageCustomGiftsResponseSchema = z.strictObject({ workflow: customGiftWorkflowSchema, session: editSessionSchema, diagnostics: z.array(apiDiagnosticSchema) });
 export type CustomGiftPokemon = z.infer<typeof customGiftPokemonSchema>;
