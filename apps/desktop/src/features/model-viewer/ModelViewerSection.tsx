@@ -27,6 +27,7 @@ import './ModelViewerSection.css';
 
 const catalogSchema = z.array(z.object({
   id: z.string().max(1024), species: z.number().int(), form: z.number().int(), gender: z.number().int(), name: z.string(),
+  formLabel: z.string().nullish(),
   category: z.enum(['pokemon', 'trainers', 'npcs', 'objects', 'environment', 'other']).default('pokemon'), shiny: z.boolean().default(false)
 })).max(8192);
 type Entry = z.infer<typeof catalogSchema>[number];
@@ -176,7 +177,14 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     const search = query.trim().toLocaleLowerCase();
     for (const entry of catalog) {
       if (category !== 'all' && entry.category !== category) continue;
-      if (search && !`${entry.name} ${entry.species || ''} ${entry.id}`.toLocaleLowerCase().includes(search)) continue;
+      if (search) {
+        const terms = [`${entry.name} ${entry.species || ''} ${entry.id}`];
+        if (entry.formLabel) {
+          terms.push(`${entry.name} ${entry.formLabel}`, `${entry.formLabel} ${entry.name}`, `${entry.name} (${entry.formLabel})`);
+          if (entry.formLabel.startsWith('Mega ')) terms.push(`Mega ${entry.name}${entry.formLabel.slice(4)}`);
+        }
+        if (!terms.some(term => term.toLocaleLowerCase().includes(search))) continue;
+      }
       const key = modelFamily(entry);
       const group = results.get(key) ?? [];
       group.push(entry);
@@ -185,6 +193,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     return [...results.values()];
   }, [catalog, category, query]);
   const entry = catalog.find(value => value.id === selected);
+  const modelName = entry?.formLabel ? `${entry.name} (${entry.formLabel})` : entry?.name;
   const message = error === 'KM-MODEL-GPU-UNAVAILABLE' ? 'modelViewer.gpuError' : error === 'KM-MODEL-BUSY' ? 'modelViewer.busyError' : 'modelViewer.loadError';
   usePublishCommonEditorDiagnostics(restoreError ? [{ code: 'KM-MODEL-ASSET-EDIT-INVALID', domain: 'workflow.modelTextures', message: t('modelEditor.error'), severity: 'error' }] : error ? [{ code: error, domain: 'workflow.modelViewer', message: t(message), severity: 'error' }] :
     (viewer.info?.warnings ?? []).map(warning => ({ code: 'KM-MODEL-PARTIAL', domain: 'workflow.modelViewer', message: t(`modelViewer.warning.${warning}`), severity: 'warning' })));
@@ -212,7 +221,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
       <div className="model-viewer__header-status"><Box aria-hidden="true" size={22} />{editing ? <HeaderMemoryUsage /> : null}</div>
       <div className="model-viewer__heading">
         <h2 id="model-viewer-title">{t(editing ? 'modelEditor.title' : 'modelViewer.title')}</h2>
-        {editing && entry ? <p>{entry.name}</p> : null}
+        {editing && modelName ? <p data-localization-ignore="true">{modelName}</p> : null}
       </div>
       {editing ? <button type="button" onClick={requestClose}>{t('modelEditor.close')}</button> : null}
       {editing ? <div className="model-workspace__actions" ref={setActionsTarget} /> : null}
@@ -258,7 +267,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
           </div> : null}
           <div className="model-viewer__properties model-viewer__properties--primary">
           <div className="model-viewer__toolbar">
-            <strong data-localization-ignore="true">{entry?.name ?? t('modelViewer.selectModel')}</strong>
+            <strong data-localization-ignore="true">{modelName ?? t('modelViewer.selectModel')}</strong>
             {!editing ? <button type="button" className="primary-button model-viewer__edit" disabled={!selected || disabled} onClick={() => setEditing(true)}>{t('modelEditor.edit')}</button> : null}
             <button type="button" disabled={!viewer.info} onClick={() => void viewer.camera('reset')}>{t('modelViewer.resetCamera')}</button>
           </div>
@@ -267,7 +276,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
             <SearchableOptionInput id="model-variant" ariaLabel={translateLiteral('Model variant')} disabled={dirty || disabled} isFiniteCatalog localizeOptions={false}
               value={selected} onChange={select} options={variants.map(item => ({
                 value: item.id,
-                label: [t('modelViewer.variant', { form: item.form, gender: item.gender }), item.shiny ? t('modelViewer.shiny') : ''].filter(Boolean).join(' · '),
+                label: [item.formLabel, t('modelViewer.variant', { form: item.form, gender: item.gender }), item.shiny ? t('modelViewer.shiny') : ''].filter(Boolean).join(' · '),
               }))} />
           </div> : null}
           <details className="model-viewer__appearance">

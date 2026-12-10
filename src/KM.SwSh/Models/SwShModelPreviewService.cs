@@ -2,10 +2,14 @@
 using KM.Core.Projects;
 using KM.Formats.Models;
 using KM.Formats.SwSh;
+using KM.SwSh.Restoration;
 
 namespace KM.SwSh.Models;
 
-public sealed record SwShModelCatalogEntry(string Id, int Species, int Form, int Gender, string Name, string Category = "pokemon", bool Shiny = false);
+public sealed record SwShModelCatalogEntry(string Id, int Species, int Form, int Gender, string Name, string Category = "pokemon", bool Shiny = false)
+{
+    public string? FormLabel { get; init; }
+}
 
 public sealed class SwShModelPreviewService
 {
@@ -17,14 +21,40 @@ public sealed class SwShModelPreviewService
     {
         var source = new SwShModelSource(project);
         var resources = Resources(project, source);
-        IReadOnlyList<SwShGameTextLine> labels = [];
-        var path = SwShGameTextLanguage.CommonMessagePath(SwShGameTextLanguage.Resolve(project.Paths), "monsname.dat")[6..];
-        try { labels = SwShGameTextFile.Parse(source.Read(path), 2048).Lines; }
-        catch (FileNotFoundException) { }
+        var path = SwShRestorationSpeciesText.Path(SwShGameTextLanguage.Resolve(project.Paths))[6..];
+        var labels = ReadLabels(source, path);
+        SwShModelSource? baseSource = null;
+        IReadOnlyList<SwShGameTextLine> baseLabels = [];
+        if (project.Paths.OutputRootPath is { Length: > 0 }
+            && resources.Any(resource => resource.Entry.Species > 0 && NameAt(labels, resource.Entry.Species) is null))
+        {
+            baseSource = new SwShModelSource(project with { Paths = project.Paths with { OutputRootPath = null } });
+            baseLabels = ReadLabels(baseSource, path);
+        }
+        var entries = resources.Select(resource =>
+        {
+            var entry = resource.Entry;
+            if (entry.Species == 0) return entry;
+            return entry with
+            {
+                Name = NameAt(labels, entry.Species) ?? NameAt(baseLabels, entry.Species)
+                    ?? SwShRestorationSpecies.DisplayName(entry.Species) ?? entry.Name,
+                FormLabel = entry.Form > 0 ? SwShRestorationFormCandidates.ResolveFormLabel(entry.Species, entry.Form) : null,
+            };
+        }).ToArray();
         source.Verify();
-        return resources.Select(resource => resource.Entry is var entry && entry.Species > 0 && entry.Species < labels.Count
-            ? entry with { Name = labels[entry.Species].Text } : resource.Entry).ToArray();
+        baseSource?.Verify();
+        return entries;
     }
+
+    private static IReadOnlyList<SwShGameTextLine> ReadLabels(SwShModelSource source, string path)
+    {
+        try { return SwShGameTextFile.Parse(source.Read(path), 2048).Lines; }
+        catch (FileNotFoundException) { return []; }
+    }
+
+    private static string? NameAt(IReadOnlyList<SwShGameTextLine> labels, int species)
+        => species < labels.Count && !string.IsNullOrWhiteSpace(labels[species].Text) ? labels[species].Text : null;
 
     public ModelTextureResource[] Textures(OpenedProject project, string id) => ModelTextureResources.Capture(observe => Prepare(project, id, "rest", observe));
 
