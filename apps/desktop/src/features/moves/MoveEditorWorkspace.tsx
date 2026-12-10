@@ -20,8 +20,31 @@ export type MoveFieldGroup = {
   fields: MoveFieldControl[];
   help?: ReactNode;
   notice?: ReactNode;
+  footer?: ReactNode;
   layout?: 'flags' | 'stats';
 };
+
+const bossHitBehaviorKeyByMoveId = new Map([
+  [59, 'moves.bossHitBehavior.blizzard'],
+  [76, 'moves.bossHitBehavior.solarBeam'],
+  [352, 'moves.bossHitBehavior.waterPulse'],
+  [399, 'moves.bossHitBehavior.darkPulse'],
+  [438, 'moves.bossHitBehavior.powerWhip']
+]);
+
+export function MoveBossHitBehavior({ moveId }: { moveId: number }) {
+  const { t } = useLocalization();
+  const behaviorKey = bossHitBehaviorKeyByMoveId.get(moveId);
+  if (!behaviorKey) return null;
+
+  return <details className="move-disclosure move-boss-hit-behavior">
+    <summary>{t('moves.bossHitBehavior.label')}</summary>
+    <div>
+      <p>{t(behaviorKey)}</p>
+      <p>{t('moves.bossHitBehavior.powerHelp')}</p>
+    </div>
+  </details>;
+}
 
 export function MoveFlagCount({ count, name, onOpen }: {
   count: number; name: string; onOpen?: () => void;
@@ -95,6 +118,7 @@ function MoveStatRows({ fields }: { fields: MoveFieldControl[] }) {
     rows.set(slot, row);
   }
   return <>
+    {remaining.map(field => <MoveControl key={field.id} field={field} />)}
     {rows.size ? <div className="move-stat-grid" role="table" aria-label={translateLiteral('Stat changes')}>
       <div role="row" className="move-stat-heading">
         <span role="columnheader">{translateLiteral('Stat')}</span>
@@ -107,7 +131,6 @@ function MoveStatRows({ fields }: { fields: MoveFieldControl[] }) {
         </div>)}
       </div>)}
     </div> : null}
-    {remaining.map(field => <MoveControl key={field.id} field={field} />)}
   </>;
 }
 
@@ -131,6 +154,7 @@ function MoveGroups({ groups, flags = false }: { groups: MoveFieldGroup[]; flags
         }
         return <MoveControl key={field.id} field={field} />;
       })}
+      {group.footer}
     </EditorFieldGroup>;
   })}</div>;
 }
@@ -186,7 +210,7 @@ export function MoveEditorWorkspace({ sessionKey, record, browser, browserContro
         {effects.length || advanced.length ? <EditorWorkspaceSection id="effects" label={translateLiteral('Effects')}
           {...status(groupFields([...effects, ...advanced]))}>
           <MoveGroups groups={effects} />
-          {advanced.length ? <details className="move-advanced" key={advancedStatus.invalid ? 'invalid' : 'valid'} open={advancedStatus.invalid || undefined}>
+          {advanced.length ? <details className="move-disclosure" key={advancedStatus.invalid ? 'invalid' : 'valid'} open={advancedStatus.invalid || undefined}>
             <summary>{translateLiteral('Advanced / Raw')}</summary>
             <MoveGroups groups={advanced} />
           </details> : null}

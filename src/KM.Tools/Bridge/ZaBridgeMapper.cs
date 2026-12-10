@@ -63,7 +63,7 @@ public static class ZaBridgeMapper
     public static SideMission70WorkflowDto ToDto(ZaSideMission70Workflow workflow) =>
         new(ToDto(workflow.Summary), workflow.SourceRevision, workflow.MissionTitle,
             workflow.Slots.Select(slot => new SideMission70SlotDto(slot.Id, slot.Pokemon.Species, slot.Pokemon.Form,
-                slot.OriginalPokemon.Species, slot.OriginalPokemon.Form)).ToArray(),
+                slot.OriginalPokemon.Species, slot.OriginalPokemon.Form, slot.NeedsSceneSync)).ToArray(),
             workflow.SpeciesOptions.Select(option => new SideMission70SpeciesOptionDto(option.Value, option.Label,
                 option.FormOptions.Select(form => new SideMission70FormOptionDto(form.Value, form.Label)).ToArray())).ToArray(),
             workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());

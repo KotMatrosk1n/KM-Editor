@@ -217,7 +217,8 @@ internal sealed class ZaMainMission20WorkflowService(ProjectWorkspaceService wor
         foreach (var edit in session.PendingEdits)
         {
             if (edit.Domain != Domain || edit.RecordId is null
-                || edit.Owner != state.Script!.SourceRevision || !edit.Sources.SequenceEqual([state.Source!])
+                || edit.Owner != state.Script!.SourceRevision || edit.Sources.Count != 1
+                || edit.Sources[0].RelativePath != state.Source!.RelativePath
                 || !state.Script.Slots.Any(slot => slot.Id == edit.RecordId)
                 || !TryReadPendingPokemon(edit, out var pokemon)
                 || !IsPokemonAvailable(state.Availability!, pokemon) || !changes.TryAdd(edit.RecordId, pokemon))

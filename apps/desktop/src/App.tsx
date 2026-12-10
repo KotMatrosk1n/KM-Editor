@@ -6,7 +6,7 @@ import { learnsetDraftsEqual, projectLearnsetDraftRows, replaceLearnsetDraftReco
 import { LearnsetClipboardActions } from './features/pokemon/LearnsetClipboardActions';
 import { InteractiveTableRow, VirtualTableBody } from './components/VirtualTable';
 import { EditorLayoutScope, RecordEditorWorkspace, EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, SectionedEditorWorkspace } from './components/SectionedEditorWorkspace';
-import { MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
+import { MoveBossHitBehavior, MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
 import { EditorDetailGroup, EditorDetailValue, PokemonDetailsStats, EditorFieldGroup } from './components/EditorRecordDetails';
 import { EditorRecordTable } from './components/EditorRecordTable';
 import { SpeciesDataMatrix, useSpeciesFieldFinder } from './components/SpeciesDataMatrix';
@@ -11120,7 +11120,8 @@ export function App({
             const staged = response.session.pendingEdits.find(edit => edit.domain === 'workflow.side-mission-70'
               && edit.owner === sourceRevision && edit.recordId === update.slotId);
             const slot = sideMission70Workflow.slots.find(slot => slot.id === update.slotId);
-            return sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
+            return (!slot?.needsSceneSync || Boolean(staged)) &&
+              sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
           });
         const diagnostics = [...response.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
@@ -29544,18 +29545,12 @@ function SelectedMovePanel({
     recordValue: move?.moveId ?? null,
     section: 'moves'
   });
-  const selectedRuntimeEffectCategory = selectedRuntimeView?.battleRow
-    ? (() => {
-        const field = `battle.${selectedRuntimeView.variant}.effectCategory`;
-        const draft = moveDrafts[field]?.trim();
-        const value = draft ? Number(draft) : selectedRuntimeView.battleRow.effectCategory;
-        return Number.isFinite(value) ? value : selectedRuntimeView.battleRow.effectCategory;
-      })()
-    : null;
-  const selectedRuntimeStatRecipient =
-    move && selectedRuntimeEffectCategory !== null
-      ? getMoveRuntimeStatRecipient(selectedRuntimeEffectCategory, move.targetName)
-      : null;
+  const moveGame = ordinaryDraftProject?.game;
+  const isScarletVioletMove = moveGame === 'scarlet' || moveGame === 'violet';
+  const statChangeTargetFieldName = isScarletVioletMove ? 'quality'
+    : moveGame === 'za' ? `battle.${selectedRuntimeVariant}.effectCategory`
+      : undefined;
+  const statChangeTargetField = moveFields.find((field) => field.field === statChangeTargetFieldName);
   const moveDraftContext = useMemo<DraftStateContext | undefined>(
     () =>
       move
@@ -29653,7 +29648,11 @@ function SelectedMovePanel({
     ? formatMoveRuntimeRowStatus(selectedRuntimeView, t)
     : null;
 
-  const renderMoveField = (move: MoveRecord, field: NumericEditableField): MoveFieldControl => {
+  const renderMoveField = (
+    move: MoveRecord,
+    field: NumericEditableField,
+    presentation?: { id: string; label: string; help: string }
+  ): MoveFieldControl => {
     const currentValue = getEditableMoveFieldValue(move, field.field);
     const draftValue = moveDrafts[field.field] ?? '';
     const draftState = getTrainerFieldDraftState(
@@ -29710,18 +29709,19 @@ function SelectedMovePanel({
           : ordinaryDraftProject?.game === 'scarlet' || ordinaryDraftProject?.game === 'violet' ? 'sv' : 'swsh'}
         helpText={
           playerDamageAttackId === null
-            ? getLocalizedMoveEditableFieldHelp(field, t, move.hasRuntimeData)
+            ? presentation?.help ?? getLocalizedMoveEditableFieldHelp(field, t, move.hasRuntimeData)
             : t('moves.playerDamage.fieldHelp', {
                 attackId: playerDamageAttackId,
                 maximum: field.maximumValue ?? 999,
                 minimum: field.minimumValue ?? 0
               })
         }
-        idPrefix="move-field"
+        idPrefix={presentation?.id ?? 'move-field'}
+        isFiniteCatalog={presentation !== undefined}
         wrapSelectedValue
         labelText={
           playerDamageAttackId === null
-            ? formatLocalizedMoveEditableFieldLabel(field, t, move.hasRuntimeData)
+            ? presentation?.label ?? formatLocalizedMoveEditableFieldLabel(field, t, move.hasRuntimeData)
             : t('moves.playerDamage.fieldLabel', {
                 attackId: playerDamageAttackId
               })
@@ -29752,7 +29752,7 @@ function SelectedMovePanel({
       />
     );
     return {
-      id: field.field,
+      id: presentation?.id ?? field.field,
       changed: effectiveDraftState.isChanged,
       invalid: !effectiveDraftState.isValid,
       input: playerDamageRow && playerDamageDescriptorId ? (
@@ -29763,6 +29763,43 @@ function SelectedMovePanel({
         </div>
       ) : fieldControl
     };
+  };
+
+  const renderStatChangeTarget = (move: MoveRecord, field: NumericEditableField) => {
+    const options = [
+      { value: 6, label: t('moves.statRecipient.hitTargets') },
+      { value: 7, label: t('moves.statRecipient.user') }
+    ];
+    const currentValue = getEditableMoveFieldValue(move, field.field);
+    const draft = getTrainerFieldDraftState(moveDrafts[field.field] ?? '', currentValue, field, moveDraftContext);
+    const existingValues = new Set([
+      currentValue,
+      baselineValues?.[field.field] ?? null,
+      draft.normalizedValue === null ? null : Number(draft.normalizedValue)
+    ]);
+    const otherOptions: EditableFieldOption[] = [];
+    for (const value of existingValues) {
+      if (value === null || options.some((option) => option.value === value)) continue;
+      const recipient = isScarletVioletMove ? null : getMoveRuntimeStatRecipient(value, move.targetName);
+      const label = recipient?.kind === 'move-target'
+        ? t('moves.statRecipient.moveTarget', { target: translateLiteral(recipient.targetName) })
+        : t('moves.statRecipient.scripted');
+      otherOptions.push({ value, label });
+    }
+
+    return renderMoveField(move, {
+      ...field,
+      options: [...options, ...otherOptions.map((option) => ({
+        ...option,
+        label: otherOptions.some((other) => other.value !== option.value && other.label === option.label)
+          ? field.options.find((other) => other.value === option.value)?.label ?? `${option.label} (${option.value})`
+          : option.label
+      }))]
+    }, {
+      id: 'move-stat-change-target',
+      label: t('moves.statRecipient.label'),
+      help: t('moves.statRecipient.help')
+    });
   };
 
   const availability = move
@@ -29780,7 +29817,9 @@ function SelectedMovePanel({
       const isConventionalEffectsGroup = group.group === 'Conventional Effects';
       const isRuntimeBehaviorGroup = group.group === 'Runtime Behavior';
       const isRuntimeEffectsGroup = group.group === 'Runtime Effects';
-      const isRuntimeStatChangesGroup = group.group === 'Runtime Stat Changes';
+      const isStatChangeTargetGroup = isScarletVioletMove
+        ? group.group === 'Stat Changes'
+        : group.group === 'Runtime Stat Changes';
       const supportsSwShAllStats =
         (ordinaryDraftProject?.game === 'sword' || ordinaryDraftProject?.game === 'shield') &&
         group.group === 'Stat Changes' &&
@@ -29861,26 +29900,22 @@ function SelectedMovePanel({
             />
           </>
         ) : null}
-        {isRuntimeStatChangesGroup && selectedRuntimeStatRecipient ? (
-          <p className="field-note move-runtime-behavior-note">
-            <strong>{t('moves.statRecipient.label')}:</strong>{' '}
-            {selectedRuntimeStatRecipient.kind === 'user'
-              ? t('moves.statRecipient.user')
-              : selectedRuntimeStatRecipient.kind === 'hit-targets'
-                ? t('moves.statRecipient.hitTargets')
-                : selectedRuntimeStatRecipient.kind === 'move-target'
-                  ? t('moves.statRecipient.moveTarget', {
-                      target: translateLiteral(selectedRuntimeStatRecipient.targetName)
-                    })
-                  : t('moves.statRecipient.scripted')}{' '}
-            {t('moves.statRecipient.help')}
-          </p>
-        ) : null}
       </>;
       const destination = flagGroup ? flags
         : group.group.startsWith('Advanced ') || ['Advanced / Raw', 'Move Data'].includes(group.group) ? advanced
         : ['Core Stats', 'Targeting', 'Runtime Core', 'Timing'].includes(group.group) ? core : effects;
-      destination.push({ label, layout, notice, help: localizedMoveGroupHelp, fields: group.fields.map(field => renderMoveField(move, field)) });
+      destination.push({
+        label, layout, notice, help: localizedMoveGroupHelp,
+        fields: [
+          ...(isStatChangeTargetGroup && statChangeTargetField
+            ? [renderStatChangeTarget(move, statChangeTargetField)]
+            : []),
+          ...group.fields.map(field => renderMoveField(move, field))
+        ],
+        footer: group.fields.some(field => field.field === 'battle.2.power') ? (
+          <MoveBossHitBehavior key={move.moveId} moveId={move.moveId} />
+        ) : null
+      });
     }
   }
 
@@ -33132,6 +33167,12 @@ function SelectedTrainerPanel({
       </EditorWorkspaceHeader> : null}
       {trainer ? <EditorWorkspaceSection id="details" label={t('editorSections.details')}>
           <TrainerSourceRows paths={projectPaths} provenance={trainer.provenance} />
+          {editorFamily === 'za' && trainer.location && trainer.location !== `Trainer ${trainer.trainerId}` ? (
+            <details className="trainer-disclosure" key={trainer.trainerId}>
+              <summary>{t('za.trainers.recordId')}</summary>
+              <code className="trainer-record-id" data-localization-ignore="true">{trainer.location}</code>
+            </details>
+          ) : null}
           {editorFamily === 'za' && trainer.zaSharedRivalRoster === true ? (
             <section
               aria-labelledby="za-shared-rival-roster-heading"
@@ -33143,10 +33184,6 @@ function SelectedTrainerPanel({
                   <h3 id="za-shared-rival-roster-heading">
                     {t('za.trainers.sharedRival.title')}
                   </h3>
-                  <p>
-                    <strong>{t('za.trainers.sharedRival.recordIdLabel')}</strong>{' '}
-                    <code data-localization-ignore="true">{trainer.location}</code>
-                  </p>
                 </div>
               </div>
               <div className="za-shared-rival-notice-facts">
@@ -38571,6 +38608,7 @@ function GiftPokemonDraftField({
   helpGame,
   helpText,
   idPrefix = 'pokemon-instance',
+  isFiniteCatalog,
   labelText,
   onChange,
   preservedValue,
@@ -38590,6 +38628,7 @@ function GiftPokemonDraftField({
   helpGame?: FieldHelpGame;
   helpText?: string;
   idPrefix?: string;
+  isFiniteCatalog?: boolean;
   labelText?: string;
   onChange: (value: string) => void;
   preservedValue?: number | null;
@@ -38667,6 +38706,7 @@ function GiftPokemonDraftField({
           data-km-source-site="gift-pokemon-draft-catalog-option"
           disabled={effectiveDisabled}
           id={inputId}
+          isFiniteCatalog={isFiniteCatalog}
           onChange={onChange}
           options={addCurrentPokemonFieldOption(
             optionsWithPreservedValue,
