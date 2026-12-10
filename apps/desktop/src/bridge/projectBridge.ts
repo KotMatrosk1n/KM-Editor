@@ -21,6 +21,10 @@ import {
   type LoadSideMission70Request, type LoadSideMission70Response, type StageSideMission70Request, type StageSideMission70Response,
   loadSideMission70RequestSchema, loadSideMission70ResponseSchema, stageSideMission70RequestSchema, stageSideMission70ResponseSchema
 } from './sideMission70Contracts';
+import {
+  type LoadTitleCardRequest, type LoadTitleCardResponse, type StageTitleCardRequest, type StageTitleCardResponse,
+  loadTitleCardRequestSchema, loadTitleCardResponseSchema, stageTitleCardRequestSchema, stageTitleCardResponseSchema
+} from './titleCardContracts';
 import { type LoadSummaryStatsRequest, type LoadSummaryStatsResponse, type StageSummaryStatsRequest, type StageSummaryStatsResponse,
   loadSummaryStatsRequestSchema, loadSummaryStatsResponseSchema, stageSummaryStatsRequestSchema, stageSummaryStatsResponseSchema } from './summaryStatsContracts';
 import { type LoadMarnieBoostsRequest, type LoadMarnieBoostsResponse, type StageMarnieBoostsRequest, type StageMarnieBoostsResponse,
@@ -899,8 +903,10 @@ export type ProjectBridge = {
   loadTitanSwapper: (request: LoadTitanSwapperRequest) => Promise<LoadTitanSwapperResponse>;
   loadMainMission20: (request: LoadMainMission20Request) => Promise<LoadMainMission20Response>;
   loadSideMission70: (request: LoadSideMission70Request) => Promise<LoadSideMission70Response>;
+  loadTitleCard: (request: LoadTitleCardRequest) => Promise<LoadTitleCardResponse>;
   stageMainMission20: (request: StageMainMission20Request) => Promise<StageMainMission20Response>;
   stageSideMission70: (request: StageSideMission70Request) => Promise<StageSideMission70Response>;
+  stageTitleCard: (request: StageTitleCardRequest) => Promise<StageTitleCardResponse>;
   loadSummaryStats: (request: LoadSummaryStatsRequest) => Promise<LoadSummaryStatsResponse>;
   loadMarnieBoosts: (request: LoadMarnieBoostsRequest) => Promise<LoadMarnieBoostsResponse>;
   loadShakingTrees: (request: LoadShakingTreesRequest) => Promise<LoadShakingTreesResponse>;
@@ -1791,6 +1797,10 @@ export function createProjectBridge(
       loadSideMission70RequestSchema.parse(request), loadSideMission70ResponseSchema),
     stageSideMission70: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageSideMission70,
       stageSideMission70RequestSchema.parse(request), stageSideMission70ResponseSchema),
+    loadTitleCard: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadTitleCard,
+      loadTitleCardRequestSchema.parse(request), loadTitleCardResponseSchema),
+    stageTitleCard: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageTitleCard,
+      stageTitleCardRequestSchema.parse(request), stageTitleCardResponseSchema),
     loadSummaryStats: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadSummaryStats,
       loadSummaryStatsRequestSchema.parse(request), loadSummaryStatsResponseSchema),
     loadMarnieBoosts: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadMarnieBoosts,

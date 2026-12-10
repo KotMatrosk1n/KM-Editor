@@ -230,8 +230,10 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "ivScreen.uninstall.stage",
     "main-mission-20.fields.stage",
     "side-mission-70.fields.stage",
+    "title-card.fields.stage",
     "main-mission-20.load",
     "side-mission-70.load",
+    "title-card.load",
     "marnieBoosts.load",
     "marnieBoosts.stage",
     "modMerger.apply",
@@ -2970,6 +2972,7 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "titan-swapper.load"
             | "main-mission-20.load"
             | "side-mission-70.load"
+            | "title-card.load"
             | "hyperspaceBypass.load"
             | "hyperTraining.load"
             | "items.load"
@@ -3156,6 +3159,7 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "titan-swapper.fields.stage"
             | "main-mission-20.fields.stage"
             | "side-mission-70.fields.stage"
+            | "title-card.fields.stage"
             | "heldItemChance.stage"
             | "shakingTrees.stage"
             | "restoreMissingPokemon.stage"

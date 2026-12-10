@@ -87,6 +87,7 @@ public sealed class ZaWorkflowService
     private readonly ZaAngeFightWorkflowService angeFightWorkflowService;
     private readonly ZaMainMission20WorkflowService mainMission20WorkflowService;
     private readonly ZaSideMission70WorkflowService sideMission70WorkflowService;
+    private readonly ZaTitleCardWorkflowService titleCardWorkflowService;
     private readonly ZaDumpImportWorkflowService dumpImportWorkflowService;
     private readonly ZaDumpImportExecutionService dumpImportExecutionService;
     private readonly ZaModMergerWorkflowService modMergerWorkflowService;
@@ -134,6 +135,7 @@ public sealed class ZaWorkflowService
         angeFightWorkflowService = new ZaAngeFightWorkflowService(fileSource);
         mainMission20WorkflowService = new ZaMainMission20WorkflowService(this.projectWorkspaceService, fileSource);
         sideMission70WorkflowService = new ZaSideMission70WorkflowService(this.projectWorkspaceService, fileSource);
+        titleCardWorkflowService = new ZaTitleCardWorkflowService(this.projectWorkspaceService, fileSource);
         dumpImportWorkflowService = new ZaDumpImportWorkflowService(itemsWorkflowService);
         modMergerWorkflowService = new ZaModMergerWorkflowService(this.projectWorkspaceService);
         itemsEditSessionService = new ZaItemsEditSessionService(
@@ -1307,6 +1309,7 @@ public sealed class ZaWorkflowService
             angeFightWorkflowService.CreateSummary(project),
             mainMission20WorkflowService.CreateSummary(project),
             sideMission70WorkflowService.CreateSummary(project),
+            titleCardWorkflowService.CreateSummary(project),
             dumpImportWorkflowService.CreateSummary(project),
             modMergerWorkflowService.CreateSummary(project),
         ]);
@@ -1490,6 +1493,13 @@ public sealed class ZaWorkflowService
     public ZaMainMission20EditResult StageMainMission20(ProjectPaths paths, EditSession? session,
         string sourceRevision, IReadOnlyList<ZaMainMission20Update?>? updates) =>
         mainMission20WorkflowService.Stage(paths, session, sourceRevision, updates);
+
+    public ZaTitleCardWorkflow LoadTitleCard(ProjectPaths paths) =>
+        titleCardWorkflowService.Load(paths);
+
+    public ZaTitleCardEditResult StageTitleCard(ProjectPaths paths, EditSession? session,
+        string sourceRevision, string? text, string? mask) =>
+        titleCardWorkflowService.Stage(paths, session, sourceRevision, text, mask);
 
     public ZaSideMission70Workflow LoadSideMission70(ProjectPaths paths) =>
         sideMission70WorkflowService.Load(paths);
@@ -2007,6 +2017,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.Validate(paths, session),
             ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.Validate(paths, session),
+            ZaEditSessionDomain.TitleCard => titleCardWorkflowService.Validate(paths, session),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedValidation(session),
             _ => pokemonEditSessionService.Validate(paths, session),
         };
@@ -2040,6 +2051,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.TitleCard => titleCardWorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedChangePlan(session),
             _ => pokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
         };
@@ -2074,6 +2086,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.TitleCard => titleCardWorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedApplyResult(session),
             _ => pokemonEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
         };
@@ -2458,6 +2471,7 @@ public sealed class ZaWorkflowService
             [ZaEditSessionSupport.AngeFightDomain] => ZaEditSessionDomain.AngeFight,
             [ZaMainMission20WorkflowService.Domain] => ZaEditSessionDomain.MainMission20,
             [ZaSideMission70WorkflowService.Domain] => ZaEditSessionDomain.SideMission70,
+            [ZaTitleCardWorkflowService.Domain] => ZaEditSessionDomain.TitleCard,
             _ => ZaEditSessionDomain.Mixed,
         };
     }
@@ -2508,6 +2522,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionSupport.AngeFightDomain => ZaEditSessionDomain.AngeFight,
             ZaMainMission20WorkflowService.Domain => ZaEditSessionDomain.MainMission20,
             ZaSideMission70WorkflowService.Domain => ZaEditSessionDomain.SideMission70,
+            ZaTitleCardWorkflowService.Domain => ZaEditSessionDomain.TitleCard,
             null or "" => ZaEditSessionDomain.None,
             _ => ZaEditSessionDomain.Mixed,
         };
@@ -2528,6 +2543,7 @@ public sealed class ZaWorkflowService
             or ZaEditSessionDomain.GiftPokemon
             or ZaEditSessionDomain.MainMission20
             or ZaEditSessionDomain.SideMission70
+            or ZaEditSessionDomain.TitleCard
             or ZaEditSessionDomain.TradePokemon;
     }
 
@@ -2637,6 +2653,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => ZaEditSessionSupport.AngeFightDomain,
             ZaEditSessionDomain.MainMission20 => ZaMainMission20WorkflowService.Domain,
             ZaEditSessionDomain.SideMission70 => ZaSideMission70WorkflowService.Domain,
+            ZaEditSessionDomain.TitleCard => ZaTitleCardWorkflowService.Domain,
             _ => string.Empty,
         };
     }
@@ -3090,6 +3107,7 @@ public sealed class ZaWorkflowService
         AngeFight,
         MainMission20,
         SideMission70,
+        TitleCard,
         Mixed,
     }
 }

@@ -498,6 +498,13 @@ export const workbenchCapabilityRegistry = [
     icon: Clapperboard
   }),
   workflow({
+    id: 'titleCard',
+    label: 'Title Card',
+    description: 'Change the lettering in the opening cinematic.',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
     id: 'sideMission70',
     label: 'Side Mission 70',
     description: 'Replace the two overworld Pokémon in Side Mission 70.',

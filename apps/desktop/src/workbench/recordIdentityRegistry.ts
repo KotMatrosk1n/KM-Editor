@@ -118,6 +118,7 @@ const registrations = {
   typeChart: fixedSchemaSlot('typeChart', 'verified attacking and defending type pair'),
   mainMission20: sourceRevisionBound('mainMission20', 'entrance cutscene slot and exact source revision'),
   sideMission70: sourceRevisionBound('sideMission70', 'overworld actor and exact source revision'),
+  titleCard: sourceRevisionBound('titleCard', 'game language and exact source revision'),
   angeFight: sourceRevisionBound(
     'angeFight',
     'scripted action identity plus exact source revision'

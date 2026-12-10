@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.title-card-panel {
+  container-type: inline-size;
+}
+
+.title-card-columns {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@container (min-width: 48rem) {
+  .title-card-columns {
+    grid-template-columns: minmax(17rem, 2fr) minmax(0, 3fr);
+  }
+}
+
+.title-card-fields {
+  display: grid;
+  gap: .6rem;
+  padding: .65rem;
+}
+
+.title-card-scope {
+  margin: 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.title-card-restore {
+  justify-self: start;
+}
+
+.title-card-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: .65rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm, .35rem);
+  background: #fdfdfd;
+}
+
+.title-card-preview canvas {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: 56.25%;
+  block-size: auto;
+  transform: translate(-50%, -50%);
+}

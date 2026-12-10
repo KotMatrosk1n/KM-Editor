@@ -43,6 +43,7 @@ import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
 import { type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
 import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
+import type { TitleCardWorkflow } from './bridge/titleCardContracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
@@ -159,6 +160,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'typeChart',
       'dexLayout',
       'angeFight',
+      'titleCard',
       'fairyGymBoosts',
       'marnieBoosts',
       'shakingTrees',
@@ -221,6 +223,7 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'titanSwapper',
   'mainMission20',
   'sideMission70',
+  'titleCard',
   'summaryStats',
   'marnieBoosts',
   'shakingTrees',
@@ -371,6 +374,7 @@ export type LoadedWorkflowStateBySection = {
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
   sideMission70Workflow: SideMission70Workflow | null;
+  titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
@@ -526,6 +530,8 @@ export function getLoadedWorkflowStateForSection(
       return state.mainMission20Workflow !== null;
     case 'sideMission70':
       return state.sideMission70Workflow !== null;
+    case 'titleCard':
+      return state.titleCardWorkflow !== null;
     case 'titanSwapper':
       return state.titanSwapperWorkflow !== null;
     case 'summaryStats':

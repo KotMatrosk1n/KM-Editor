@@ -64,6 +64,7 @@ export const workbenchSectionLocalization = {
   typeChart: { label: 'workbench.section.type-chart.label', description: 'workbench.section.type-chart.description' },
   mainMission20: { label: 'workbench.section.main-mission-20.label', description: 'workbench.section.main-mission-20.description' },
   sideMission70: { label: 'workbench.section.side-mission-70.label', description: 'workbench.section.side-mission-70.description' },
+  titleCard: { label: 'workbench.section.title-card.label', description: 'workbench.section.title-card.description' },
   angeFight: { label: 'workbench.section.ange-fight.label', description: 'workbench.section.ange-fight.description' },
   fairyGymBoosts: { label: 'workbench.section.fairy-gym-boosts.label', description: 'workbench.section.fairy-gym-boosts.description' },
   fashionUnlock: { label: 'workbench.section.fashion-unlock.label', description: 'workbench.section.fashion-unlock.description' },

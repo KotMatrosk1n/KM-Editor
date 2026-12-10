@@ -53,6 +53,7 @@ export const workbenchSections = [
   'angeFight',
   'mainMission20',
   'sideMission70',
+  'titleCard',
   'fairyGymBoosts',
   'marnieBoosts',
   'shakingTrees',

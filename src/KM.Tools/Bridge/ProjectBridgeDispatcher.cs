@@ -7,6 +7,7 @@ using KM.Api.MainMissions;
 using KM.ZA.MainMissions;
 using KM.ZA.SideMissions;
 using KM.Api.SideMissions;
+using KM.Api.TitleCard;
 using KM.Api.BagHook;
 using KM.Api.BattleCafeRewards;
 using KM.Api.Behavior;
@@ -758,8 +759,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.LoadAngeFightWorkflow => DispatchLoadAngeFightWorkflow(requestJson),
                 KmCommandNames.LoadMainMission20 => DispatchLoadMainMission20(requestJson),
                 KmCommandNames.LoadSideMission70 => DispatchLoadSideMission70(requestJson),
+                KmCommandNames.LoadTitleCard => DispatchLoadTitleCard(requestJson),
                 KmCommandNames.StageMainMission20 => DispatchStageMainMission20(requestJson),
                 KmCommandNames.StageSideMission70 => DispatchStageSideMission70(requestJson),
+                KmCommandNames.StageTitleCard => DispatchStageTitleCard(requestJson),
                 KmCommandNames.StageAngeFight => DispatchStageAngeFight(requestJson),
                 KmCommandNames.StageAngeFightUninstall => DispatchStageAngeFightUninstall(requestJson),
                 KmCommandNames.LoadFairyGymBoostsWorkflow => DispatchLoadFairyGymBoostsWorkflow(requestJson),
@@ -4957,6 +4960,26 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadMainMission20(paths));
         return SerializeSuccess(new LoadMainMission20Response(workflow), request.RequestId);
     }
+    private string DispatchLoadTitleCard(string requestJson)
+    {
+        var request = DeserializeRequest<LoadTitleCardRequest>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadTitleCard(paths));
+        return SerializeSuccess(new LoadTitleCardResponse(workflow), request.RequestId);
+    }
+
+    private string DispatchStageTitleCard(string requestJson)
+    {
+        var request = DeserializeRequest<StageTitleCardRequest>(requestJson);
+        var payload = request.Payload;
+        var paths = ProjectBridgeMapper.ToCore(payload.Paths);
+        var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
+        var result = zaWorkflowService.StageTitleCard(paths, session, payload.SourceRevision,
+            payload.Text, payload.Mask);
+        return SerializeSuccess(new StageTitleCardResponse(EditSessionBridgeMapper.ToDto(result.Session),
+            result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+    }
+
     private string DispatchLoadSideMission70(string requestJson)
     {
         var request = DeserializeRequest<LoadSideMission70Request>(requestJson);
@@ -8935,8 +8958,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageEncounterSlotVanilla or
             KmCommandNames.LoadMainMission20 or
             KmCommandNames.LoadSideMission70 or
+            KmCommandNames.LoadTitleCard or
             KmCommandNames.StageMainMission20 or
             KmCommandNames.StageSideMission70 or
+            KmCommandNames.StageTitleCard or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
             KmCommandNames.StageAngeFightUninstall or
@@ -9020,8 +9045,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageTypeChartUninstall or
             KmCommandNames.LoadMainMission20 or
             KmCommandNames.LoadSideMission70 or
+            KmCommandNames.LoadTitleCard or
             KmCommandNames.StageMainMission20 or
             KmCommandNames.StageSideMission70 or
+            KmCommandNames.StageTitleCard or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
             KmCommandNames.StageAngeFightUninstall or

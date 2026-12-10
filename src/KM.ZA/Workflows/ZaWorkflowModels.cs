@@ -24,6 +24,7 @@ public static class ZaWorkflowIds
     public const string TypeChart = "typeChart";
     public const string AngeFight = "angeFight";
     public const string MainMission20 = "mainMission20";
+    public const string TitleCard = "titleCard";
     public const string SideMission70 = "sideMission70";
     public const string FashionUnlock = "fashionUnlock";
     public const string SpreadsheetImport = "spreadsheetImport";
