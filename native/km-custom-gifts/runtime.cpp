@@ -14,7 +14,7 @@ auto& catalog = km_gift_catalog;
 void (*volatile initialization_anchor)() = &km_runtime_initialize;
 uintptr_t main_base;
 int edition_delta;
-bool entered_receiver;
+uintptr_t custom_request;
 using RandomBytes = void (*)(void*, size_t);
 RandomBytes random_bytes;
 uint8_t working_card[720];
@@ -87,6 +87,64 @@ uintptr_t Request(uintptr_t state, size_t offset) {
     if (!reference || Field<uint32_t>(reference, 0x54) == 0) return 0;
     const auto value = Field<uintptr_t>(reference, 0x60);
     return value ? value - 0x50 : 0;
+}
+enum GiftScreen : uint32_t {
+    GiftMenu = 0,
+    GetMethod = 1,
+    SerialReceiver = 4,
+    LocalPickup = 7,
+    GiftHistory = 12,
+    ReceiveComplete = 14,
+};
+constexpr size_t GiftRootRequest = 0x718;
+constexpr size_t ScreenRequestPending = 0x60;
+constexpr size_t RequestedScreen = 0x64;
+constexpr size_t PreviousScreen = 0x6C;
+constexpr size_t CloseRequested = 0x70;
+constexpr size_t CheckCommunication = 0x544;
+
+bool IsCustomReceiver(uintptr_t request) {
+    return request && request == custom_request;
+}
+
+int UpdateGiftScreen(uintptr_t state) {
+    const auto request = Request(state, GiftRootRequest);
+    if (request != custom_request) custom_request = 0;
+    const auto screen = request ? Field<uint32_t>(request, RequestedScreen) : GiftMenu;
+    const bool local = screen == GiftMenu || screen == GetMethod || screen == GiftHistory
+        || (IsCustomReceiver(request) && (screen == SerialReceiver || screen == LocalPickup || screen == ReceiveComplete));
+    auto& check = Field<uint8_t>(state, CheckCommunication);
+    const auto suppressed_check = local ? check : uint8_t{0};
+    // The shared update reads this flag before the gift child can run.
+    if (suppressed_check) check = 0;
+    const int result = Native<int>(0xEF5520, state);
+    if (suppressed_check) check = suppressed_check;
+    if (IsCustomReceiver(request) && (Request(state, GiftRootRequest) != request
+        || Field<uint8_t>(request, CloseRequested))) custom_request = 0;
+    return result;
+}
+
+// Match the game's nontrivial reference return, which uses X8 for the result address.
+struct GiftScreenReference {
+    uintptr_t value;
+    ~GiftScreenReference() {}
+};
+GiftScreenReference CreateGiftScreen(uintptr_t state, uintptr_t previous_child) {
+    const auto request = Request(state, GiftRootRequest);
+    if (request && Field<uint8_t>(request, ScreenRequestPending) && !Field<uint8_t>(request, CloseRequested)) {
+        auto& screen = Field<uint32_t>(request, RequestedScreen);
+        const auto previous = Field<uint32_t>(request, PreviousScreen);
+        if (screen == GetMethod && previous == GiftMenu) {
+            screen = SerialReceiver;
+            custom_request = request;
+        } else if (IsCustomReceiver(request)) {
+            // The stock method menu lets players check local history and choose official gift methods.
+            if (screen == GiftMenu) screen = GetMethod;
+            if (screen != SerialReceiver && screen != LocalPickup && screen != ReceiveComplete)
+                custom_request = 0;
+        }
+    }
+    return Native<GiftScreenReference>(0xFE6F80, state, previous_child);
 }
 void SetPhase(uintptr_t state, uint32_t phase) {
     Field<uint32_t>(state, 0x2AC) = phase;
@@ -185,7 +243,7 @@ const uint8_t* ChooseEntry(uintptr_t state) {
     return nullptr;
 }
 void Change(uintptr_t state, uint32_t next) {
-    if (next == 2) {
+    if (next == 2 && IsCustomReceiver(Request(state, 0x98))) {
         const bool royal = Read32(catalog + 16) == 2;
         Field<uint32_t>(state, 0x78) = royal ? 5 : 4;
         SetPhase(state, royal ? 8 : 4);
@@ -203,11 +261,14 @@ void ShowFailure(uintptr_t state, uint32_t message) {
     SetPhase(state, 19);
 }
 void Receive(uintptr_t state) {
+    const auto request = Request(state, 0x98);
+    if (!IsCustomReceiver(request)) {
+        Native<void>(0x1009000, state);
+        return;
+    }
     const auto phase = Field<uint32_t>(state, 0x2AC);
     if (Field<uint8_t>(state, 0x2A8) && phase == 8) {
         const auto card = ChooseEntry(state);
-        const auto request = Request(state, 0x98);
-        if (!request) return;
         const int result = card ? Native<int>(0xFF0E00, request, 0, card, uint64_t{720}) : 12;
         Field<uint32_t>(state, 0x3BC) = uint32_t(result);
         if (result == 0) {
@@ -219,24 +280,12 @@ void Receive(uintptr_t state) {
     }
     if (Field<uint8_t>(state, 0x2A8) && phase == 13 && Field<uint32_t>(state, 0x3BC) == 0) {
         if (Native<int>(0x1007900, state)) {
-            const auto request = Request(state, 0x98);
-            if (request) { Native<void>(0xFF0DE0, request, 7); Field<uint32_t>(state, 0x78) = 10; }
+            Native<void>(0xFF0DE0, request, LocalPickup);
+            Field<uint32_t>(state, 0x78) = 10;
         }
         return;
     }
     Native<void>(0x1009000, state);
-}
-int Menu(uintptr_t state) {
-    const int result = Native<int>(0xFFCB10, state);
-    if (Field<uint32_t>(state, 0x80) == 1) {
-        const auto request = Request(state, 0x88);
-        if (request) {
-            Native<void>(0xFF0DE0, request, entered_receiver ? 0 : 4);
-            entered_receiver = !entered_receiver;
-            return 1;
-        }
-    }
-    return result;
 }
 }
 
@@ -265,16 +314,18 @@ extern "C" void km_runtime_initialize() {
         main_base = module.base;
         edition_delta = edition == 1 ? -0x30 : 0;
         const auto serial_table = Field<uintptr_t>(main_base, 0x2624960);
-        const auto menu_table = Field<uintptr_t>(main_base, 0x26248B8);
-        if (serial_table != main_base + 0x2575230 || menu_table != main_base + 0x2574790
+        const auto root_table = Field<uintptr_t>(main_base, 0x2624698);
+        if (serial_table != main_base + 0x2575230 || root_table != main_base + 0x25737B8
             || serial_table < module.data_base || serial_table + 0xA0 > module.data_base + module.data_size
-            || menu_table < module.data_base || menu_table + 0x58 > module.data_base + module.data_size
+            || root_table < module.data_base || root_table + 0xD8 > module.data_base + module.data_size
             || Field<uintptr_t>(serial_table, 0x98) != main_base + 0x1008540 + edition_delta
             || Field<uintptr_t>(serial_table, 0x90) != main_base + 0x1009000 + edition_delta
-            || Field<uintptr_t>(menu_table, 0x50) != main_base + 0xFFCB10 + edition_delta) return;
+            || Field<uintptr_t>(root_table, 0x50) != main_base + 0xEF5520 + edition_delta
+            || Field<uintptr_t>(root_table, 0xD0) != main_base + 0xFE6F80 + edition_delta) return;
         Field<uintptr_t>(serial_table, 0x98) = reinterpret_cast<uintptr_t>(&Change);
         Field<uintptr_t>(serial_table, 0x90) = reinterpret_cast<uintptr_t>(&Receive);
-        Field<uintptr_t>(menu_table, 0x50) = reinterpret_cast<uintptr_t>(&Menu);
+        Field<uintptr_t>(root_table, 0x50) = reinterpret_cast<uintptr_t>(&UpdateGiftScreen);
+        Field<uintptr_t>(root_table, 0xD0) = reinterpret_cast<uintptr_t>(&CreateGiftScreen);
         return;
     }
 }

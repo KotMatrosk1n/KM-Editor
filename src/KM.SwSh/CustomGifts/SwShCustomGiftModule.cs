@@ -12,6 +12,8 @@ internal static class SwShCustomGiftModule
     private static readonly Lazy<byte[]> Runtime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts.nso"));
     private static readonly Lazy<byte[]> PreviousRuntime = new(() =>
+        ReadResource("KM.SwSh.Resources.km-custom-gifts-v3.nso"));
+    private static readonly Lazy<byte[]> InitialReceiver = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts-v2.nso"));
     private static readonly Lazy<byte[]> LegacyRuntime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts-v1.nso"));
@@ -41,7 +43,10 @@ internal static class SwShCustomGiftModule
     {
         if (bytes.Length > 2 * 1024 * 1024) throw new InvalidDataException("The gift module is too large.");
         var nso = NsoFile.Parse(bytes);
-        foreach (var (template, legacy) in new[] { (Runtime.Value, false), (PreviousRuntime.Value, false), (LegacyRuntime.Value, true) })
+        foreach (var (template, legacy) in new[]
+        {
+            (Runtime.Value, false), (PreviousRuntime.Value, false), (InitialReceiver.Value, false), (LegacyRuntime.Value, true),
+        })
         {
             try
             {
@@ -60,7 +65,7 @@ internal static class SwShCustomGiftModule
 
     internal static bool HasKnownHeader(ReadOnlySpan<byte> header) => header[..4].SequenceEqual("NSO0"u8)
         && (SameBuildId(header, Runtime.Value) || SameBuildId(header, PreviousRuntime.Value)
-            || SameBuildId(header, LegacyRuntime.Value));
+            || SameBuildId(header, InitialReceiver.Value) || SameBuildId(header, LegacyRuntime.Value));
 
     private static bool SameBuildId(ReadOnlySpan<byte> header, byte[] template) =>
         header.Slice(0x40, 0x20).SequenceEqual(template.AsSpan(0x40, 0x20));
@@ -95,6 +100,7 @@ internal static class SwShCustomGiftModule
         var sword = game == ProjectGame.Sword;
         foreach (var guard in new[]
         {
+            (Offset: sword ? 0xEF54F0 : 0xEF5520, Size: 0x38, Hash: 0x811E9B53DCE63942UL),
             (Offset: 0xFE0000, Size: 0x40000, Hash: sword ? 0xE1B4CE241FFF6C94UL : 0x1A6328B259B8B92FUL),
             (Offset: sword ? 0x1424D00 : 0x1424D30, Size: 8, Hash: 0xDCB7D1B7A7ECB313UL),
             (Offset: sword ? 0x1438F80 : 0x1438FB0, Size: 40, Hash: 0x0E8F31CC5A27B676UL),
@@ -148,8 +154,9 @@ internal static class SwShCustomGiftModule
         var expected = new Dictionary<ulong, ulong> {
             [0x25752C8] = sword ? 0x1008510UL : 0x1008540UL,
             [0x25752C0] = sword ? 0x1008FD0UL : 0x1009000UL,
-            [0x25747E0] = sword ? 0xFFCAE0UL : 0xFFCB10UL,
-            [0x2624960] = 0x2575230, [0x26248B8] = 0x2574790, [0x2610798] = 0x26364F0,
+            [0x2573808] = sword ? 0xEF54F0UL : 0xEF5520UL,
+            [0x2573888] = sword ? 0xFE6F50UL : 0xFE6F80UL,
+            [0x2624960] = 0x2575230, [0x2624698] = 0x25737B8, [0x2610798] = 0x26364F0,
         };
         var found = new HashSet<ulong>();
         for (var offset = 0; offset < 0x2BF068; offset += 24)
