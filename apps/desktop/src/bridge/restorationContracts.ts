@@ -11,7 +11,7 @@ export const restorationWorkflowSchema = z.strictObject({ canEdit: z.boolean(), 
     assetsRemoved: z.string().nullable().default(null), removalStaged: z.boolean().default(false), updateAvailable: z.boolean().default(false),
     availableForAssignment: z.boolean().default(false),
     donor: z.enum(['ScarletViolet', 'LegendsZA', 'LegendsArceus']).nullable(), family: z.array(z.number().int()), preparedHash: z.string().nullable(), selected: z.boolean(), staged: z.boolean() })).max(1020),
-  repairs: z.array(z.strictObject({ id: z.enum(['audio-repair', 'battle-repair', 'pokedex-repair']),
+  repairs: z.array(z.strictObject({ id: z.enum(['audio-repair', 'battle-repair', 'pokedex-repair', 'recovery-repair']),
     state: z.enum(['NotApplicable', 'Available', 'Installed', 'Staged', 'Blocked']), detail: z.string().nullable() })).default([]),
   diagnostics: z.array(apiDiagnosticSchema), canRepairAudio: z.boolean().default(false), audioRepairStaged: z.boolean().default(false), canRepairPokedex: z.boolean().default(false) });
 export const restorationPreparationSchema = z.strictObject({ id: z.string(), definitionId: z.string(),

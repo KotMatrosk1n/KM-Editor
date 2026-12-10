@@ -172,7 +172,7 @@ public sealed partial class ProjectBridgeDispatcher
         var cleanupDiagnostics = CleanupRemovedRestoration(paths).Select(ProjectBridgeMapper.ToDto).ToArray();
         var catalog = SwShRestorationCatalog.Discover(paths);
         var pending = session?.PendingEdits ?? [];
-        var intents = pending.Where(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsExecutableRepair(e)).ToDictionary(e => e.RecordId!,
+        var intents = pending.Where(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsIntegrityRepair(e)).ToDictionary(e => e.RecordId!,
             e => JsonSerializer.Deserialize<SwShRestorationIntent>(e.NewValue!)!);
         return new(paths.SelectedGame is ProjectGame.Sword or ProjectGame.Shield && !string.IsNullOrWhiteSpace(paths.OutputRootPath)
             && catalog.UnavailableReason is null, catalog.Revision + ":" + state.Hash,
@@ -281,11 +281,11 @@ public sealed partial class ProjectBridgeDispatcher
             RestorationBatch CapturePlan(SwShRestorationPreview preview)
             {
                 var originalSources = RebaseRestorationSources(paths, preview.Sources);
-                var executableOnly = preview.StateHash is null;
+                var repairOnly = preview.StateHash is null;
                 var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select(p => new PlannedFileWrite(p,
-                    executableOnly || p == SwShRestorationComposer.PersonalPath ? originalSources : [],
+                    repairOnly || p == SwShRestorationComposer.PersonalPath ? originalSources : [],
                     File.Exists(Path.Combine(paths.OutputRootPath!, p)),
-                    executableOnly ? SwShRestorationService.ExecutableRepairSummary(session.PendingEdits)
+                    repairOnly ? SwShRestorationService.IntegrityRepairSummary(session.PendingEdits)
                         : "Apply Pokemon restoration and dependent editor changes together.")).ToArray();
                 var combined = SwShChangePlanSourceGuard.Capture(paths, new(session.Id, writes, []) { EffectivePendingEdits = session.PendingEdits }, preserveExplicitSourceLayers: true);
                 return new(combined, preview with { Sources = originalSources });
@@ -301,7 +301,7 @@ public sealed partial class ProjectBridgeDispatcher
 
     private static bool IsEnable(PendingEdit edit)
     {
-        if (SwShRestorationService.IsExecutableRepair(edit)) return true;
+        if (SwShRestorationService.IsIntegrityRepair(edit)) return true;
         var intent = JsonSerializer.Deserialize<SwShRestorationIntent>(edit.NewValue!)
             ?? throw new InvalidDataException("Restoration selection is missing.");
         return intent.Enabled || intent.UpdateAssets;
