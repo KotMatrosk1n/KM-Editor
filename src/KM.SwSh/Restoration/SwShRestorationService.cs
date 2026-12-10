@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Buffers.Binary;
 using KM.Formats.Audio;
 using KM.Formats.Models;
+using KM.Formats.SwSh;
 using KM.Core.Diagnostics;
 using KM.Core.Editing;
 using KM.Core.Files;
@@ -42,19 +43,24 @@ public sealed partial class SwShRestorationService
     private const string AudioRepairSummary = "Repair restored Pokemon audio.";
     private const string PokedexRepairSummary = "Repair shared Pokédex and Town Map memory.";
     private const string BattleRepairSummary = "Repair restored Pokemon battle heaps.";
+    private const string RecoveryRepairSummary = "Add Pokémon Center recovery data for restored Pokémon.";
     private const string AudioRepairId = "audio-repair";
     private const string PokedexRepairId = "pokedex-repair";
     private const string BattleRepairId = "battle-repair";
+    private const string RecoveryRepairId = "recovery-repair";
 
     public static bool IsAudioRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == AudioRepairId;
     public static bool IsPokedexRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == PokedexRepairId;
     private static bool IsBattleRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == BattleRepairId;
-    public static bool IsExecutableRepair(PendingEdit edit) => IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit);
+    private static bool IsRecoveryRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == RecoveryRepairId;
+    public static bool IsIntegrityRepair(PendingEdit edit) =>
+        IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit);
 
-    public static string ExecutableRepairSummary(IReadOnlyList<PendingEdit> edits)
+    public static string IntegrityRepairSummary(IReadOnlyList<PendingEdit> edits)
     {
-        var repairs = edits.Where(IsExecutableRepair).ToArray();
+        var repairs = edits.Where(IsIntegrityRepair).ToArray();
         if (repairs.Length == 1) return RepairSummary(repairs[0].RecordId);
+        if (repairs.Any(IsRecoveryRepair)) return "Repair restored Pokémon compatibility.";
         if (!repairs.Any(IsBattleRepair)) return "Repair restored Pokemon audio and shared Pokédex and Town Map memory.";
         return "Repair restored Pokemon executable support.";
     }
@@ -64,7 +70,8 @@ public sealed partial class SwShRestorationService
         AudioRepairId => AudioRepairSummary,
         PokedexRepairId => PokedexRepairSummary,
         BattleRepairId => BattleRepairSummary,
-        _ => throw new InvalidDataException("Unknown restoration executable repair."),
+        RecoveryRepairId => RecoveryRepairSummary,
+        _ => throw new InvalidDataException("Unknown restoration repair."),
     };
 
     private static PendingEdit RepairEdit(string id) => new(Domain, RepairSummary(id), [], id, "repair", "true", Domain);
@@ -74,7 +81,7 @@ public sealed partial class SwShRestorationService
     {
         if (paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield)
             || string.IsNullOrWhiteSpace(paths.OutputRootPath) || string.IsNullOrWhiteSpace(paths.BaseRomFsPath)) return [];
-        var changesAssets = pending.Any(edit => edit.Domain == Domain && !IsExecutableRepair(edit)
+        var changesAssets = pending.Any(edit => edit.Domain == Domain && !IsIntegrityRepair(edit)
             && (Parse(edit) is { Enabled: true } or { UpdateAssets: true }));
         var game = paths.SelectedGame.Value;
         var baseline = new Lazy<byte[]>(() => ReadBattleBase(paths));
@@ -103,8 +110,8 @@ public sealed partial class SwShRestorationService
             {
                 var status = check();
                 if (status != SwShRestorationRepairState.Installed
-                    && (changesAssets && id is BattleRepairId or PokedexRepairId
-                        || pending.Any(edit => IsExecutableRepair(edit) && edit.RecordId == id)))
+                    && (changesAssets && id is BattleRepairId or PokedexRepairId or RecoveryRepairId
+                        || pending.Any(edit => IsIntegrityRepair(edit) && edit.RecordId == id)))
                     status = SwShRestorationRepairState.Staged;
                 return new(id, status);
             }
@@ -143,6 +150,11 @@ public sealed partial class SwShRestorationService
         }
         repairs.Add(Inspect(BattleRepairId, () => CheckModel(battle: true)));
         repairs.Add(Inspect(PokedexRepairId, () => CheckModel(battle: false)));
+        repairs.Add(Inspect(RecoveryRepairId, () =>
+        {
+            var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
+            return AddRecoveryData(paths, outputs, new HashSet<ProjectFileReference>());
+        }));
         return repairs;
     }
 
@@ -156,8 +168,8 @@ public sealed partial class SwShRestorationService
                 .Select(repair => repair.Id).ToArray();
             if (available.Length == 0) return new(current, []);
             var next = current with { PendingEdits = [.. current.PendingEdits, .. available.Select(RepairEdit)] };
-            _ = PreviewExecutableRepairs(paths, next.PendingEdits.Any(IsAudioRepair),
-                next.PendingEdits.Any(IsPokedexRepair), next.PendingEdits.Any(IsBattleRepair));
+            _ = PreviewIntegrityRepairs(paths, next.PendingEdits.Any(IsAudioRepair),
+                next.PendingEdits.Any(IsPokedexRepair), next.PendingEdits.Any(IsBattleRepair), next.PendingEdits.Any(IsRecoveryRepair));
             return new(next, []);
         }
         catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(SessionCode, exception.Message)]); }
@@ -191,7 +203,7 @@ public sealed partial class SwShRestorationService
         upToDate = false;
         try
         {
-            var preview = PreviewExecutableRepairs(paths, audio, pokedex: !audio);
+            var preview = PreviewIntegrityRepairs(paths, audio, pokedex: !audio);
             upToDate = preview.Files.Count == 0;
             var repairId = audio ? AudioRepairId : PokedexRepairId;
             var remaining = current.PendingEdits.Where(edit => edit.Domain != Domain || edit.RecordId != repairId);
@@ -201,7 +213,8 @@ public sealed partial class SwShRestorationService
         catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(SessionCode, exception.Message)]); }
     }
 
-    private static SwShRestorationPreview PreviewExecutableRepairs(ProjectPaths paths, bool audio, bool pokedex, bool battle = false)
+    private static SwShRestorationPreview PreviewIntegrityRepairs(ProjectPaths paths, bool audio, bool pokedex,
+        bool battle = false, bool recovery = false)
     {
         var snapshot = SwShRestorationStateStore.Read(paths);
         var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
@@ -223,7 +236,35 @@ public sealed partial class SwShRestorationService
             AddModelMemory(paths, outputs, sources, repairOnly: true);
         }
         if (battle) AddBattleHeap(paths, outputs, sources);
+        if (recovery) AddRecoveryData(paths, outputs, sources);
         return new(outputs, null, snapshot.Hash, snapshot.State, sources.ToArray(), []);
+    }
+
+    private static SwShRestorationRepairState AddRecoveryData(ProjectPaths paths,
+        IDictionary<string, byte[]?> outputs, ISet<ProjectFileReference> sources)
+    {
+        var personalPath = SwShRestorationComposer.PersonalPath;
+        var nativePersonalBytes = SwShEffectivePokemonCatalog.Read(paths, personalPath, native: true, sources: sources);
+        var effectivePersonalBytes = outputs.TryGetValue(personalPath, out var proposed)
+            ? proposed ?? nativePersonalBytes : SwShEffectivePokemonCatalog.Read(paths, personalPath, sources: sources);
+        var native = SwShEffectivePokemonCatalog.Identities(SwShPersonalTable.Parse(nativePersonalBytes, 4096).Records);
+        var presentInBase = native.Where(row => row.Personal.IsPresentInGame).Select(row => row.Identity).ToHashSet();
+        // A project may use an already restored RomFS as its base. Include the
+        // registered identities even when their personal data is in that layer.
+        var registered = SwShRestorationDefinitions.All
+            .Where(definition => definition.Support.TryGetValue(paths.SelectedGame!.Value, out var support)
+                && support != SwShRestorationSupport.NotSupported)
+            .SelectMany(definition => definition.Identities).ToHashSet();
+        var installed = SwShEffectivePokemonCatalog.Identities(SwShPersonalTable.Parse(effectivePersonalBytes, 4096).Records)
+            .Where(row => row.Personal.IsPresentInGame
+                && (registered.Contains(row.Identity) || !presentInBase.Contains(row.Identity))).ToArray();
+        if (installed.Length == 0) return SwShRestorationRepairState.NotApplicable;
+        var nativeRecovery = SwShEffectivePokemonCatalog.Read(paths, SwShRestorationRecovery.Path, native: true, sources: sources);
+        var effectiveRecovery = SwShEffectivePokemonCatalog.Read(paths, SwShRestorationRecovery.Path, sources: sources);
+        var updated = SwShRestorationRecovery.AddMissing(effectiveRecovery, nativeRecovery, installed, native);
+        if (updated is null) return SwShRestorationRepairState.Installed;
+        outputs[SwShRestorationRecovery.Path] = updated;
+        return SwShRestorationRepairState.Available;
     }
 
     public static void BindOutputState(ProjectPaths paths, SwShRestorationPreview preview)
@@ -311,14 +352,14 @@ public sealed partial class SwShRestorationService
             var references = CheckReferences(paths, preview);
             if (references.References.Count > 0) return new(session.Id, [], ReferenceDiagnostics(references));
             var sources = preview.Sources.Concat(references.Sources).ToHashSet();
-            var executableOnly = preview.StateHash is null;
-            if (!executableOnly)
+            var repairOnly = preview.StateHash is null;
+            if (!repairOnly)
                 SwShRestorationFormDependencies.ValidateNative(preview.State, path =>
                     preview.Files.TryGetValue(path, out var value) ? value : ReadEffective(paths, path, sources));
             var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select(path => new PlannedFileWrite(path,
-                path == (executableOnly ? SwShRestorationModelMemoryPatcher.MainPath : SwShRestorationComposer.PersonalPath) ? sources.ToArray() : [],
+                repairOnly || path == SwShRestorationComposer.PersonalPath ? sources.ToArray() : [],
                 System.IO.File.Exists(Output(paths, path, includeExecutable: true)),
-                executableOnly ? ExecutableRepairSummary(session.PendingEdits) : "Update restored Pokemon while retaining unrelated resources and project customizations.")).ToArray();
+                repairOnly ? IntegrityRepairSummary(session.PendingEdits) : "Update restored Pokemon while retaining unrelated resources and project customizations.")).ToArray();
             return SwShChangePlanSourceGuard.Capture(paths, new(session.Id, writes, []) { EffectivePendingEdits = session.PendingEdits }, preserveExplicitSourceLayers: true);
         }
         catch (Exception exception) when (SourceError(exception)) { return new(session.Id, [], [Error(SourceCode, exception.Message)]); }
@@ -373,16 +414,17 @@ public sealed partial class SwShRestorationService
         var audioRepair = staged.Any(IsAudioRepair);
         var pokedexRepair = staged.Any(IsPokedexRepair);
         var battleRepair = staged.Any(IsBattleRepair);
-        foreach (var repair in staged.Where(IsExecutableRepair))
+        var recoveryRepair = staged.Any(IsRecoveryRepair);
+        foreach (var repair in staged.Where(IsIntegrityRepair))
             if ((repair.Summary != RepairSummary(repair.RecordId)
                     && !(IsPokedexRepair(repair) && repair.Summary == "Repair the Pokédex model memory."))
                 || repair.Owner != Domain || repair.Field != "repair" || repair.NewValue != "true" || repair.Sources.Count != 0
                 || IsAudioRepair(repair) && paths.SelectedGame != ProjectGame.Sword)
-                throw new InvalidDataException("Staged restoration executable repair is invalid.");
-        var edits = staged.Where(e => !IsExecutableRepair(e)).ToArray();
+                throw new InvalidDataException("Staged restoration repair is invalid.");
+        var edits = staged.Where(e => !IsIntegrityRepair(e)).ToArray();
         if (edits.Length > SwShRestorationDefinitions.All.Count)
             throw new InvalidDataException("Restoration selections are excessive.");
-        if (edits.Length == 0) return PreviewExecutableRepairs(paths, audioRepair, pokedexRepair, battleRepair);
+        if (edits.Length == 0) return PreviewIntegrityRepairs(paths, audioRepair, pokedexRepair, battleRepair, recoveryRepair);
         var completed = 0;
         reportProgress?.Invoke(new("staging", completed, edits.Length));
         void ReportSelection() => reportProgress?.Invoke(new("staging", ++completed, edits.Length));
@@ -656,6 +698,8 @@ public sealed partial class SwShRestorationService
             AddModelMemory(paths, outputs, sources, repairOnly: true);
         if (battleRepair || installingAssets || updatingAssets)
             AddBattleHeap(paths, outputs, sources);
+        if (recoveryRepair || installingAssets || updatingAssets)
+            AddRecoveryData(paths, outputs, sources);
         AddSamplerSupport(paths, state, outputs, sources);
         var storedState = SwShRestorationStateStore.Store(paths, state); using (storedState.Lease) { }
         state = SwShRestorationStateStore.ReadState(paths, storedState.Hash).State;

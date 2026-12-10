@@ -2,6 +2,61 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.6",
+      "summary": {
+        "en": "Fixed a Pokémon Center crash when healing restored Pokémon such as Cyndaquil and Turtwig in Sword and Shield.",
+        "de": "Ein Absturz im Pokémon-Center beim Heilen wiederhergestellter Pokémon wie Feurigel und Chelast in Schwert und Schild wurde behoben.",
+        "es": "Se corrigió un cierre inesperado en el Centro Pokémon al curar Pokémon restaurados como Cyndaquil y Turtwig en Espada y Escudo.",
+        "fr": "Correction d’un plantage au Centre Pokémon lors des soins de Pokémon restaurés comme Héricendre et Tortipouss dans Épée et Bouclier.",
+        "ru": "Исправлен сбой в Центре покемонов при лечении восстановленных покемонов, таких как Синдаквил и Тёртвиг, в Sword и Shield.",
+        "uk": "Виправлено збій у Центрі покемонів під час лікування відновлених покемонів, як-от Сіндаквіл і Тертвіг, у Sword і Shield.",
+        "zh": "修复了《剑／盾》中在宝可梦中心为火球鼠、草苗龟等已还原的宝可梦治疗时发生的崩溃。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Sword and Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑／盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "For an existing project, open Pokémon Restoration, select Check Integrity, then apply the Pokémon Center recovery repair.",
+                "de": "Öffne in einem bestehenden Projekt die Pokémon-Wiederherstellung, wähle Integrität prüfen und wende die Reparatur für das Pokémon-Center an.",
+                "es": "En un proyecto existente, abre Restauración de Pokémon, selecciona Comprobar integridad y aplica la reparación del Centro Pokémon.",
+                "fr": "Dans un projet existant, ouvrez la restauration de Pokémon, sélectionnez Vérifier l’intégrité, puis appliquez la réparation du Centre Pokémon.",
+                "ru": "В существующем проекте откройте восстановление покемонов, выберите «Проверить целостность» и примените исправление Центра покемонов.",
+                "uk": "У наявному проєкті відкрийте відновлення покемонів, виберіть «Перевірити цілісність» і застосуйте виправлення Центру покемонів.",
+                "zh": "对于现有项目，请打开宝可梦还原，选择检查完整性，然后应用宝可梦中心恢复修复。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.5...v2.7.6"
+        }
+      ]
+    },
+    {
       "version": "2.7.5",
       "summary": {
         "en": "KM Editor 2.7.5 adds Side Mission 70 and Wild Zone map silhouette editing in Legends Z-A, expands trainer search, and fixes scrolling in the 3D Model Editor.",
