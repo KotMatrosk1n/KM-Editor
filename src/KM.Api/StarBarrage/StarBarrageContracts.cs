@@ -18,4 +18,3 @@ public sealed record StageStarBarrageRequest(ProjectPathsDto Paths, EditSessionD
     string SourceRevision, IReadOnlyList<StarBarrageUpdateDto> Updates);
 public sealed record StageStarBarrageResponse(StarBarrageWorkflowDto Workflow, EditSessionDto Session,
     IReadOnlyList<ApiDiagnostic> Diagnostics);
-

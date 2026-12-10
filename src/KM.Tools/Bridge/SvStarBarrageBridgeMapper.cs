@@ -24,4 +24,3 @@ internal static class SvStarBarrageBridgeMapper
             option.SpeciesLabel, option.FormLabel)).ToArray(),
         workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
 }
-
