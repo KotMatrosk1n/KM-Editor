@@ -16,13 +16,13 @@ public static partial class SwShRestorationModelMemoryPatcher
     internal const uint OriginalSceneBudget = 713 * 1024 * 1024;
     internal const uint ExpandedSceneBudget = 771 * 1024 * 1024 + 512 * 1024;
     private sealed record Budget(string Area, int SwordOffset, int ShieldOffset, uint Original, uint Expanded,
-        string SwordContext, string ShieldContext, string Label, bool PokedexParent = false)
+        string SwordContext, string ShieldContext, string Label, bool PokedexParent = false, bool TownMapScene = false)
     {
         public int Offset(ProjectGame game) => game == ProjectGame.Sword ? SwordOffset : ShieldOffset;
         public string Context(ProjectGame game) => game == ProjectGame.Sword ? SwordContext : ShieldContext;
     }
 
-    internal static (NsoFile Main, bool Installed, bool NeedsPokedexRepair) Read(byte[] bytes, ProjectGame game)
+    internal static (NsoFile Main, bool Installed, bool NeedsPokedexRepair, bool NeedsTownMapSceneOnly) Read(byte[] bytes, ProjectGame game)
     {
         var main = NsoFile.Parse(bytes);
         if (game is not (ProjectGame.Sword or ProjectGame.Shield)
@@ -40,10 +40,13 @@ public static partial class SwShRestorationModelMemoryPatcher
         bool Matches(Budget word, uint expected) => (battleInstalled && IsBattleHook(word, game)
             ? SwShRestorationBattleHeapPatcher.ExpandedMainRequest : Word(Segment(main, word.Area), word.Offset(game))) == expected;
         var original = Words.All(word => Matches(word, word.Original));
-        // Existing installations expanded the shared preview child but left both Pokédex parents at retail sizes.
         var installed = Words.All(word => Matches(word, word.Expanded));
-        var needsPokedexRepair = !original && !installed
-            && Words.All(word => Matches(word, word.PokedexParent ? word.Original : word.Expanded));
+        // Before the first repair, both Pokédex parents kept their retail sizes.
+        // That repair expanded both parents and left the separate Town Map scene pool at 43 MiB.
+        var needsTownMapSceneOnly = !original && !installed
+            && Words.All(word => Matches(word, word.TownMapScene ? word.Original : word.Expanded));
+        var needsPokedexRepair = needsTownMapSceneOnly || !original && !installed
+            && Words.All(word => Matches(word, word.PokedexParent || word.TownMapScene ? word.Original : word.Expanded));
         if (!original && !installed && !needsPokedexRepair)
             throw new InvalidDataException("The model memory budgets contain incompatible or incomplete changes.");
 
@@ -66,7 +69,7 @@ public static partial class SwShRestorationModelMemoryPatcher
             if (Convert.ToHexString(SHA256.HashData(context)) != word.Context(game))
                 throw new InvalidDataException("The model heap initialization contains incompatible changes.");
         }
-        return (main, installed || needsPokedexRepair, needsPokedexRepair);
+        return (main, installed || needsPokedexRepair, needsPokedexRepair, needsTownMapSceneOnly);
     }
 
     private static void ValidateSoundTuple(NsoFile main)
@@ -111,6 +114,17 @@ public static partial class SwShRestorationModelMemoryPatcher
             || !SwShExeFsMainComparison.StableHeaderBytesMatch(current.Main.RawHeader, after.Main.RawHeader))
             throw new InvalidDataException("Model memory output failed preservation verification.");
         return output;
+    }
+
+    internal static bool IsPokedexRepairUpgrade(byte[] before, byte[] after, ProjectGame game)
+    {
+        try
+        {
+            if (!Read(before, game).NeedsPokedexRepair) return false;
+            var updated = Read(after, game);
+            return updated.Installed && !updated.NeedsPokedexRepair;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException) { return false; }
     }
 
     public static bool HasInstalledPatch(byte[] bytes)

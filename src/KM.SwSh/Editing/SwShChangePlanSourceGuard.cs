@@ -1164,6 +1164,9 @@ public static class SwShChangePlanSourceGuard
                 StringComparer.Ordinal);
             var retainedNoOpTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var mutations = new List<OutputMutation>(changedTargets.Count);
+            var includesRestoration = CurrentPlan.EffectivePendingEdits?.Any(edit =>
+                edit.Domain == SwShRestorationService.Domain) == true;
+            byte[]? restorationMainBackup = null;
             foreach (var relativePath in changedTargets.Order(StringComparer.Ordinal))
             {
                 var snapshotPath = ResolveContainedPath(snapshotOutputRootPath, relativePath);
@@ -1280,6 +1283,17 @@ public static class SwShChangePlanSourceGuard
                             && expectedPreimage == OutputFileState.Existing(Convert.ToHexStringLower(SHA256.HashData(content)), content.LongLength);
                         if (!unchanged)
                         {
+                            if (isComposedExeFsMain && includesRestoration && expectedPreimage.Exists
+                                && SourcePaths.SelectedGame is { } game)
+                            {
+                                var before = File.ReadAllBytes(targetPath);
+                                var actualPreimage = OutputFileState.Existing(
+                                    Convert.ToHexStringLower(SHA256.HashData(before)), before.LongLength);
+                                if (actualPreimage != expectedPreimage)
+                                    throw new OutputPreimageConflictException(path);
+                                if (SwShRestorationModelMemoryPatcher.IsPokedexRepairUpgrade(before, content, game))
+                                    restorationMainBackup = before;
+                            }
                             mutations.Add(OutputMutation.Write(path, content, expectedPreimage, ownershipClaims, ownershipActor: ownership.OwnerId));
                         }
                         else if (existingOwnership is null && (isAdopted || isAnchor && AdoptedRestorationFiles.Count > 0))
@@ -1410,6 +1424,7 @@ public static class SwShChangePlanSourceGuard
                     }
                 }
                 catch (Exception exception) when (exception is
+                    OutputCoordinatorException or
                     IOException or
                     UnauthorizedAccessException or
                     ArgumentException or
@@ -1444,6 +1459,10 @@ public static class SwShChangePlanSourceGuard
 
             try
             {
+                // Keep the original executable available after transaction rollback data is discarded.
+                using var backup = restorationMainBackup is null
+                    ? null
+                    : outputCoordinator.StorePreservationArtifactAsync(restorationMainBackup).GetAwaiter().GetResult();
                 for (var index = 0; index < mutations.Count; index++)
                 {
                     var mutation = mutations[index];
@@ -1519,6 +1538,7 @@ public static class SwShChangePlanSourceGuard
             catch (Exception exception) when (exception is
                 OutputCoordinatorException or
                 IOException or
+                InvalidDataException or
                 UnauthorizedAccessException or
                 ArgumentException or
                 InvalidOperationException)

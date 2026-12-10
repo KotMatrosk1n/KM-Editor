@@ -77,14 +77,18 @@ public sealed partial class SwShRestorationService
     private static PendingEdit RepairEdit(string id) => new(Domain, RepairSummary(id), [], id, "repair", "true", Domain);
 
     public static IReadOnlyList<SwShRestorationRepairStatus> InspectIntegrity(ProjectPaths paths, IReadOnlyList<PendingEdit> pending,
-        bool hasRestorations)
+        bool hasRestorations) => InspectIntegrityCore(paths, pending, hasRestorations).Repairs;
+
+    private static (IReadOnlyList<SwShRestorationRepairStatus> Repairs, bool NeedsTownMapSceneOnly) InspectIntegrityCore(
+        ProjectPaths paths, IReadOnlyList<PendingEdit> pending, bool hasRestorations)
     {
         if (paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield)
-            || string.IsNullOrWhiteSpace(paths.OutputRootPath) || string.IsNullOrWhiteSpace(paths.BaseRomFsPath)) return [];
+            || string.IsNullOrWhiteSpace(paths.OutputRootPath) || string.IsNullOrWhiteSpace(paths.BaseRomFsPath)) return ([], false);
         var changesAssets = pending.Any(edit => edit.Domain == Domain && !IsIntegrityRepair(edit)
             && (Parse(edit) is { Enabled: true } or { UpdateAssets: true }));
         var game = paths.SelectedGame.Value;
         var baseline = new Lazy<byte[]>(() => ReadBattleBase(paths));
+        var needsTownMapSceneOnly = false;
         var model = new Lazy<(byte[]? Executable, bool NeedsPokedexRepair)>(() =>
         {
             var output = Output(paths, SwShRestorationModelMemoryPatcher.MainPath, includeExecutable: true);
@@ -96,6 +100,7 @@ public sealed partial class SwShRestorationService
             }
             var executable = BoundedRead(output);
             var memory = SwShRestorationModelMemoryPatcher.Read(executable, game);
+            needsTownMapSceneOnly = memory.NeedsTownMapSceneOnly;
             if (!memory.Installed)
             {
                 if (hasRestorations)
@@ -155,7 +160,7 @@ public sealed partial class SwShRestorationService
             var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
             return AddRecoveryData(paths, outputs, new HashSet<ProjectFileReference>());
         }));
-        return repairs;
+        return (repairs, needsTownMapSceneOnly);
     }
 
     public SwShRestorationStageResult StageIntegrity(ProjectPaths paths, EditSession? session, bool hasRestorations)
@@ -163,9 +168,13 @@ public sealed partial class SwShRestorationService
         var current = session ?? EditSession.Start();
         try
         {
-            var available = InspectIntegrity(paths, current.PendingEdits, hasRestorations)
+            var inspection = InspectIntegrityCore(paths, current.PendingEdits, hasRestorations);
+            var available = inspection.Repairs
                 .Where(repair => repair.State == SwShRestorationRepairState.Available)
                 .Select(repair => repair.Id).ToArray();
+            // Keep the one-instruction upgrade separate from other integrity repairs.
+            if (inspection.NeedsTownMapSceneOnly && (available.Contains(PokedexRepairId) || current.PendingEdits.Any(IsPokedexRepair)))
+                available = available.Where(id => id == PokedexRepairId).ToArray();
             if (available.Length == 0) return new(current, []);
             var next = current with { PendingEdits = [.. current.PendingEdits, .. available.Select(RepairEdit)] };
             _ = PreviewIntegrityRepairs(paths, next.PendingEdits.Any(IsAudioRepair),
