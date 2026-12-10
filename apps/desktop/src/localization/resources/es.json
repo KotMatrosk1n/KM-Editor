@@ -52,6 +52,8 @@
     "customGifts.royalHelp": "Crea un grupo aleatorio de Pokémon para cada cantidad de medallas. El jugador recibe una recompensa con cada cantidad de 0 a 8. Las recompensas omitidas no se pueden recuperar después.",
     "customGifts.install": "Instalar {editor}",
     "customGifts.exclusive": "Solo puede estar instalado Regalo Misterioso o Regalo Real. Esta instalación reemplaza el otro receptor y conserva ambas definiciones.",
+    "customGifts.diagnostic.moduleConflict": "Conflicto de módulos de regalos personalizados. Revisa las ranuras del receptor en el ExeFS base y en la salida.",
+    "customGifts.catalogUnavailable": "El catálogo de regalos guardado no está disponible.",
     "customGifts.current": "Receptor instalado: {editor}",
     "customGifts.none": "Ninguno",
     "customGifts.repair": "La salida falta o difiere de estas definiciones. Prepara esta configuración, revísala y aplícala para repararla.",

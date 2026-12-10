@@ -130,6 +130,7 @@ export const projectBridgeErrorCodes = {
   pokeJobsSourceInvalid: "KM-SWSH-POKE-JOBS-SOURCE-INVALID",
   yCommSourceInvalid: "KM-SWSH-Y-COMM-SOURCE-INVALID",
   customGiftsSourceInvalid: "KM-SWSH-CUSTOM-GIFTS-SOURCE-INVALID",
+  customGiftsModuleConflict: "KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT",
   customGiftsPresentationInvalid: "KM-SWSH-CUSTOM-GIFTS-PRESENTATION-INVALID",
   customGiftsCatalogInvalid: "KM-SWSH-CUSTOM-GIFTS-CATALOG-INVALID",
   customGiftsCatalogRecovered: "KM-SWSH-CUSTOM-GIFTS-CATALOG-RECOVERED",

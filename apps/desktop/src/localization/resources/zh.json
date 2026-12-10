@@ -52,6 +52,8 @@
     "customGifts.royalHelp": "为每种徽章数量设置随机宝可梦池。玩家在 0 至 8 枚徽章的每个阶段各可领取一次奖励。跳过的阶段无法补领。",
     "customGifts.install": "安装{editor}",
     "customGifts.exclusive": "神秘礼物与皇家礼物只能安装其中一个。安装此编辑器将替换另一接收模式，并保留两套配置。",
+    "customGifts.diagnostic.moduleConflict": "自定义礼物模块冲突。请检查基础 ExeFS 和输出目录中的接收模块插槽。",
+    "customGifts.catalogUnavailable": "无法读取已保存的礼物目录。",
     "customGifts.current": "已安装的接收模式：{editor}",
     "customGifts.none": "无",
     "customGifts.repair": "输出缺失或与这些配置不同。请暂存此配置，检查并应用以修复。",

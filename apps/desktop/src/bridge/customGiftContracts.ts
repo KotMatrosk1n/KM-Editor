@@ -51,7 +51,7 @@ const customGiftCatalogDataSchema = z.strictObject({
 export const customGiftCatalogSchema = customGiftCatalogDataSchema.refine(catalog => catalog.royalPools.every(royalGiftPoolIsValid));
 export const customGiftWorkflowSchema = z.strictObject({
   canEdit: z.boolean(), installedMode: z.enum(['none', 'mystery', 'royal']), needsRepair: z.boolean(),
-  catalog: customGiftCatalogDataSchema, editableFields: z.array(giftPokemonEditableFieldSchema), diagnostics: z.array(apiDiagnosticSchema)
+  catalog: customGiftCatalogDataSchema.nullable(), editableFields: z.array(giftPokemonEditableFieldSchema), diagnostics: z.array(apiDiagnosticSchema)
 });
 export const loadCustomGiftsRequestSchema = z.strictObject({ paths: projectPathsSchema });
 export const stageCustomGiftsRequestSchema = z.strictObject({ paths: projectPathsSchema, catalog: customGiftCatalogSchema, session: editSessionSchema.nullable() });

@@ -52,6 +52,8 @@
     "customGifts.royalHelp": "Create a random Pokemon pool for each badge count. Players can receive one reward at each count from 0 through 8. Skipped badge rewards cannot be claimed later.",
     "customGifts.install": "Install {editor}",
     "customGifts.exclusive": "Only Mystery Gift or Royal Gift can be installed. Installing this editor replaces the other receiver and keeps both sets of definitions.",
+    "customGifts.diagnostic.moduleConflict": "Custom Gift module conflict. Check the ExeFS receiver slots in Base and Output.",
+    "customGifts.catalogUnavailable": "The saved gift catalog is unavailable.",
     "customGifts.current": "Installed receiver: {editor}",
     "customGifts.none": "None",
     "customGifts.repair": "The output is missing or differs from these definitions. Stage this configuration, then review and apply to repair it.",

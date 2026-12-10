@@ -271,6 +271,17 @@ public sealed partial class SwShRestorationService
     {
         if (preview.StateHash is { } stateHash)
             SwShChangePlanSourceGuard.BindRestorationState(paths, preview.PreviousStateHash, stateHash, preview.AdoptedWholeFiles);
+        const string abilityPath = SwShRestorationAbilityRuntime.ModulePath;
+        if (preview.Files.TryGetValue(abilityPath, out var replacement) && replacement is not null)
+        {
+            var target = Output(paths, abilityPath, includeExecutable: true);
+            if (System.IO.File.Exists(target))
+            {
+                var before = BoundedRead(target);
+                if (CustomGifts.SwShCustomGiftModule.TryRead(before, paths.SelectedGame!.Value) is not null)
+                    CustomGifts.SwShCustomGiftService.BackUpRepair(paths, new(StringComparer.Ordinal) { [abilityPath] = before });
+            }
+        }
     }
 
     public const string SourceCode = "KM-SWSH-RESTORATION-SOURCE-UNAVAILABLE";
@@ -357,7 +368,8 @@ public sealed partial class SwShRestorationService
                 SwShRestorationFormDependencies.ValidateNative(preview.State, path =>
                     preview.Files.TryGetValue(path, out var value) ? value : ReadEffective(paths, path, sources));
             var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select(path => new PlannedFileWrite(path,
-                repairOnly || path == SwShRestorationComposer.PersonalPath ? sources.ToArray() : [],
+                repairOnly || path == SwShRestorationComposer.PersonalPath || path == SwShRestorationAbilityRuntime.ModulePath
+                    ? sources.ToArray() : [],
                 System.IO.File.Exists(Output(paths, path, includeExecutable: true)),
                 repairOnly ? IntegrityRepairSummary(session.PendingEdits) : "Update restored Pokemon while retaining unrelated resources and project customizations.")).ToArray();
             return SwShChangePlanSourceGuard.Capture(paths, new(session.Id, writes, []) { EffectivePendingEdits = session.PendingEdits }, preserveExplicitSourceLayers: true);

@@ -52,6 +52,8 @@
     "customGifts.royalHelp": "Créez un groupe aléatoire de Pokémon pour chaque nombre de Badges. Le joueur reçoit une récompense à chaque nombre de 0 à 8. Les récompenses sautées ne peuvent pas être récupérées plus tard.",
     "customGifts.install": "Installer {editor}",
     "customGifts.exclusive": "Seul Cadeau Mystère ou Cadeau Royal peut être installé. Cette installation remplace l’autre récepteur et conserve les deux définitions.",
+    "customGifts.diagnostic.moduleConflict": "Conflit de modules des cadeaux personnalisés. Vérifiez les emplacements du récepteur dans l’ExeFS de base et dans la sortie.",
+    "customGifts.catalogUnavailable": "Le catalogue de cadeaux enregistré est indisponible.",
     "customGifts.current": "Récepteur installé : {editor}",
     "customGifts.none": "Aucun",
     "customGifts.repair": "La sortie est absente ou différente de ces définitions. Préparez cette configuration, examinez-la puis appliquez-la pour réparer.",

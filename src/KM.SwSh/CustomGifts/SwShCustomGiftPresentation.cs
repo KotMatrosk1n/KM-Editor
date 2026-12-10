@@ -124,8 +124,16 @@ internal sealed class SwShCustomGiftPresentation
         }
         if (mode == "royal" && (texts.All(text => !text.Path.EndsWith("/xmenu.dat", StringComparison.Ordinal)) || icons.All(icon => !TitlePaths.Contains(icon.Path))))
             throw new InvalidDataException("Royal Gift requires native menu text and title resources.");
-        outputs.Add(Result(metadata, mode == "royal" ? JsonSerializer.SerializeToUtf8Bytes(new Manifest(1, true, texts, icons))
-            : metadata.Base is null ? null : JsonSerializer.SerializeToUtf8Bytes(new Manifest(1, false, owned!.Text, owned.Icons))));
+        byte[]? manifest = null;
+        if (mode == "royal")
+        {
+            manifest = JsonSerializer.SerializeToUtf8Bytes(new Manifest(1, true, texts, icons));
+            if (owned is not null && JsonSerializer.SerializeToUtf8Bytes(owned).AsSpan().SequenceEqual(manifest))
+                manifest = metadata.Source;
+        }
+        else if (metadata.Base is not null)
+            manifest = JsonSerializer.SerializeToUtf8Bytes(new Manifest(1, false, owned!.Text, owned.Icons));
+        outputs.Add(Result(metadata, manifest));
         return outputs;
 
         byte[] Icon(Resource resource, byte[] bytes, bool isMenu)

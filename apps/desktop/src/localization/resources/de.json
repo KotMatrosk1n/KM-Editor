@@ -52,6 +52,8 @@
     "customGifts.royalHelp": "Erstelle für jede Ordenanzahl einen zufälligen Pokémon-Pool. Spieler erhalten bei jeder Anzahl von 0 bis 8 eine Belohnung. Übersprungene Belohnungen können nicht nachgeholt werden.",
     "customGifts.install": "{editor} installieren",
     "customGifts.exclusive": "Es kann nur Geheimgeschenk oder Royal Gift installiert sein. Diese Installation ersetzt den anderen Empfänger und behält beide Definitionen.",
+    "customGifts.diagnostic.moduleConflict": "Modulkonflikt bei eigenen Geschenken. Prüfe die Empfängerplätze in Basis-ExeFS und Ausgabe.",
+    "customGifts.catalogUnavailable": "Der gespeicherte Geschenkkatalog ist nicht verfügbar.",
     "customGifts.current": "Installierter Empfänger: {editor}",
     "customGifts.none": "Keiner",
     "customGifts.repair": "Die Ausgabe fehlt oder weicht von diesen Definitionen ab. Stelle diese Konfiguration bereit, prüfe sie und wende sie zur Reparatur an.",
