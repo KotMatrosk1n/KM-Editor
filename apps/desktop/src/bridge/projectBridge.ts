@@ -9,6 +9,8 @@ import { type LoadBlueberryRequest, type LoadBlueberryResponse, type StageBluebe
   loadBlueberryRequestSchema, loadBlueberryResponseSchema, stageBlueberryRequestSchema, stageBlueberryResponseSchema } from './blueberryContracts';
 import { type LoadStarmobilesRequest, type LoadStarmobilesResponse, type StageStarmobilesRequest, type StageStarmobilesResponse,
   loadStarmobilesRequestSchema, loadStarmobilesResponseSchema, stageStarmobilesRequestSchema, stageStarmobilesResponseSchema } from './starmobilesContracts';
+import { type LoadStarBarrageRequest, type LoadStarBarrageResponse, type StageStarBarrageRequest, type StageStarBarrageResponse,
+  loadStarBarrageRequestSchema, loadStarBarrageResponseSchema, stageStarBarrageRequestSchema, stageStarBarrageResponseSchema } from './starBarrageContracts';
 import { type LoadTitanSwapperRequest, type LoadTitanSwapperResponse, type StageTitanSwapperRequest, type StageTitanSwapperResponse,
   loadTitanSwapperRequestSchema, loadTitanSwapperResponseSchema, stageTitanSwapperRequestSchema, stageTitanSwapperResponseSchema } from './titanSwapperContracts';
 import {
@@ -893,6 +895,7 @@ export type ProjectBridge = {
   ) => Promise<StageTmMaterialVisibilityResponse>;
   loadBlueberry: (request: LoadBlueberryRequest) => Promise<LoadBlueberryResponse>;
   loadStarmobiles: (request: LoadStarmobilesRequest) => Promise<LoadStarmobilesResponse>;
+  loadStarBarrage: (request: LoadStarBarrageRequest) => Promise<LoadStarBarrageResponse>;
   loadTitanSwapper: (request: LoadTitanSwapperRequest) => Promise<LoadTitanSwapperResponse>;
   loadMainMission20: (request: LoadMainMission20Request) => Promise<LoadMainMission20Response>;
   loadSideMission70: (request: LoadSideMission70Request) => Promise<LoadSideMission70Response>;
@@ -914,6 +917,7 @@ export type ProjectBridge = {
   loadTrainerWhiteout: (request: LoadTrainerWhiteoutRequest) => Promise<LoadTrainerWhiteoutResponse>;
   stageBlueberry: (request: StageBlueberryRequest) => Promise<StageBlueberryResponse>;
   stageStarmobiles: (request: StageStarmobilesRequest) => Promise<StageStarmobilesResponse>;
+  stageStarBarrage: (request: StageStarBarrageRequest) => Promise<StageStarBarrageResponse>;
   stageTitanSwapper: (request: StageTitanSwapperRequest) => Promise<StageTitanSwapperResponse>;
   stageSummaryStats: (request: StageSummaryStatsRequest) => Promise<StageSummaryStatsResponse>;
   stageMarnieBoosts: (request: StageMarnieBoostsRequest) => Promise<StageMarnieBoostsResponse>;
@@ -1775,6 +1779,8 @@ export function createProjectBridge(
       loadBlueberryRequestSchema.parse(request), loadBlueberryResponseSchema),
     loadStarmobiles: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadStarmobiles,
       loadStarmobilesRequestSchema.parse(request), loadStarmobilesResponseSchema),
+    loadStarBarrage: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadStarBarrage,
+      loadStarBarrageRequestSchema.parse(request), loadStarBarrageResponseSchema),
     loadTitanSwapper: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadTitanSwapper,
       loadTitanSwapperRequestSchema.parse(request), loadTitanSwapperResponseSchema),
     loadMainMission20: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadMainMission20,
@@ -1817,6 +1823,8 @@ export function createProjectBridge(
       stageBlueberryRequestSchema.parse(request), stageBlueberryResponseSchema),
     stageStarmobiles: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageStarmobiles,
       stageStarmobilesRequestSchema.parse(request), stageStarmobilesResponseSchema),
+    stageStarBarrage: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageStarBarrage,
+      stageStarBarrageRequestSchema.parse(request), stageStarBarrageResponseSchema),
     stageTitanSwapper: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageTitanSwapper,
       stageTitanSwapperRequestSchema.parse(request), stageTitanSwapperResponseSchema),
     stageSummaryStats: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageSummaryStats,

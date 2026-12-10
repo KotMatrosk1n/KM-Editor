@@ -28,6 +28,7 @@ export const workbenchSectionLocalization = {
   supportBoard: { label: 'workbench.section.supportBoard.label', description: 'workbench.section.supportBoard.description' },
   snacksworth: { label: 'workbench.section.snacksworth.label', description: 'workbench.section.snacksworth.description' },
   starmobiles: { label: 'workbench.section.starmobiles.label', description: 'workbench.section.starmobiles.description' },
+  starBarrage: { label: 'workbench.section.star-barrage.label', description: 'workbench.section.star-barrage.description' },
   titanSwapper: { label: 'workbench.section.titan-swapper.label', description: 'workbench.section.titan-swapper.description' },
   summaryStats: { label: 'workbench.section.summary-stats.label', description: 'workbench.section.summary-stats.description' },
   trainerPools: { label: 'workbench.section.trainer-pools.label', description: 'workbench.section.trainer-pools.description' },

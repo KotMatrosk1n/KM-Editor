@@ -31,6 +31,7 @@ using KM.Api.Blueberry;
 using KM.Api.SummaryStats;
 using KM.Formats.SV.Blueberry;
 using KM.Api.Starmobiles;
+using KM.Api.StarBarrage;
 using KM.Api.TitanSwapper;
 using KM.Api.HyperspaceBypass;
 using KM.Api.HyperTraining;
@@ -704,8 +705,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.LoadBlueberry => DispatchBlueberry(requestJson, false),
                 KmCommandNames.StageBlueberry => DispatchBlueberry(requestJson, true),
                 KmCommandNames.LoadStarmobiles => DispatchStarmobiles(requestJson, false),
+                KmCommandNames.LoadStarBarrage => DispatchStarBarrage(requestJson, false),
                 KmCommandNames.LoadTitanSwapper => DispatchTitanSwapper(requestJson, false),
                 KmCommandNames.StageStarmobiles => DispatchStarmobiles(requestJson, true),
+                KmCommandNames.StageStarBarrage => DispatchStarBarrage(requestJson, true),
                 KmCommandNames.StageTitanSwapper => DispatchTitanSwapper(requestJson, true),
                 KmCommandNames.LoadHabitatCoordinates => DispatchLoadHabitatCoordinates(requestJson),
                 KmCommandNames.StageHabitatCoordinate => DispatchStageHabitatCoordinate(requestJson),
@@ -3923,6 +3926,32 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
             return SerializeSuccess(new LoadStarmobilesResponse(SvStarmobilesBridgeMapper.ToDto(
                 svWorkflowService.LoadStarmobiles(paths, session))), request.RequestId);
+        }
+    }
+
+    private string DispatchStarBarrage(string requestJson, bool stage)
+    {
+        if (stage)
+        {
+            var request = DeserializeRequest<StageStarBarrageRequest>(requestJson);
+            var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+            if (!IsScarletViolet(paths)) return SerializeFailure(BridgeErrorCodes.GameMismatch,
+                "Star Barrage requires a Scarlet or Violet project.", request.RequestId);
+            var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+            var result = svWorkflowService.StageStarBarrage(paths, session, request.Payload.SourceRevision,
+                request.Payload.Updates.Select(update => new KM.SV.StarBarrage.SvStarBarrageUpdate(update.RowId, update.SpeciesId, update.FormId)).ToArray());
+            return SerializeSuccess(new StageStarBarrageResponse(SvStarBarrageBridgeMapper.ToDto(result.Workflow),
+                EditSessionBridgeMapper.ToDto(result.Session), result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+        }
+        else
+        {
+            var request = DeserializeRequest<LoadStarBarrageRequest>(requestJson);
+            var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+            if (!IsScarletViolet(paths)) return SerializeFailure(BridgeErrorCodes.GameMismatch,
+                "Star Barrage requires a Scarlet or Violet project.", request.RequestId);
+            var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+            return SerializeSuccess(new LoadStarBarrageResponse(SvStarBarrageBridgeMapper.ToDto(
+                svWorkflowService.LoadStarBarrage(paths, session))), request.RequestId);
         }
     }
 
@@ -8876,8 +8905,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.LoadBlueberry or
             KmCommandNames.StageBlueberry or
             KmCommandNames.LoadStarmobiles or
+            KmCommandNames.LoadStarBarrage or
             KmCommandNames.LoadTitanSwapper or
             KmCommandNames.StageStarmobiles or
+            KmCommandNames.StageStarBarrage or
             KmCommandNames.StageTitanSwapper or
             KmCommandNames.LoadHabitatCoordinates or
             KmCommandNames.StageHabitatCoordinate or

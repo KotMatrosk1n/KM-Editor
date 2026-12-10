@@ -79,8 +79,10 @@ public static class KmCommandNames
     public const string LoadBlueberry = "blueberry.load";
     public const string StageBlueberry = "blueberry.fields.stage";
     public const string LoadStarmobiles = "starmobiles.load";
+    public const string LoadStarBarrage = "starBarrage.load";
     public const string LoadTitanSwapper = "titan-swapper.load";
     public const string StageStarmobiles = "starmobiles.fields.stage";
+    public const string StageStarBarrage = "starBarrage.rosters.stage";
     public const string StageTitanSwapper = "titan-swapper.fields.stage";
     public const string LoadHabitatCoordinates = "habitatCoordinates.load";
     public const string StageHabitatCoordinate = "habitatCoordinates.coordinate.stage";

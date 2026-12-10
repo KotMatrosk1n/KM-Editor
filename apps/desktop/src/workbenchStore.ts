@@ -48,6 +48,7 @@ import { type FashionCatalogWorkflow } from './bridge/fashionCatalogContracts';
 import { type GymUniformRemovalWorkflow } from './bridge/gymUniformRemovalContracts';
 import { type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
+import { type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
 import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
@@ -213,6 +214,7 @@ type WorkbenchState = {
   supportBoardWorkflow: BlueberryWorkflow | null;
   snacksworthWorkflow: BlueberryWorkflow | null;
   starmobilesWorkflow: StarmobilesWorkflow | null;
+  starBarrageWorkflow: StarBarrageWorkflow | null;
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
   sideMission70Workflow: SideMission70Workflow | null;
@@ -352,6 +354,7 @@ type WorkbenchState = {
   setSupportBoardWorkflow: (supportBoardWorkflow: BlueberryWorkflow) => void;
   setSnacksworthWorkflow: (snacksworthWorkflow: BlueberryWorkflow) => void;
   setStarmobilesWorkflow: (starmobilesWorkflow: StarmobilesWorkflow) => void;
+  setStarBarrageWorkflow: (starBarrageWorkflow: StarBarrageWorkflow) => void;
   setTitanSwapperWorkflow: (titanSwapperWorkflow: TitanSwapperWorkflow) => void;
   setMainMission20Workflow: (mainMission20Workflow: MainMission20Workflow) => void;
   setSideMission70Workflow: (sideMission70Workflow: SideMission70Workflow) => void;
@@ -564,6 +567,7 @@ function createLoadedWorkflowResetState(): Partial<WorkbenchState> {
     supportBoardWorkflow: null,
     snacksworthWorkflow: null,
     starmobilesWorkflow: null,
+    starBarrageWorkflow: null,
     titanSwapperWorkflow: null,
     mainMission20Workflow: null,
     sideMission70Workflow: null,
@@ -702,6 +706,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   supportBoardWorkflow: null,
   snacksworthWorkflow: null,
   starmobilesWorkflow: null,
+  starBarrageWorkflow: null,
   titanSwapperWorkflow: null,
   mainMission20Workflow: null,
   sideMission70Workflow: null,
@@ -1103,6 +1108,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   })),
   setStarmobilesWorkflow: (starmobilesWorkflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'starmobiles'), starmobilesWorkflow
+  })),
+  setStarBarrageWorkflow: (starBarrageWorkflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'starBarrage'), starBarrageWorkflow
   })),
   setTitanSwapperWorkflow: (titanSwapperWorkflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'titanSwapper'), titanSwapperWorkflow

@@ -165,6 +165,8 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose a separate combat Pokemon for each Titan battle phase.' }),
   workflow({ id: 'starmobiles', label: 'Starmobiles', games: scarletVioletGames,
     icon: Star, description: 'Edit Team Star Starmobile levels and combat stats.' }),
+  workflow({ id: 'starBarrage', label: 'Star Barrage', domain: 'workflow.starBarrage', games: scarletVioletGames,
+    icon: Swords, description: 'Edit the Pokémon in Team Star’s original Star Barrages and rematches.' }),
   {
     capabilityKinds: ['navigation', 'command'],
     description: 'Configure, validate, and inspect the active project.',

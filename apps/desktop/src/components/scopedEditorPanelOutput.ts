@@ -28,6 +28,7 @@ export const scopedEditorPanelSectionIds = new Set<WorkbenchSection>([
   'supportBoard',
   'snacksworth',
   'starmobiles',
+  'starBarrage',
   'raidDens',
   'trainerWhiteout',
   'typeChart',

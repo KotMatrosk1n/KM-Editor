@@ -115,6 +115,11 @@ internal sealed class SvPlacementWorkflowService
     public const string RummagingCategoryField = "rummaging.category";
     public const string RummagingPatternField = "rummaging.pattern";
 
+    private static readonly IReadOnlyList<SvPlacementEditableFieldOption> NatureOptions =
+        Enum.GetValues<global::SeikakuType>()
+            .Select(value => new SvPlacementEditableFieldOption((int)value, SvLabels.Nature(value)))
+            .ToArray();
+
     private static readonly IReadOnlyList<CategorySeed> StaticEncounterCategorySeeds =
     [
         new(FixedSymbolsCategory, "Fixed Symbols", "Static overworld Pokemon symbol tables and linked scene-only point data."),
@@ -787,8 +792,8 @@ internal sealed class SvPlacementWorkflowService
         fields.Add(Field(CoinHeldItemField, (int)data.Item, ItemLabel((int)data.Item, labels)));
         fields.Add(Field(CoinDropItemField, (int)data.DropItem, ItemLabel((int)data.DropItem, labels)));
         fields.Add(Field(CoinDropCountField, data.DropItemNum));
-        fields.Add(Field(CoinNatureField, (int)data.Seikaku, SvLabels.EnumName(data.Seikaku)));
-        fields.Add(Field(CoinNatureBoostField, (int)data.SeikakuHosei, SvLabels.EnumName(data.SeikakuHosei)));
+        fields.Add(Field(CoinNatureField, (int)data.Seikaku, SvLabels.Nature(data.Seikaku)));
+        fields.Add(Field(CoinNatureBoostField, (int)data.SeikakuHosei, SvLabels.Nature(data.SeikakuHosei)));
         fields.Add(Field(
             CoinAbilityModeField,
             (int)data.Tokusei,
@@ -928,8 +933,8 @@ internal sealed class SvPlacementWorkflowService
             Integer(CoinHeldItemField, "Held item", "Coin Symbol Pokemon", 0, int.MaxValue, itemOptions),
             Integer(CoinDropItemField, "Drop item", "Coin Symbol Drops", 0, int.MaxValue, itemOptions),
             Integer(CoinDropCountField, "Drop count", "Coin Symbol Drops", sbyte.MinValue, sbyte.MaxValue),
-            Integer(CoinNatureField, "Nature", "Coin Symbol Pokemon", int.MinValue, int.MaxValue, CreateEnumOptions<global::SeikakuType>()),
-            Integer(CoinNatureBoostField, "Nature mint override", "Coin Symbol Pokemon", int.MinValue, int.MaxValue, CreateEnumOptions<global::SeikakuType>()),
+            Integer(CoinNatureField, "Nature", "Coin Symbol Pokemon", int.MinValue, int.MaxValue, NatureOptions),
+            Integer(CoinNatureBoostField, "Nature mint override", "Coin Symbol Pokemon", int.MinValue, int.MaxValue, NatureOptions),
             Integer(CoinAbilityModeField, "Ability mode", "Coin Symbol Pokemon", 0, 4, CreateAbilityModeOptions(SvPlacementAbilitySet.Empty)),
             Integer(CoinMoveModeField, "Move selection mode", "Coin Symbol Moves", int.MinValue, int.MaxValue, CreateEnumOptions<global::WazaType>()),
             Integer(CoinMove1Field, "Move 1", "Coin Symbol Moves", 0, ushort.MaxValue, moveOptions),

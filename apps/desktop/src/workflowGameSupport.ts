@@ -40,6 +40,7 @@ import { type FashionCatalogWorkflow } from './bridge/fashionCatalogContracts';
 import { type GymUniformRemovalWorkflow } from './bridge/gymUniformRemovalContracts';
 import { type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
+import { type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
 import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
@@ -98,7 +99,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
   {
     id: 'editors',
     label: 'Editors',
-    sectionIds: ['pokemon', 'behavior', 'trainers', 'starmobiles', 'trainerPools', 'moves', 'items', 'placement', 'text']
+    sectionIds: ['pokemon', 'behavior', 'trainers', 'starmobiles', 'starBarrage', 'trainerPools', 'moves', 'items', 'placement', 'text']
   },
   {
     id: 'encountersPokemonSources',
@@ -216,6 +217,7 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'supportBoard',
   'snacksworth',
   'starmobiles',
+  'starBarrage',
   'titanSwapper',
   'mainMission20',
   'sideMission70',
@@ -267,6 +269,7 @@ export const sharedStagedEditorDomains = new Set([
   'workflow.supportBoard',
   'workflow.snacksworth',
   'workflow.starmobiles',
+  'workflow.starBarrage',
   'workflow.titan-swapper',
   'workflow.main-mission-20',
   'workflow.summaryStats',
@@ -364,6 +367,7 @@ export type LoadedWorkflowStateBySection = {
   supportBoardWorkflow: BlueberryWorkflow | null;
   snacksworthWorkflow: BlueberryWorkflow | null;
   starmobilesWorkflow: StarmobilesWorkflow | null;
+  starBarrageWorkflow: StarBarrageWorkflow | null;
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
   sideMission70Workflow: SideMission70Workflow | null;
@@ -516,6 +520,8 @@ export function getLoadedWorkflowStateForSection(
       return state.snacksworthWorkflow !== null;
     case 'starmobiles':
       return state.starmobilesWorkflow !== null;
+    case 'starBarrage':
+      return state.starBarrageWorkflow !== null;
     case 'mainMission20':
       return state.mainMission20Workflow !== null;
     case 'sideMission70':

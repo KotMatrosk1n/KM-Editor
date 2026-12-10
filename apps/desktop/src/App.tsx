@@ -517,6 +517,7 @@ import { type TrainerWhiteoutWorkflow, type TrainerWhiteoutChange } from './brid
 import { BlueberrySection } from './features/blueberry/BlueberrySection';
 import { type BlueberryUpdate, type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { StarmobilesSection } from './features/starmobiles/StarmobilesSection';
+import { StarBarrageSection } from './features/star-barrage/StarBarrageSection';
 import { MissionPokemonSection } from './features/main-missions/MissionPokemonSection';
 import { mainMission20SlotIdSchema, readMainMission20PendingPokemon, sameMainMission20Pokemon,
   type MainMission20Update, type MainMission20Workflow } from './bridge/mainMission20Contracts';
@@ -524,6 +525,7 @@ import { sideMission70SlotIdSchema, type SideMission70Update, type SideMission70
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
 import { type StarmobileUpdate, type StarmobilesWorkflow } from './bridge/starmobilesContracts';
+import { type StarBarrageUpdate, type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import { type TitanSwapperUpdate, type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { pokemonTypeOptions } from './pokemonTypeOptions';
@@ -3228,6 +3230,7 @@ export function App({
   const supportBoardWorkflow = useWorkbenchStore(state => state.supportBoardWorkflow);
   const snacksworthWorkflow = useWorkbenchStore(state => state.snacksworthWorkflow);
   const starmobilesWorkflow = useWorkbenchStore(state => state.starmobilesWorkflow);
+  const starBarrageWorkflow = useWorkbenchStore(state => state.starBarrageWorkflow);
   const titanSwapperWorkflow = useWorkbenchStore(state => state.titanSwapperWorkflow);
   const mainMission20Workflow = useWorkbenchStore(state => state.mainMission20Workflow);
   const sideMission70Workflow = useWorkbenchStore(state => state.sideMission70Workflow);
@@ -3254,6 +3257,7 @@ export function App({
   const setSupportBoardWorkflow = useWorkbenchStore(state => state.setSupportBoardWorkflow);
   const setSnacksworthWorkflow = useWorkbenchStore(state => state.setSnacksworthWorkflow);
   const setStarmobilesWorkflow = useWorkbenchStore(state => state.setStarmobilesWorkflow);
+  const setStarBarrageWorkflow = useWorkbenchStore(state => state.setStarBarrageWorkflow);
   const setTitanSwapperWorkflow = useWorkbenchStore(state => state.setTitanSwapperWorkflow);
   const setMainMission20Workflow = useWorkbenchStore(state => state.setMainMission20Workflow);
   const setSideMission70Workflow = useWorkbenchStore(state => state.setSideMission70Workflow);
@@ -3274,6 +3278,7 @@ export function App({
   const [isSupportBoardLoading, setIsSupportBoardLoading] = useState(false);
   const [isSnacksworthLoading, setIsSnacksworthLoading] = useState(false);
   const [isStarmobilesLoading, setIsStarmobilesLoading] = useState(false);
+  const [isStarBarrageLoading, setIsStarBarrageLoading] = useState(false);
   const [isTitanSwapperLoading, setIsTitanSwapperLoading] = useState(false);
   const [isMainMission20Loading, setIsMainMission20Loading] = useState(false);
   const [isSideMission70Loading, setIsSideMission70Loading] = useState(false);
@@ -3294,6 +3299,7 @@ export function App({
   const [isSupportBoardStaging, setIsSupportBoardStaging] = useState(false);
   const [isSnacksworthStaging, setIsSnacksworthStaging] = useState(false);
   const [isStarmobilesStaging, setIsStarmobilesStaging] = useState(false);
+  const [isStarBarrageStaging, setIsStarBarrageStaging] = useState(false);
   const [isTitanSwapperStaging, setIsTitanSwapperStaging] = useState(false);
   const [isMainMission20Staging, setIsMainMission20Staging] = useState(false);
   const [isSideMission70Staging, setIsSideMission70Staging] = useState(false);
@@ -3314,6 +3320,7 @@ export function App({
   const supportBoardGenerationRef = useRef(0);
   const snacksworthGenerationRef = useRef(0);
   const starmobilesGenerationRef = useRef(0);
+  const starBarrageGenerationRef = useRef(0);
   const titanSwapperGenerationRef = useRef(0);
   const summaryStatsGenerationRef = useRef(0);
   const marnieBoostsGenerationRef = useRef(0);
@@ -4168,6 +4175,7 @@ export function App({
           supportBoardWorkflow,
           snacksworthWorkflow,
           starmobilesWorkflow,
+          starBarrageWorkflow,
           titanSwapperWorkflow,
           mainMission20Workflow,
           sideMission70Workflow,
@@ -4232,6 +4240,7 @@ export function App({
       supportBoardWorkflow,
       snacksworthWorkflow,
       starmobilesWorkflow,
+      starBarrageWorkflow,
       titanSwapperWorkflow,
       mainMission20Workflow,
       sideMission70Workflow,
@@ -4363,6 +4372,7 @@ export function App({
     supportBoardWorkflow,
     snacksworthWorkflow,
     starmobilesWorkflow,
+    starBarrageWorkflow,
     titanSwapperWorkflow,
     mainMission20Workflow,
     sideMission70Workflow,
@@ -4530,6 +4540,8 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('snacksworth', dirty), [registerEditorDraftDirty]);
   const handleStarmobilesDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('starmobiles', dirty), [registerEditorDraftDirty]);
+  const handleStarBarrageDirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('starBarrage', dirty), [registerEditorDraftDirty]);
   const handleMainMission20DirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('mainMission20', dirty), [registerEditorDraftDirty]);
   const handleSideMission70DirtyChange = useCallback(
@@ -11047,6 +11059,51 @@ export function App({
     } finally { setIsStarmobilesStaging(false); }
     return accepted;
   };
+  const handleOpenStarBarrageWorkflow = async () => {
+    const session = getEditSessionForSection('starBarrage');
+    const signature = getEditSessionSignature(session);
+    const generation = starBarrageGenerationRef.current;
+    await runRetainedWorkflowLoad('starBarrage', setIsStarBarrageLoading,
+      () => bridge.loadStarBarrage({ paths: createProjectPaths(draftPaths), session }),
+      response => setStarBarrageWorkflow(response.workflow),
+      () => generation === starBarrageGenerationRef.current && signature === getEditSessionSignature(editSessionRef.current));
+  };
+
+  const handleStageStarBarrage = async (sourceRevision: string, updates: StarBarrageUpdate[]) => {
+    const activeSession = getEditSessionForSection('starBarrage');
+    if (!activeSession) return false;
+    let accepted = false;
+    starBarrageGenerationRef.current += 1;
+    setIsStarBarrageStaging(true);
+    prepareScopedEditorPanelAction('starBarrage');
+    try {
+      await runEditSessionMutation(async session => {
+        const response = await bridge.stageStarBarrage({ paths: createProjectPaths(draftPaths), session, sourceRevision, updates });
+        const matches = response.workflow.sourceRevision === sourceRevision &&
+          response.workflow.summary.availability === 'available' &&
+          (session === null || response.session.sessionId === session.sessionId) &&
+          updates.every(update => response.workflow.rows.some(row =>
+            row.id === update.rowId && row.speciesId === update.speciesId && row.formId === update.formId));
+        const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
+          diagnostics.push({ severity: 'error', domain: 'workflow.starBarrage',
+            code: 'KM-SV-STAR-BARRAGE-EDIT-INVALID', message: t('starBarrage.failed') });
+        }
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
+      }, response => {
+        setScopedEditorPanelDiagnostics('starBarrage', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setStarBarrageWorkflow(response.workflow);
+          setEditSessionSection('starBarrage');
+        }
+      }, activeSession);
+    } catch (error) {
+      setScopedEditorPanelDiagnostics('starBarrage', toBridgeDiagnostics(error));
+    } finally { setIsStarBarrageStaging(false); }
+    return accepted;
+  };
 
 
   const handleOpenMainMission20 = async () => {
@@ -13046,6 +13103,9 @@ export function App({
         case 'starmobiles':
           if (!currentState.starmobilesWorkflow) await handleOpenStarmobilesWorkflow();
           break;
+        case 'starBarrage':
+          if (!currentState.starBarrageWorkflow) await handleOpenStarBarrageWorkflow();
+          break;
         case 'mainMission20':
           if (!currentState.mainMission20Workflow) await handleOpenMainMission20();
           break;
@@ -13473,6 +13533,9 @@ export function App({
       case 'starmobiles':
         if (!starmobilesWorkflow && !isStarmobilesLoading) { markLazyLoadStarted(); void handleOpenStarmobilesWorkflow(); }
         break;
+      case 'starBarrage':
+        if (!starBarrageWorkflow && !isStarBarrageLoading) { markLazyLoadStarted(); void handleOpenStarBarrageWorkflow(); }
+        break;
       case 'mainMission20':
         if (!mainMission20Workflow && !isMainMission20Loading) {
           markLazyLoadStarted();
@@ -13749,6 +13812,7 @@ export function App({
     supportBoardWorkflow,
     snacksworthWorkflow,
     starmobilesWorkflow,
+    starBarrageWorkflow,
     titanSwapperWorkflow,
     mainMission20Workflow,
     sideMission70Workflow,
@@ -13796,6 +13860,7 @@ export function App({
     isSupportBoardLoading,
     isSnacksworthLoading,
     isStarmobilesLoading,
+    isStarBarrageLoading,
     isTitanSwapperLoading,
     isMainMission20Loading,
     isSideMission70Loading,
@@ -19126,6 +19191,7 @@ export function App({
       'supportBoard',
       'snacksworth',
       'starmobiles',
+      'starBarrage',
       'titanSwapper',
       'mainMission20',
       'sideMission70',
@@ -19195,6 +19261,7 @@ export function App({
       supportBoard: setIsSupportBoardLoading,
       snacksworth: setIsSnacksworthLoading,
       starmobiles: setIsStarmobilesLoading,
+      starBarrage: setIsStarBarrageLoading,
       titanSwapper: setIsTitanSwapperLoading,
       mainMission20: setIsMainMission20Loading,
       sideMission70: setIsSideMission70Loading,
@@ -19541,6 +19608,12 @@ export function App({
       reloadTasks.set('starmobiles', async () => {
         const response = await bridge.loadStarmobiles({ paths, session: getEditSessionForSection('starmobiles') });
         if (canCommitRefresh()) setStarmobilesWorkflow(response.workflow);
+      });
+    }
+    if (starBarrageWorkflow && refreshSections.has('starBarrage')) {
+      reloadTasks.set('starBarrage', async () => {
+        const response = await bridge.loadStarBarrage({ paths, session: getEditSessionForSection('starBarrage') });
+        if (canCommitRefresh()) setStarBarrageWorkflow(response.workflow);
       });
     }
     if (mainMission20Workflow && refreshSections.has('mainMission20')) {
@@ -21212,6 +21285,14 @@ export function App({
                 onStage={handleStageStarmobiles} onDirtyStateChange={handleStarmobilesDirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('starmobiles')} />
           ) : null}
+          {activeSection === 'starBarrage' ? (
+            isStarBarrageLoading && !starBarrageWorkflow ? <WorkflowLoadingPanel label={t('workbench.section.star-barrage.label')} /> :
+              <StarBarrageSection workflow={starBarrageWorkflow} isStaging={isStarBarrageStaging}
+                sessionId={getEditSessionForSection('starBarrage')?.sessionId ?? null} isEditStarting={isEditStarting}
+                onStartEditSession={handleStartEditSession} onCancelEditSession={requestCancelEditSession}
+                onStage={handleStageStarBarrage} onDirtyStateChange={handleStarBarrageDirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('starBarrage')} />
+          ) : null}
           {activeSection === 'mainMission20' ? (
             isMainMission20Loading && !mainMission20Workflow ? (
               <WorkflowLoadingPanel label={t('workbench.section.main-mission-20.label')} />
@@ -22418,6 +22499,7 @@ export function App({
                 supportBoardWorkflow,
                 snacksworthWorkflow,
                 starmobilesWorkflow,
+                starBarrageWorkflow,
                 titanSwapperWorkflow,
                 mainMission20Workflow,
                 sideMission70Workflow,
@@ -35773,6 +35855,7 @@ function formatPendingEditDomain(domain: string) {
     'workflow.supportBoard': 'Support Board',
     'workflow.snacksworth': 'Snacksworth',
     'workflow.starmobiles': 'Starmobiles',
+    'workflow.starBarrage': 'Star Barrage',
     'workflow.titan-swapper': 'Titan Swapper',
     'workflow.fashionUnlock': 'Fashion Unlock',
     'workflow.giftPokemon': 'Gift Pokemon',
@@ -35853,6 +35936,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.supportBoard': 'supportBoard',
     'workflow.snacksworth': 'snacksworth',
     'workflow.starmobiles': 'starmobiles',
+    'workflow.starBarrage': 'starBarrage',
     'workflow.titan-swapper': 'titanSwapper',
     'workflow.summaryStats': 'summaryStats',
     [svGameplaySettingsDomain]: 'gameplaySettings',
@@ -36427,6 +36511,21 @@ function getPendingEditDisplayDetails(
         recordLocalizationKey: editor === 'bbqRewards' ? 'blueberry.recordId' : unnamedRequest ? 'blueberry.unnamedRequest' : undefined,
         recordLocalizationParams: editor === 'bbqRewards' || unnamedRequest ? { id: edit.recordId ?? '' } : undefined,
         fieldLocalizationKey: `blueberry.field.${edit.field}`, newValueLabel: value });
+    }
+    case 'workflow.starBarrage': {
+      let option;
+      try {
+        const payload: unknown = JSON.parse(edit.newValue ?? '{}');
+        if (payload && typeof payload === 'object' && 'SpeciesId' in payload && 'FormId' in payload) {
+          const { SpeciesId, FormId } = payload;
+          option = context.starBarrageWorkflow?.options.find(candidate =>
+            candidate.speciesId === SpeciesId && candidate.formId === FormId);
+        }
+      } catch { /* Use the stored summary when the replacement cannot be read. */ }
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel, fieldLabel: 'Pokémon',
+        newValueLabel: option && (option.formId ? `${option.speciesLabel} (${option.formLabel})` : option.speciesLabel),
+      });
     }
     case 'workflow.starmobiles': {
       let value = '';
@@ -57799,6 +57898,7 @@ export type PendingEditContext = {
   supportBoardWorkflow?: BlueberryWorkflow | null;
   snacksworthWorkflow?: BlueberryWorkflow | null;
   starmobilesWorkflow?: StarmobilesWorkflow | null;
+  starBarrageWorkflow?: StarBarrageWorkflow | null;
   titanSwapperWorkflow?: TitanSwapperWorkflow | null;
   summaryStatsWorkflow?: SummaryStatsWorkflow | null;
   angeFightWorkflow: AngeFightWorkflow | null;

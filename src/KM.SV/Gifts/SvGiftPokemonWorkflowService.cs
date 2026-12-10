@@ -74,34 +74,9 @@ internal sealed class SvGiftPokemonWorkflowService
     ];
 
     private static readonly IReadOnlyList<SvGiftPokemonEditableFieldOption> NatureOptions =
-    [
-        new((int)global::SeikakuType.DEFAULT, "Default"),
-        new((int)global::SeikakuType.GANBARIYA, "Hardy"),
-        new((int)global::SeikakuType.SAMISIGARIYA, "Lonely"),
-        new((int)global::SeikakuType.YUUKAN, "Brave"),
-        new((int)global::SeikakuType.IJIPPARI, "Adamant"),
-        new((int)global::SeikakuType.YANTYA, "Naughty"),
-        new((int)global::SeikakuType.ZUBUTOI, "Bold"),
-        new((int)global::SeikakuType.SUNAO, "Docile"),
-        new((int)global::SeikakuType.NONKI, "Relaxed"),
-        new((int)global::SeikakuType.WANPAKU, "Impish"),
-        new((int)global::SeikakuType.NOUTENKI, "Lax"),
-        new((int)global::SeikakuType.OKUBYOU, "Timid"),
-        new((int)global::SeikakuType.SEKKATI, "Hasty"),
-        new((int)global::SeikakuType.MAJIME, "Serious"),
-        new((int)global::SeikakuType.YOUKI, "Jolly"),
-        new((int)global::SeikakuType.MUJYAKI, "Naive"),
-        new((int)global::SeikakuType.HIKAEME, "Modest"),
-        new((int)global::SeikakuType.OTTORI, "Mild"),
-        new((int)global::SeikakuType.REISEI, "Quiet"),
-        new((int)global::SeikakuType.TEREYA, "Bashful"),
-        new((int)global::SeikakuType.UKKARIYA, "Rash"),
-        new((int)global::SeikakuType.ODAYAKA, "Calm"),
-        new((int)global::SeikakuType.OTONASII, "Gentle"),
-        new((int)global::SeikakuType.NAMAIKI, "Sassy"),
-        new((int)global::SeikakuType.SINNTYOU, "Careful"),
-        new((int)global::SeikakuType.KIMAGURE, "Quirky"),
-    ];
+        Enum.GetValues<global::SeikakuType>()
+            .Select(value => new SvGiftPokemonEditableFieldOption((int)value, SvLabels.Nature(value)))
+            .ToArray();
 
     private static readonly IReadOnlyList<SvGiftPokemonEditableFieldOption> TeraTypeOptions =
     [

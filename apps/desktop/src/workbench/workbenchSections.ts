@@ -14,6 +14,7 @@ export const workbenchSections = [
   'supportBoard',
   'snacksworth',
   'starmobiles',
+  'starBarrage',
   'titanSwapper',
   'summaryStats',
   'trainerPools',
