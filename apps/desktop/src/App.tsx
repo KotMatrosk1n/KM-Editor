@@ -6,7 +6,7 @@ import { learnsetDraftsEqual, projectLearnsetDraftRows, replaceLearnsetDraftReco
 import { LearnsetClipboardActions } from './features/pokemon/LearnsetClipboardActions';
 import { InteractiveTableRow, VirtualTableBody } from './components/VirtualTable';
 import { EditorLayoutScope, RecordEditorWorkspace, EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, SectionedEditorWorkspace } from './components/SectionedEditorWorkspace';
-import { MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
+import { MoveBossHitBehavior, MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
 import { EditorDetailGroup, EditorDetailValue, PokemonDetailsStats, EditorFieldGroup } from './components/EditorRecordDetails';
 import { EditorRecordTable } from './components/EditorRecordTable';
 import { SpeciesDataMatrix, useSpeciesFieldFinder } from './components/SpeciesDataMatrix';
@@ -517,13 +517,17 @@ import { type TrainerWhiteoutWorkflow, type TrainerWhiteoutChange } from './brid
 import { BlueberrySection } from './features/blueberry/BlueberrySection';
 import { type BlueberryUpdate, type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { StarmobilesSection } from './features/starmobiles/StarmobilesSection';
+import { StarBarrageSection } from './features/star-barrage/StarBarrageSection';
 import { MissionPokemonSection } from './features/main-missions/MissionPokemonSection';
 import { mainMission20SlotIdSchema, readMainMission20PendingPokemon, sameMainMission20Pokemon,
   type MainMission20Update, type MainMission20Workflow } from './bridge/mainMission20Contracts';
+import type { StageTitleCardRequest } from './bridge/titleCardContracts';
+import { TitleCardSection } from './features/title-card/TitleCardSection';
 import { sideMission70SlotIdSchema, type SideMission70Update, type SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
 import { type StarmobileUpdate, type StarmobilesWorkflow } from './bridge/starmobilesContracts';
+import { type StarBarrageUpdate, type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import { type TitanSwapperUpdate, type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { pokemonTypeOptions } from './pokemonTypeOptions';
@@ -3228,9 +3232,11 @@ export function App({
   const supportBoardWorkflow = useWorkbenchStore(state => state.supportBoardWorkflow);
   const snacksworthWorkflow = useWorkbenchStore(state => state.snacksworthWorkflow);
   const starmobilesWorkflow = useWorkbenchStore(state => state.starmobilesWorkflow);
+  const starBarrageWorkflow = useWorkbenchStore(state => state.starBarrageWorkflow);
   const titanSwapperWorkflow = useWorkbenchStore(state => state.titanSwapperWorkflow);
   const mainMission20Workflow = useWorkbenchStore(state => state.mainMission20Workflow);
   const sideMission70Workflow = useWorkbenchStore(state => state.sideMission70Workflow);
+  const titleCardWorkflow = useWorkbenchStore(state => state.titleCardWorkflow);
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
   const restoreMissingPokemonWorkflow = useWorkbenchStore(state => state.restoreMissingPokemonWorkflow);
@@ -3254,9 +3260,11 @@ export function App({
   const setSupportBoardWorkflow = useWorkbenchStore(state => state.setSupportBoardWorkflow);
   const setSnacksworthWorkflow = useWorkbenchStore(state => state.setSnacksworthWorkflow);
   const setStarmobilesWorkflow = useWorkbenchStore(state => state.setStarmobilesWorkflow);
+  const setStarBarrageWorkflow = useWorkbenchStore(state => state.setStarBarrageWorkflow);
   const setTitanSwapperWorkflow = useWorkbenchStore(state => state.setTitanSwapperWorkflow);
   const setMainMission20Workflow = useWorkbenchStore(state => state.setMainMission20Workflow);
   const setSideMission70Workflow = useWorkbenchStore(state => state.setSideMission70Workflow);
+  const setTitleCardWorkflow = useWorkbenchStore(state => state.setTitleCardWorkflow);
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
   const setShakingTreesWorkflow = useWorkbenchStore(state => state.setShakingTreesWorkflow);
@@ -3274,9 +3282,11 @@ export function App({
   const [isSupportBoardLoading, setIsSupportBoardLoading] = useState(false);
   const [isSnacksworthLoading, setIsSnacksworthLoading] = useState(false);
   const [isStarmobilesLoading, setIsStarmobilesLoading] = useState(false);
+  const [isStarBarrageLoading, setIsStarBarrageLoading] = useState(false);
   const [isTitanSwapperLoading, setIsTitanSwapperLoading] = useState(false);
   const [isMainMission20Loading, setIsMainMission20Loading] = useState(false);
   const [isSideMission70Loading, setIsSideMission70Loading] = useState(false);
+  const [isTitleCardLoading, setIsTitleCardLoading] = useState(false);
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
   const [isShakingTreesLoading, setIsShakingTreesLoading] = useState(false);
@@ -3294,9 +3304,11 @@ export function App({
   const [isSupportBoardStaging, setIsSupportBoardStaging] = useState(false);
   const [isSnacksworthStaging, setIsSnacksworthStaging] = useState(false);
   const [isStarmobilesStaging, setIsStarmobilesStaging] = useState(false);
+  const [isStarBarrageStaging, setIsStarBarrageStaging] = useState(false);
   const [isTitanSwapperStaging, setIsTitanSwapperStaging] = useState(false);
   const [isMainMission20Staging, setIsMainMission20Staging] = useState(false);
   const [isSideMission70Staging, setIsSideMission70Staging] = useState(false);
+  const [isTitleCardStaging, setIsTitleCardStaging] = useState(false);
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
   const [isShakingTreesStaging, setIsShakingTreesStaging] = useState(false);
@@ -3314,6 +3326,7 @@ export function App({
   const supportBoardGenerationRef = useRef(0);
   const snacksworthGenerationRef = useRef(0);
   const starmobilesGenerationRef = useRef(0);
+  const starBarrageGenerationRef = useRef(0);
   const titanSwapperGenerationRef = useRef(0);
   const summaryStatsGenerationRef = useRef(0);
   const marnieBoostsGenerationRef = useRef(0);
@@ -4168,9 +4181,11 @@ export function App({
           supportBoardWorkflow,
           snacksworthWorkflow,
           starmobilesWorkflow,
+          starBarrageWorkflow,
           titanSwapperWorkflow,
           mainMission20Workflow,
           sideMission70Workflow,
+          titleCardWorkflow,
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
           restoreMissingPokemonWorkflow,
@@ -4232,9 +4247,11 @@ export function App({
       supportBoardWorkflow,
       snacksworthWorkflow,
       starmobilesWorkflow,
+      starBarrageWorkflow,
       titanSwapperWorkflow,
       mainMission20Workflow,
       sideMission70Workflow,
+      titleCardWorkflow,
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
       restoreMissingPokemonWorkflow,
@@ -4363,9 +4380,11 @@ export function App({
     supportBoardWorkflow,
     snacksworthWorkflow,
     starmobilesWorkflow,
+    starBarrageWorkflow,
     titanSwapperWorkflow,
     mainMission20Workflow,
     sideMission70Workflow,
+    titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     restoreMissingPokemonWorkflow,
@@ -4530,10 +4549,14 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('snacksworth', dirty), [registerEditorDraftDirty]);
   const handleStarmobilesDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('starmobiles', dirty), [registerEditorDraftDirty]);
+  const handleStarBarrageDirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('starBarrage', dirty), [registerEditorDraftDirty]);
   const handleMainMission20DirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('mainMission20', dirty), [registerEditorDraftDirty]);
   const handleSideMission70DirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('sideMission70', dirty), [registerEditorDraftDirty]);
+  const handleTitleCardDirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('titleCard', dirty), [registerEditorDraftDirty]);
   const handleTitanSwapperDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('titanSwapper', dirty), [registerEditorDraftDirty]);
   const handleSummaryStatsDirtyChange = useCallback(
@@ -11047,6 +11070,51 @@ export function App({
     } finally { setIsStarmobilesStaging(false); }
     return accepted;
   };
+  const handleOpenStarBarrageWorkflow = async () => {
+    const session = getEditSessionForSection('starBarrage');
+    const signature = getEditSessionSignature(session);
+    const generation = starBarrageGenerationRef.current;
+    await runRetainedWorkflowLoad('starBarrage', setIsStarBarrageLoading,
+      () => bridge.loadStarBarrage({ paths: createProjectPaths(draftPaths), session }),
+      response => setStarBarrageWorkflow(response.workflow),
+      () => generation === starBarrageGenerationRef.current && signature === getEditSessionSignature(editSessionRef.current));
+  };
+
+  const handleStageStarBarrage = async (sourceRevision: string, updates: StarBarrageUpdate[]) => {
+    const activeSession = getEditSessionForSection('starBarrage');
+    if (!activeSession) return false;
+    let accepted = false;
+    starBarrageGenerationRef.current += 1;
+    setIsStarBarrageStaging(true);
+    prepareScopedEditorPanelAction('starBarrage');
+    try {
+      await runEditSessionMutation(async session => {
+        const response = await bridge.stageStarBarrage({ paths: createProjectPaths(draftPaths), session, sourceRevision, updates });
+        const matches = response.workflow.sourceRevision === sourceRevision &&
+          response.workflow.summary.availability === 'available' &&
+          (session === null || response.session.sessionId === session.sessionId) &&
+          updates.every(update => response.workflow.rows.some(row =>
+            row.id === update.rowId && row.speciesId === update.speciesId && row.formId === update.formId));
+        const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
+          diagnostics.push({ severity: 'error', domain: 'workflow.starBarrage',
+            code: 'KM-SV-STAR-BARRAGE-EDIT-INVALID', message: t('starBarrage.failed') });
+        }
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
+      }, response => {
+        setScopedEditorPanelDiagnostics('starBarrage', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setStarBarrageWorkflow(response.workflow);
+          setEditSessionSection('starBarrage');
+        }
+      }, activeSession);
+    } catch (error) {
+      setScopedEditorPanelDiagnostics('starBarrage', toBridgeDiagnostics(error));
+    } finally { setIsStarBarrageStaging(false); }
+    return accepted;
+  };
 
 
   const handleOpenMainMission20 = async () => {
@@ -11101,6 +11169,54 @@ export function App({
       () => bridge.loadSideMission70({ paths: createProjectPaths(draftPaths) }),
       response => setSideMission70Workflow(response.workflow));
   };
+  const handleOpenTitleCard = async () => {
+    await runRetainedWorkflowLoad('titleCard', setIsTitleCardLoading,
+      () => bridge.loadTitleCard({ paths: createProjectPaths(draftPaths) }),
+      response => setTitleCardWorkflow(response.workflow));
+  };
+
+  const handleStageTitleCard = async (change: Omit<StageTitleCardRequest, 'paths' | 'session'>) => {
+    const section = 'titleCard';
+    const domain = 'workflow.title-card';
+    const activeSession = getEditSessionForSection(section);
+    const card = titleCardWorkflow?.card;
+    if (!activeSession || !card || card.revision !== change.sourceRevision) return false;
+
+    let accepted = false;
+    setIsTitleCardStaging(true);
+    prepareScopedEditorPanelAction(section);
+    try {
+      await runEditSessionMutation(async session => {
+        const stageSession = session ?? activeSession;
+        const response = await bridge.stageTitleCard({
+          ...change, paths: createProjectPaths(draftPaths), session: stageSession
+        });
+        const edit = response.session.pendingEdits.find(item => item.domain === domain && item.recordId === 'opening-title');
+        const value = change.text === null ? '' : change.text + '\n' + change.mask;
+        const restoredOriginal = change.text === null && card.isOriginal;
+        const matches = response.session.sessionId === stageSession.sessionId &&
+          (restoredOriginal ? !edit : edit?.owner === card.revision && edit.newValue === value);
+        const diagnostics = [...response.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
+          diagnostics.push({ severity: 'error', domain, code: 'KM-ZA-TITLE-CARD-STAGE-RESPONSE',
+            message: t('titleCard.stageFailed') });
+        }
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { diagnostics, didSucceed, session: didSucceed ? response.session : stageSession };
+      }, response => {
+        setScopedEditorPanelDiagnostics(section, response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setEditSessionSection(section);
+        }
+      }, activeSession);
+    } catch (error) {
+      setScopedEditorPanelDiagnostics(section, toBridgeDiagnostics(error));
+    } finally {
+      setIsTitleCardStaging(false);
+    }
+    return accepted;
+  };
 
   const handleStageSideMission70 = async (sourceRevision: string, updates: SideMission70Update[]) => {
     const activeSession = getEditSessionForSection('sideMission70');
@@ -11120,7 +11236,8 @@ export function App({
             const staged = response.session.pendingEdits.find(edit => edit.domain === 'workflow.side-mission-70'
               && edit.owner === sourceRevision && edit.recordId === update.slotId);
             const slot = sideMission70Workflow.slots.find(slot => slot.id === update.slotId);
-            return sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
+            return (!slot?.needsSceneSync || Boolean(staged)) &&
+              sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
           });
         const diagnostics = [...response.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
@@ -13045,11 +13162,17 @@ export function App({
         case 'starmobiles':
           if (!currentState.starmobilesWorkflow) await handleOpenStarmobilesWorkflow();
           break;
+        case 'starBarrage':
+          if (!currentState.starBarrageWorkflow) await handleOpenStarBarrageWorkflow();
+          break;
         case 'mainMission20':
           if (!currentState.mainMission20Workflow) await handleOpenMainMission20();
           break;
         case 'sideMission70':
           if (!currentState.sideMission70Workflow) await handleOpenSideMission70();
+          break;
+        case 'titleCard':
+          if (!currentState.titleCardWorkflow) await handleOpenTitleCard();
           break;
         case 'titanSwapper':
           if (!currentState.titanSwapperWorkflow) await handleOpenTitanSwapperWorkflow();
@@ -13472,6 +13595,9 @@ export function App({
       case 'starmobiles':
         if (!starmobilesWorkflow && !isStarmobilesLoading) { markLazyLoadStarted(); void handleOpenStarmobilesWorkflow(); }
         break;
+      case 'starBarrage':
+        if (!starBarrageWorkflow && !isStarBarrageLoading) { markLazyLoadStarted(); void handleOpenStarBarrageWorkflow(); }
+        break;
       case 'mainMission20':
         if (!mainMission20Workflow && !isMainMission20Loading) {
           markLazyLoadStarted();
@@ -13482,6 +13608,12 @@ export function App({
         if (!sideMission70Workflow && !isSideMission70Loading) {
           markLazyLoadStarted();
           void handleOpenSideMission70();
+        }
+        break;
+      case 'titleCard':
+        if (!titleCardWorkflow && !isTitleCardLoading) {
+          markLazyLoadStarted();
+          void handleOpenTitleCard();
         }
         break;
       case 'titanSwapper':
@@ -13748,9 +13880,11 @@ export function App({
     supportBoardWorkflow,
     snacksworthWorkflow,
     starmobilesWorkflow,
+    starBarrageWorkflow,
     titanSwapperWorkflow,
     mainMission20Workflow,
     sideMission70Workflow,
+    titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     restoreMissingPokemonWorkflow,
@@ -13795,9 +13929,11 @@ export function App({
     isSupportBoardLoading,
     isSnacksworthLoading,
     isStarmobilesLoading,
+    isStarBarrageLoading,
     isTitanSwapperLoading,
     isMainMission20Loading,
     isSideMission70Loading,
+    isTitleCardLoading,
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
     isRestorationLoading,
@@ -19125,9 +19261,11 @@ export function App({
       'supportBoard',
       'snacksworth',
       'starmobiles',
+      'starBarrage',
       'titanSwapper',
       'mainMission20',
       'sideMission70',
+      'titleCard',
       'summaryStats',
       'marnieBoosts',
       'shakingTrees',
@@ -19194,9 +19332,11 @@ export function App({
       supportBoard: setIsSupportBoardLoading,
       snacksworth: setIsSnacksworthLoading,
       starmobiles: setIsStarmobilesLoading,
+      starBarrage: setIsStarBarrageLoading,
       titanSwapper: setIsTitanSwapperLoading,
       mainMission20: setIsMainMission20Loading,
       sideMission70: setIsSideMission70Loading,
+      titleCard: setIsTitleCardLoading,
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
       shakingTrees: setIsShakingTreesLoading,
@@ -19542,6 +19682,12 @@ export function App({
         if (canCommitRefresh()) setStarmobilesWorkflow(response.workflow);
       });
     }
+    if (starBarrageWorkflow && refreshSections.has('starBarrage')) {
+      reloadTasks.set('starBarrage', async () => {
+        const response = await bridge.loadStarBarrage({ paths, session: getEditSessionForSection('starBarrage') });
+        if (canCommitRefresh()) setStarBarrageWorkflow(response.workflow);
+      });
+    }
     if (mainMission20Workflow && refreshSections.has('mainMission20')) {
       reloadTasks.set('mainMission20', async () => {
         const response = await bridge.loadMainMission20({ paths });
@@ -19552,6 +19698,12 @@ export function App({
       reloadTasks.set('sideMission70', async () => {
         const response = await bridge.loadSideMission70({ paths });
         if (canCommitRefresh()) setSideMission70Workflow(response.workflow);
+      });
+    }
+    if (titleCardWorkflow && refreshSections.has('titleCard')) {
+      reloadTasks.set('titleCard', async () => {
+        const response = await bridge.loadTitleCard({ paths });
+        if (canCommitRefresh()) setTitleCardWorkflow(response.workflow);
       });
     }
     if (titanSwapperWorkflow && refreshSections.has('titanSwapper')) {
@@ -20036,6 +20188,7 @@ export function App({
     Boolean(angeFightWorkflow) ||
     Boolean(mainMission20Workflow) ||
     Boolean(sideMission70Workflow) ||
+    Boolean(titleCardWorkflow) ||
     Boolean(fairyGymBoostsWorkflow) ||
     Boolean(fashionCatalogWorkflow) ||
     Boolean(fashionUnlockWorkflow) ||
@@ -20751,6 +20904,7 @@ export function App({
               isAngeFightLoading={isAngeFightLoading}
               isMainMission20Loading={isMainMission20Loading}
               isSideMission70Loading={isSideMission70Loading}
+              isTitleCardLoading={isTitleCardLoading}
               isExeFsPatchLoading={isExeFsPatchLoading}
               isRoyalCandyLoading={isRoyalCandyLoading}
               isStartingItemsLoading={isStartingItemsLoading}
@@ -20799,6 +20953,7 @@ export function App({
               onOpenAngeFightWorkflow={() => void handleNavigateSection('angeFight')}
               onOpenMainMission20={() => void handleNavigateSection('mainMission20')}
               onOpenSideMission70={() => void handleNavigateSection('sideMission70')}
+              onOpenTitleCard={() => void handleNavigateSection('titleCard')}
               onOpenItemsWorkflow={() => void handleNavigateSection('items')}
               onOpenMovesWorkflow={() => void handleNavigateSection('moves')}
               onOpenPokemonWorkflow={() => void handleNavigateSection('pokemon')}
@@ -21211,6 +21366,14 @@ export function App({
                 onStage={handleStageStarmobiles} onDirtyStateChange={handleStarmobilesDirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('starmobiles')} />
           ) : null}
+          {activeSection === 'starBarrage' ? (
+            isStarBarrageLoading && !starBarrageWorkflow ? <WorkflowLoadingPanel label={t('workbench.section.star-barrage.label')} /> :
+              <StarBarrageSection workflow={starBarrageWorkflow} isStaging={isStarBarrageStaging}
+                sessionId={getEditSessionForSection('starBarrage')?.sessionId ?? null} isEditStarting={isEditStarting}
+                onStartEditSession={handleStartEditSession} onCancelEditSession={requestCancelEditSession}
+                onStage={handleStageStarBarrage} onDirtyStateChange={handleStarBarrageDirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('starBarrage')} />
+          ) : null}
           {activeSection === 'mainMission20' ? (
             isMainMission20Loading && !mainMission20Workflow ? (
               <WorkflowLoadingPanel label={t('workbench.section.main-mission-20.label')} />
@@ -21244,6 +21407,24 @@ export function App({
                 onStage={handleStageSideMission70}
                 onDirtyStateChange={handleSideMission70DirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission70')}
+              />
+            )
+          ) : null}
+          {activeSection === 'titleCard' ? (
+            isTitleCardLoading && !titleCardWorkflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.title-card.label')} />
+            ) : (
+              <TitleCardSection
+                key={getEditSessionForSection('titleCard')?.sessionId ?? 'viewing'}
+                workflow={titleCardWorkflow}
+                session={getEditSessionForSection('titleCard')}
+                isEditStarting={isEditStarting}
+                isStaging={isTitleCardStaging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={handleStageTitleCard}
+                onDirtyStateChange={handleTitleCardDirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('titleCard')}
               />
             )
           ) : null}
@@ -22417,6 +22598,7 @@ export function App({
                 supportBoardWorkflow,
                 snacksworthWorkflow,
                 starmobilesWorkflow,
+                starBarrageWorkflow,
                 titanSwapperWorkflow,
                 mainMission20Workflow,
                 sideMission70Workflow,
@@ -29544,18 +29726,12 @@ function SelectedMovePanel({
     recordValue: move?.moveId ?? null,
     section: 'moves'
   });
-  const selectedRuntimeEffectCategory = selectedRuntimeView?.battleRow
-    ? (() => {
-        const field = `battle.${selectedRuntimeView.variant}.effectCategory`;
-        const draft = moveDrafts[field]?.trim();
-        const value = draft ? Number(draft) : selectedRuntimeView.battleRow.effectCategory;
-        return Number.isFinite(value) ? value : selectedRuntimeView.battleRow.effectCategory;
-      })()
-    : null;
-  const selectedRuntimeStatRecipient =
-    move && selectedRuntimeEffectCategory !== null
-      ? getMoveRuntimeStatRecipient(selectedRuntimeEffectCategory, move.targetName)
-      : null;
+  const moveGame = ordinaryDraftProject?.game;
+  const isScarletVioletMove = moveGame === 'scarlet' || moveGame === 'violet';
+  const statChangeTargetFieldName = isScarletVioletMove ? 'quality'
+    : moveGame === 'za' ? `battle.${selectedRuntimeVariant}.effectCategory`
+      : undefined;
+  const statChangeTargetField = moveFields.find((field) => field.field === statChangeTargetFieldName);
   const moveDraftContext = useMemo<DraftStateContext | undefined>(
     () =>
       move
@@ -29653,7 +29829,11 @@ function SelectedMovePanel({
     ? formatMoveRuntimeRowStatus(selectedRuntimeView, t)
     : null;
 
-  const renderMoveField = (move: MoveRecord, field: NumericEditableField): MoveFieldControl => {
+  const renderMoveField = (
+    move: MoveRecord,
+    field: NumericEditableField,
+    presentation?: { id: string; label: string; help: string }
+  ): MoveFieldControl => {
     const currentValue = getEditableMoveFieldValue(move, field.field);
     const draftValue = moveDrafts[field.field] ?? '';
     const draftState = getTrainerFieldDraftState(
@@ -29710,18 +29890,19 @@ function SelectedMovePanel({
           : ordinaryDraftProject?.game === 'scarlet' || ordinaryDraftProject?.game === 'violet' ? 'sv' : 'swsh'}
         helpText={
           playerDamageAttackId === null
-            ? getLocalizedMoveEditableFieldHelp(field, t, move.hasRuntimeData)
+            ? presentation?.help ?? getLocalizedMoveEditableFieldHelp(field, t, move.hasRuntimeData)
             : t('moves.playerDamage.fieldHelp', {
                 attackId: playerDamageAttackId,
                 maximum: field.maximumValue ?? 999,
                 minimum: field.minimumValue ?? 0
               })
         }
-        idPrefix="move-field"
+        idPrefix={presentation?.id ?? 'move-field'}
+        isFiniteCatalog={presentation !== undefined}
         wrapSelectedValue
         labelText={
           playerDamageAttackId === null
-            ? formatLocalizedMoveEditableFieldLabel(field, t, move.hasRuntimeData)
+            ? presentation?.label ?? formatLocalizedMoveEditableFieldLabel(field, t, move.hasRuntimeData)
             : t('moves.playerDamage.fieldLabel', {
                 attackId: playerDamageAttackId
               })
@@ -29752,7 +29933,7 @@ function SelectedMovePanel({
       />
     );
     return {
-      id: field.field,
+      id: presentation?.id ?? field.field,
       changed: effectiveDraftState.isChanged,
       invalid: !effectiveDraftState.isValid,
       input: playerDamageRow && playerDamageDescriptorId ? (
@@ -29763,6 +29944,43 @@ function SelectedMovePanel({
         </div>
       ) : fieldControl
     };
+  };
+
+  const renderStatChangeTarget = (move: MoveRecord, field: NumericEditableField) => {
+    const options = [
+      { value: 6, label: t('moves.statRecipient.hitTargets') },
+      { value: 7, label: t('moves.statRecipient.user') }
+    ];
+    const currentValue = getEditableMoveFieldValue(move, field.field);
+    const draft = getTrainerFieldDraftState(moveDrafts[field.field] ?? '', currentValue, field, moveDraftContext);
+    const existingValues = new Set([
+      currentValue,
+      baselineValues?.[field.field] ?? null,
+      draft.normalizedValue === null ? null : Number(draft.normalizedValue)
+    ]);
+    const otherOptions: EditableFieldOption[] = [];
+    for (const value of existingValues) {
+      if (value === null || options.some((option) => option.value === value)) continue;
+      const recipient = isScarletVioletMove ? null : getMoveRuntimeStatRecipient(value, move.targetName);
+      const label = recipient?.kind === 'move-target'
+        ? t('moves.statRecipient.moveTarget', { target: translateLiteral(recipient.targetName) })
+        : t('moves.statRecipient.scripted');
+      otherOptions.push({ value, label });
+    }
+
+    return renderMoveField(move, {
+      ...field,
+      options: [...options, ...otherOptions.map((option) => ({
+        ...option,
+        label: otherOptions.some((other) => other.value !== option.value && other.label === option.label)
+          ? field.options.find((other) => other.value === option.value)?.label ?? `${option.label} (${option.value})`
+          : option.label
+      }))]
+    }, {
+      id: 'move-stat-change-target',
+      label: t('moves.statRecipient.label'),
+      help: t('moves.statRecipient.help')
+    });
   };
 
   const availability = move
@@ -29780,7 +29998,9 @@ function SelectedMovePanel({
       const isConventionalEffectsGroup = group.group === 'Conventional Effects';
       const isRuntimeBehaviorGroup = group.group === 'Runtime Behavior';
       const isRuntimeEffectsGroup = group.group === 'Runtime Effects';
-      const isRuntimeStatChangesGroup = group.group === 'Runtime Stat Changes';
+      const isStatChangeTargetGroup = isScarletVioletMove
+        ? group.group === 'Stat Changes'
+        : group.group === 'Runtime Stat Changes';
       const supportsSwShAllStats =
         (ordinaryDraftProject?.game === 'sword' || ordinaryDraftProject?.game === 'shield') &&
         group.group === 'Stat Changes' &&
@@ -29861,26 +30081,22 @@ function SelectedMovePanel({
             />
           </>
         ) : null}
-        {isRuntimeStatChangesGroup && selectedRuntimeStatRecipient ? (
-          <p className="field-note move-runtime-behavior-note">
-            <strong>{t('moves.statRecipient.label')}:</strong>{' '}
-            {selectedRuntimeStatRecipient.kind === 'user'
-              ? t('moves.statRecipient.user')
-              : selectedRuntimeStatRecipient.kind === 'hit-targets'
-                ? t('moves.statRecipient.hitTargets')
-                : selectedRuntimeStatRecipient.kind === 'move-target'
-                  ? t('moves.statRecipient.moveTarget', {
-                      target: translateLiteral(selectedRuntimeStatRecipient.targetName)
-                    })
-                  : t('moves.statRecipient.scripted')}{' '}
-            {t('moves.statRecipient.help')}
-          </p>
-        ) : null}
       </>;
       const destination = flagGroup ? flags
         : group.group.startsWith('Advanced ') || ['Advanced / Raw', 'Move Data'].includes(group.group) ? advanced
         : ['Core Stats', 'Targeting', 'Runtime Core', 'Timing'].includes(group.group) ? core : effects;
-      destination.push({ label, layout, notice, help: localizedMoveGroupHelp, fields: group.fields.map(field => renderMoveField(move, field)) });
+      destination.push({
+        label, layout, notice, help: localizedMoveGroupHelp,
+        fields: [
+          ...(isStatChangeTargetGroup && statChangeTargetField
+            ? [renderStatChangeTarget(move, statChangeTargetField)]
+            : []),
+          ...group.fields.map(field => renderMoveField(move, field))
+        ],
+        footer: group.fields.some(field => field.field === 'battle.2.power') ? (
+          <MoveBossHitBehavior key={move.moveId} moveId={move.moveId} />
+        ) : null
+      });
     }
   }
 
@@ -33132,6 +33348,12 @@ function SelectedTrainerPanel({
       </EditorWorkspaceHeader> : null}
       {trainer ? <EditorWorkspaceSection id="details" label={t('editorSections.details')}>
           <TrainerSourceRows paths={projectPaths} provenance={trainer.provenance} />
+          {editorFamily === 'za' && trainer.location && trainer.location !== `Trainer ${trainer.trainerId}` ? (
+            <details className="trainer-disclosure" key={trainer.trainerId}>
+              <summary>{t('za.trainers.recordId')}</summary>
+              <code className="trainer-record-id" data-localization-ignore="true">{trainer.location}</code>
+            </details>
+          ) : null}
           {editorFamily === 'za' && trainer.zaSharedRivalRoster === true ? (
             <section
               aria-labelledby="za-shared-rival-roster-heading"
@@ -33143,10 +33365,6 @@ function SelectedTrainerPanel({
                   <h3 id="za-shared-rival-roster-heading">
                     {t('za.trainers.sharedRival.title')}
                   </h3>
-                  <p>
-                    <strong>{t('za.trainers.sharedRival.recordIdLabel')}</strong>{' '}
-                    <code data-localization-ignore="true">{trainer.location}</code>
-                  </p>
                 </div>
               </div>
               <div className="za-shared-rival-notice-facts">
@@ -35736,6 +35954,7 @@ function formatPendingEditDomain(domain: string) {
     'workflow.supportBoard': 'Support Board',
     'workflow.snacksworth': 'Snacksworth',
     'workflow.starmobiles': 'Starmobiles',
+    'workflow.starBarrage': 'Star Barrage',
     'workflow.titan-swapper': 'Titan Swapper',
     'workflow.fashionUnlock': 'Fashion Unlock',
     'workflow.giftPokemon': 'Gift Pokemon',
@@ -35786,6 +36005,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.angeFight': 'angeFight',
     'workflow.main-mission-20': 'mainMission20',
     'workflow.side-mission-70': 'sideMission70',
+    'workflow.title-card': 'titleCard',
     'workflow.bagHook': 'bagHook',
     'workflow.battleCafeRewards': 'battleCafeRewards',
     'workflow.behavior': 'behavior',
@@ -35816,6 +36036,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.supportBoard': 'supportBoard',
     'workflow.snacksworth': 'snacksworth',
     'workflow.starmobiles': 'starmobiles',
+    'workflow.starBarrage': 'starBarrage',
     'workflow.titan-swapper': 'titanSwapper',
     'workflow.summaryStats': 'summaryStats',
     [svGameplaySettingsDomain]: 'gameplaySettings',
@@ -36110,6 +36331,15 @@ function getPendingEditDisplayDetails(
         recordLabel: entry?.label
       });
     }
+    case 'workflow.title-card':
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel,
+        recordLabel: 'Title Card',
+        recordLocalizationKey: 'workbench.section.title-card.label',
+        fieldLocalizationKey: 'titleCard.lettering',
+        newValueLabel: edit.newValue ? edit.newValue.split('\n', 1)[0] : 'Restore original',
+        newValueLocalizationKey: edit.newValue ? undefined : 'titleCard.restore'
+      });
     case 'workflow.main-mission-20':
     case 'workflow.side-mission-70': {
       const isSideMission = edit.domain === 'workflow.side-mission-70';
@@ -36390,6 +36620,21 @@ function getPendingEditDisplayDetails(
         recordLocalizationKey: editor === 'bbqRewards' ? 'blueberry.recordId' : unnamedRequest ? 'blueberry.unnamedRequest' : undefined,
         recordLocalizationParams: editor === 'bbqRewards' || unnamedRequest ? { id: edit.recordId ?? '' } : undefined,
         fieldLocalizationKey: `blueberry.field.${edit.field}`, newValueLabel: value });
+    }
+    case 'workflow.starBarrage': {
+      let option;
+      try {
+        const payload: unknown = JSON.parse(edit.newValue ?? '{}');
+        if (payload && typeof payload === 'object' && 'SpeciesId' in payload && 'FormId' in payload) {
+          const { SpeciesId, FormId } = payload;
+          option = context.starBarrageWorkflow?.options.find(candidate =>
+            candidate.speciesId === SpeciesId && candidate.formId === FormId);
+        }
+      } catch { /* Use the stored summary when the replacement cannot be read. */ }
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel, fieldLabel: 'Pokémon',
+        newValueLabel: option && (option.formId ? `${option.speciesLabel} (${option.formLabel})` : option.speciesLabel),
+      });
     }
     case 'workflow.starmobiles': {
       let value = '';
@@ -38571,6 +38816,7 @@ function GiftPokemonDraftField({
   helpGame,
   helpText,
   idPrefix = 'pokemon-instance',
+  isFiniteCatalog,
   labelText,
   onChange,
   preservedValue,
@@ -38590,6 +38836,7 @@ function GiftPokemonDraftField({
   helpGame?: FieldHelpGame;
   helpText?: string;
   idPrefix?: string;
+  isFiniteCatalog?: boolean;
   labelText?: string;
   onChange: (value: string) => void;
   preservedValue?: number | null;
@@ -38667,6 +38914,7 @@ function GiftPokemonDraftField({
           data-km-source-site="gift-pokemon-draft-catalog-option"
           disabled={effectiveDisabled}
           id={inputId}
+          isFiniteCatalog={isFiniteCatalog}
           onChange={onChange}
           options={addCurrentPokemonFieldOption(
             optionsWithPreservedValue,
@@ -57759,6 +58007,7 @@ export type PendingEditContext = {
   supportBoardWorkflow?: BlueberryWorkflow | null;
   snacksworthWorkflow?: BlueberryWorkflow | null;
   starmobilesWorkflow?: StarmobilesWorkflow | null;
+  starBarrageWorkflow?: StarBarrageWorkflow | null;
   titanSwapperWorkflow?: TitanSwapperWorkflow | null;
   summaryStatsWorkflow?: SummaryStatsWorkflow | null;
   angeFightWorkflow: AngeFightWorkflow | null;

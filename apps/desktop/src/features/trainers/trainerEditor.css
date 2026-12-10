@@ -68,6 +68,13 @@
   cursor: pointer;
 }
 
+.trainer-record-id {
+  display: block;
+  padding-block-start: 8px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .trainer-disclosure .trainer-header-values {
   padding-block-start: 8px;
 }

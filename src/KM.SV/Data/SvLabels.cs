@@ -114,6 +114,37 @@ internal static class SvLabels
         return abilityId == 0 ? "None" : $"Ability {abilityId}";
     }
 
+    public static string Nature(global::SeikakuType value) => value switch
+    {
+        global::SeikakuType.DEFAULT => "Default",
+        global::SeikakuType.GANBARIYA => "Hardy",
+        global::SeikakuType.SAMISIGARIYA => "Lonely",
+        global::SeikakuType.YUUKAN => "Brave",
+        global::SeikakuType.IJIPPARI => "Adamant",
+        global::SeikakuType.YANTYA => "Naughty",
+        global::SeikakuType.ZUBUTOI => "Bold",
+        global::SeikakuType.SUNAO => "Docile",
+        global::SeikakuType.NONKI => "Relaxed",
+        global::SeikakuType.WANPAKU => "Impish",
+        global::SeikakuType.NOUTENKI => "Lax",
+        global::SeikakuType.OKUBYOU => "Timid",
+        global::SeikakuType.SEKKATI => "Hasty",
+        global::SeikakuType.MAJIME => "Serious",
+        global::SeikakuType.YOUKI => "Jolly",
+        global::SeikakuType.MUJYAKI => "Naive",
+        global::SeikakuType.HIKAEME => "Modest",
+        global::SeikakuType.OTTORI => "Mild",
+        global::SeikakuType.REISEI => "Quiet",
+        global::SeikakuType.TEREYA => "Bashful",
+        global::SeikakuType.UKKARIYA => "Rash",
+        global::SeikakuType.ODAYAKA => "Calm",
+        global::SeikakuType.OTONASII => "Gentle",
+        global::SeikakuType.NAMAIKI => "Sassy",
+        global::SeikakuType.SINNTYOU => "Careful",
+        global::SeikakuType.KIMAGURE => "Quirky",
+        _ => EnumName(value),
+    };
+
     public static string EnumName<TEnum>(TEnum value, string prefix = "")
         where TEnum : struct, Enum
     {

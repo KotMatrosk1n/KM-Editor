@@ -36,6 +36,38 @@ uint64_t Digest(const uint8_t* bytes, size_t size, bool payload = false) {
         hash = (hash ^ (payload && index >= 32 && index < 40 ? uint8_t{0} : bytes[index])) * 1099511628211ULL;
     return hash;
 }
+struct ReceiverPadding {
+    uint32_t offset;
+    uint8_t hook[12];
+};
+#include "receiver_padding.hpp"
+
+template<size_t Count>
+bool MatchesReceiverText(uintptr_t main, const Guard& guard, const ReceiverPadding (&padding)[Count]) {
+    const auto text = reinterpret_cast<const uint8_t*>(main);
+    uint64_t hash = 14695981039346656037ULL;
+    size_t slot = 0;
+    const auto end = guard.offset + guard.size;
+    for (auto offset = guard.offset; offset < end;) {
+        if (slot < Count && offset == padding[slot].offset) {
+            if (offset + 12 > end) return false;
+            const auto& range = padding[slot++];
+            if (range.hook[0] || range.hook[1] || range.hook[2] || range.hook[3]) {
+                bool original = true, installed = true;
+                for (size_t byte = 0; byte < 12; ++byte) {
+                    original &= text[offset + byte] == 0;
+                    installed &= text[offset + byte] == range.hook[byte];
+                }
+                if (!original && !installed) return false;
+            }
+            for (size_t byte = 0; byte < 12; ++byte) hash *= 1099511628211ULL;
+            offset += 12;
+        } else {
+            hash = (hash ^ text[offset++]) * 1099511628211ULL;
+        }
+    }
+    return slot == Count && hash == guard.hash;
+}
 uint32_t Roll(uint32_t limit) {
     uint32_t value;
     const uint32_t threshold = uint32_t(-limit) % limit;
@@ -224,8 +256,11 @@ extern "C" void km_runtime_initialize() {
         if (edition != 1 && edition != 2) return;
         const auto& profile = Profiles[edition - 1];
         bool matches = true;
-        for (const auto& guard : profile.guards)
-            if (Digest(reinterpret_cast<const uint8_t*>(module.base + guard.offset), guard.size) != guard.hash) matches = false;
+        for (const auto& guard : profile.guards) {
+            if (Digest(reinterpret_cast<const uint8_t*>(module.base + guard.offset), guard.size) == guard.hash) continue;
+            if (guard.offset != 0xFE0000 || !(edition == 1 ? MatchesReceiverText(module.base, guard, SwordPadding)
+                : MatchesReceiverText(module.base, guard, ShieldPadding))) matches = false;
+        }
         if (!matches) return;
         main_base = module.base;
         edition_delta = edition == 1 ? -0x30 : 0;

@@ -592,19 +592,13 @@ internal static class ZaChangePlanSourceGuard
             return null;
         }
 
-        var plannedVirtualPaths = writes
-            .Select(write => TryGetStandaloneRomFsVirtualPath(write.TargetRelativePath))
-            .Where(path => path is not null)
-            .Select(path => path!)
-            .Where(path => !string.Equals(
-                path,
-                ZaWorkflowFileSource.DescriptorVirtualPath,
-                StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        var romFsChanges = writes.Select(write => (Path: TryGetStandaloneRomFsVirtualPath(write.TargetRelativePath), write.DeletesOutput))
+            .Where(change => change.Path is not null && !string.Equals(change.Path,
+                ZaWorkflowFileSource.DescriptorVirtualPath, StringComparison.OrdinalIgnoreCase));
         var bytes = ZaWorkflowFileSource.CreateStandaloneDescriptorPreview(
             paths,
-            plannedVirtualPaths);
+            romFsChanges.Where(change => !change.DeletesOutput).Select(change => change.Path!),
+            romFsChanges.Where(change => change.DeletesOutput).Select(change => change.Path!));
         return new DescriptorPreview(descriptorTargetKey, bytes);
     }
 

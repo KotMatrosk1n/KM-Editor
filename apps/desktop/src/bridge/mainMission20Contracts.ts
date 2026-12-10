@@ -15,7 +15,7 @@ export function createMissionPokemonSchemas<const Slots extends Record<string, s
     sourceRevision: z.union([sourceRevisionSchema, z.literal('')]),
     missionTitle: z.string(),
     slots: z.array(pokemonSchema.extend({
-      id: slotIds, originalSpecies: speciesSchema, originalForm: formSchema
+      id: slotIds, originalSpecies: speciesSchema, originalForm: formSchema, needsSceneSync: z.boolean().optional()
     })).max(slotIds.options.length),
     speciesOptions: z.array(z.strictObject({
       value: speciesSchema, label: z.string(),

@@ -165,6 +165,8 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose a separate combat Pokemon for each Titan battle phase.' }),
   workflow({ id: 'starmobiles', label: 'Starmobiles', games: scarletVioletGames,
     icon: Star, description: 'Edit Team Star Starmobile levels and combat stats.' }),
+  workflow({ id: 'starBarrage', label: 'Star Barrage', domain: 'workflow.starBarrage', games: scarletVioletGames,
+    icon: Swords, description: 'Edit the Pokémon in Team Star’s original Star Barrages and rematches.' }),
   {
     capabilityKinds: ['navigation', 'command'],
     description: 'Configure, validate, and inspect the active project.',
@@ -492,6 +494,13 @@ export const workbenchCapabilityRegistry = [
     label: 'Main Mission 20',
     description: 'Replace the Pokémon in the Old Building cutscenes.',
     domain: 'workflow.main-mission-20',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
+    id: 'titleCard',
+    label: 'Title Card',
+    description: 'Change the lettering in the opening cinematic.',
     games: ['za'],
     icon: Clapperboard
   }),

@@ -33,6 +33,7 @@ using KM.SV.Trades;
 using KM.SV.Blueberry;
 using KM.Formats.SV.Blueberry;
 using KM.SV.Starmobiles;
+using KM.SV.StarBarrage;
 using KM.SV.TitanSwapper;
 using KM.SV.SummaryStats;
 using KM.SV.TypeChart;
@@ -63,6 +64,7 @@ public sealed partial class SvWorkflowService
     private readonly SvItemsWorkflowService itemsWorkflowService;
     private readonly SvMovesWorkflowService movesWorkflowService;
     private readonly SvStarmobilesService starmobilesService;
+    private readonly SvStarBarrageService starBarrageService;
     private readonly SvTitanSwapperService titanSwapperService;
     private readonly SvSummaryStatsService summaryStatsService;
     private readonly SvTextWorkflowService textWorkflowService;
@@ -108,6 +110,7 @@ public sealed partial class SvWorkflowService
         this.projectWorkspaceService = projectWorkspaceService ?? new ProjectWorkspaceService();
         this.cacheManager = cacheManager ?? new SvCacheManager();
         starmobilesService = new SvStarmobilesService(this.projectWorkspaceService);
+        starBarrageService = new SvStarBarrageService(this.projectWorkspaceService);
         titanSwapperService = new SvTitanSwapperService(this.projectWorkspaceService);
         summaryStatsService = new SvSummaryStatsService(this.projectWorkspaceService);
         fileSource = new SvWorkflowFileSource(this.cacheManager);
@@ -1044,6 +1047,7 @@ public sealed partial class SvWorkflowService
             Blueberry(SvBlueberryKind.SupportBoard).CreateSummary(project),
             Blueberry(SvBlueberryKind.Snacksworth).CreateSummary(project),
             starmobilesService.CreateSummary(project),
+            starBarrageService.CreateSummary(project),
             titanSwapperService.CreateSummary(project),
             summaryStatsService.CreateSummary(project),
             giftPokemonWorkflowService.CreateSummary(project),
@@ -1168,6 +1172,13 @@ public sealed partial class SvWorkflowService
         using var freshReads = SvWorkflowFileSource.BeginFreshReadScope(paths);
         return starmobilesService.Stage(paths, session, revision, updates);
     }
+
+    public SvStarBarrageWorkflow LoadStarBarrage(ProjectPaths paths, EditSession? session = null)
+        => starBarrageService.Load(paths, session);
+
+    public SvStarBarrageEditResult StageStarBarrage(ProjectPaths paths, EditSession? session,
+        string revision, IReadOnlyList<SvStarBarrageUpdate> updates)
+        => starBarrageService.Stage(paths, session, revision, updates);
 
     public SvSummaryStatsWorkflow LoadSummaryStats(ProjectPaths paths, EditSession? session = null)
         => summaryStatsService.Load(paths, session);
@@ -1779,6 +1790,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.SupportBoard => Blueberry(SvBlueberryKind.SupportBoard).Validate(paths, session),
             SvEditSessionDomain.Snacksworth => Blueberry(SvBlueberryKind.Snacksworth).Validate(paths, session),
             SvEditSessionDomain.Starmobiles => starmobilesService.Validate(paths, session),
+            SvEditSessionDomain.StarBarrage => starBarrageService.Validate(paths, session),
             SvEditSessionDomain.TitanSwapper => titanSwapperService.Validate(paths, session),
             SvEditSessionDomain.SummaryStats => summaryStatsService.Validate(paths, session),
             SvEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.Validate(paths, session),
@@ -1816,6 +1828,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.SupportBoard => Blueberry(SvBlueberryKind.SupportBoard).CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.Snacksworth => Blueberry(SvBlueberryKind.Snacksworth).CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.Starmobiles => starmobilesService.CreateChangePlan(paths, session, outputMode),
+            SvEditSessionDomain.StarBarrage => starBarrageService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.TitanSwapper => titanSwapperService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.SummaryStats => summaryStatsService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
@@ -1854,6 +1867,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.SupportBoard => Blueberry(SvBlueberryKind.SupportBoard).ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.Snacksworth => Blueberry(SvBlueberryKind.Snacksworth).ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.Starmobiles => starmobilesService.ApplyChangePlan(paths, session, changePlan, outputMode),
+            SvEditSessionDomain.StarBarrage => starBarrageService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.TitanSwapper => titanSwapperService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.SummaryStats => summaryStatsService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
@@ -2234,6 +2248,7 @@ public sealed partial class SvWorkflowService
             ["workflow.supportBoard"] => SvEditSessionDomain.SupportBoard,
             ["workflow.snacksworth"] => SvEditSessionDomain.Snacksworth,
             [SvStarmobilesService.Domain] => SvEditSessionDomain.Starmobiles,
+            [SvStarBarrageService.Domain] => SvEditSessionDomain.StarBarrage,
             [SvTitanSwapperService.Domain] => SvEditSessionDomain.TitanSwapper,
             [SvSummaryStatsService.Domain] => SvEditSessionDomain.SummaryStats,
             [SvEditSessionSupport.GiftPokemonDomain] => SvEditSessionDomain.GiftPokemon,
@@ -2304,6 +2319,7 @@ public sealed partial class SvWorkflowService
             "workflow.supportBoard" => SvEditSessionDomain.SupportBoard,
             "workflow.snacksworth" => SvEditSessionDomain.Snacksworth,
             SvStarmobilesService.Domain => SvEditSessionDomain.Starmobiles,
+            SvStarBarrageService.Domain => SvEditSessionDomain.StarBarrage,
             SvTitanSwapperService.Domain => SvEditSessionDomain.TitanSwapper,
             SvSummaryStatsService.Domain => SvEditSessionDomain.SummaryStats,
             SvEditSessionSupport.GiftPokemonDomain => SvEditSessionDomain.GiftPokemon,
@@ -2336,6 +2352,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.SupportBoard or
             SvEditSessionDomain.Snacksworth or
             SvEditSessionDomain.Starmobiles or
+            SvEditSessionDomain.StarBarrage or
             SvEditSessionDomain.TitanSwapper or
             SvEditSessionDomain.SummaryStats or
             SvEditSessionDomain.GiftPokemon or
@@ -2444,6 +2461,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.SupportBoard => "workflow.supportBoard",
             SvEditSessionDomain.Snacksworth => "workflow.snacksworth",
             SvEditSessionDomain.Starmobiles => SvStarmobilesService.Domain,
+            SvEditSessionDomain.StarBarrage => SvStarBarrageService.Domain,
             SvEditSessionDomain.TitanSwapper => SvTitanSwapperService.Domain,
             SvEditSessionDomain.SummaryStats => SvSummaryStatsService.Domain,
             SvEditSessionDomain.GiftPokemon => SvEditSessionSupport.GiftPokemonDomain,
@@ -2618,6 +2636,7 @@ public sealed partial class SvWorkflowService
         SupportBoard,
         Snacksworth,
         Starmobiles,
+        StarBarrage,
         TitanSwapper,
         SummaryStats,
         GiftPokemon,

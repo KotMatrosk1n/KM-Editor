@@ -8,10 +8,11 @@ namespace KM.SwSh.CustomGifts;
 
 internal static class SwShCustomGiftModule
 {
-    internal const string RelativePath = "exefs/subsdk8";
     internal const string CatalogPath = "romfs/bin/km-editor/gifts/catalog.json";
     private static readonly Lazy<byte[]> Runtime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts.nso"));
+    private static readonly Lazy<byte[]> PreviousRuntime = new(() =>
+        ReadResource("KM.SwSh.Resources.km-custom-gifts-v2.nso"));
     private static readonly Lazy<byte[]> LegacyRuntime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts-v1.nso"));
 
@@ -40,7 +41,7 @@ internal static class SwShCustomGiftModule
     {
         if (bytes.Length > 2 * 1024 * 1024) throw new InvalidDataException("The gift module is too large.");
         var nso = NsoFile.Parse(bytes);
-        foreach (var (template, legacy) in new[] { (Runtime.Value, false), (LegacyRuntime.Value, true) })
+        foreach (var (template, legacy) in new[] { (Runtime.Value, false), (PreviousRuntime.Value, false), (LegacyRuntime.Value, true) })
         {
             try
             {
@@ -56,6 +57,21 @@ internal static class SwShCustomGiftModule
 
     internal static bool IsCurrent(byte[] bytes) => NsoFile.Parse(bytes).Text.DecompressedData.AsSpan()
         .SequenceEqual(NsoFile.Parse(Runtime.Value).Text.DecompressedData);
+
+    internal static bool HasKnownHeader(ReadOnlySpan<byte> header) => header[..4].SequenceEqual("NSO0"u8)
+        && (SameBuildId(header, Runtime.Value) || SameBuildId(header, PreviousRuntime.Value)
+            || SameBuildId(header, LegacyRuntime.Value));
+
+    private static bool SameBuildId(ReadOnlySpan<byte> header, byte[] template) =>
+        header.Slice(0x40, 0x20).SequenceEqual(template.AsSpan(0x40, 0x20));
+
+    internal static SwShCustomGiftCatalog? TryRead(byte[]? bytes, ProjectGame game)
+    {
+        if (bytes is null) return null;
+        try { return Read(bytes, game); }
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException or System.Text.Json.JsonException)
+        { return null; }
+    }
 
     private static int PayloadOffset(byte[] data)
     {

@@ -20,6 +20,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
 {
     public const string Domain = "workflow.customGifts";
     public const string SourceCode = "KM-SWSH-CUSTOM-GIFTS-SOURCE-INVALID";
+    public const string ModuleConflictCode = "KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT";
     public const string CatalogCode = "KM-SWSH-CUSTOM-GIFTS-CATALOG-INVALID";
     public const string RecoveredCode = "KM-SWSH-CUSTOM-GIFTS-CATALOG-RECOVERED";
     public const string SessionCode = "KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID";
@@ -44,10 +45,10 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         {
             try
             {
-                var normalized = Normalize(catalog, state.Metadata, state.PokemonCatalog);
+                var normalized = Normalize(catalog, state);
                 if (normalized.NextClaimId < state.Catalog.NextClaimId)
                     throw new InvalidDataException("Gift identities cannot be reused. Keep the current next identity when removing or reordering gifts.");
-                if (!PreparePresentation(state, normalized, diagnostics)) return new(Workflow(state, diagnostics), current, diagnostics);
+                if (!Prepare(state, normalized, diagnostics)) return new(Workflow(state, diagnostics), current, diagnostics);
                 var retained = current.PendingEdits.Where(edit => edit.Domain != Domain);
                 current = current with { PendingEdits = retained.Append(CreateEdit(normalized)).ToArray() };
             }
@@ -62,8 +63,8 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         var diagnostics = new List<ValidationDiagnostic>();
         var state = Read(paths, diagnostics);
         RequireEditable(state, diagnostics);
-        var catalog = Decode(session, state, diagnostics);
-        if (state is not null && catalog is not null) _ = PreparePresentation(state, catalog, diagnostics);
+        if (state is not null && !HasErrors(diagnostics) && Decode(session, state, diagnostics) is { } catalog)
+            _ = Prepare(state, catalog, diagnostics);
         return new(session, !HasErrors(diagnostics), diagnostics);
     }
 
@@ -72,9 +73,8 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         var diagnostics = new List<ValidationDiagnostic>();
         var state = Read(paths, diagnostics);
         RequireEditable(state, diagnostics);
-        var catalog = Decode(session, state, diagnostics);
-        if (state is null || catalog is null || HasErrors(diagnostics)) return new(session.Id, [], diagnostics);
-        if (!PreparePresentation(state, catalog, diagnostics)) return new(session.Id, [], diagnostics);
+        if (state is null || HasErrors(diagnostics) || Decode(session, state, diagnostics) is not { } catalog
+            || !Prepare(state, catalog, diagnostics)) return new(session.Id, [], diagnostics);
         try
         {
             var outputs = Outputs(state, catalog, paths.SelectedGame!.Value).Where(output => !Same(output.Before, output.After)).ToArray();
@@ -108,10 +108,14 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
             if (!verified.TryPrepareSnapshotPlan(CreateChangePlan(verified.ApplyPaths, session), out var prepared))
                 return Result(plan, [], [.. prepared.Diagnostics, Error("Gift sources changed. Review again.", StaleCode)]);
             var state = Read(verified.ApplyPaths, diagnostics);
-            var catalog = Decode(session, state, diagnostics);
-            if (state is null || catalog is null || HasErrors(diagnostics)) return Result(plan, [], diagnostics);
+            if (state is null || HasErrors(diagnostics) || Decode(session, state, diagnostics) is not { } catalog)
+                return Result(plan, [], diagnostics);
+            var outputs = Outputs(state, catalog, paths.SelectedGame!.Value).Where(output => !Same(output.Before, output.After)).ToArray();
+            if (state.NeedsRepair)
+                BackUpRepair(verified.ApplyPaths, outputs.Where(output => output.Before is not null)
+                    .ToDictionary(output => output.Path, output => output.Before!, StringComparer.Ordinal));
             var written = new List<ProjectFileReference>();
-            foreach (var output in Outputs(state, catalog, paths.SelectedGame!.Value).Where(output => !Same(output.Before, output.After)))
+            foreach (var output in outputs)
             {
                 if (output.After is null) File.Delete(output.Target);
                 else
@@ -131,6 +135,23 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         finally { workspace.ClearMemoryCache(); }
     }
 
+    internal static void BackUpRepair(ProjectPaths paths, Dictionary<string, byte[]> files)
+    {
+        foreach (var path in new[] { SwShCustomGiftSlots.LegacyPath, SwShCustomGiftModule.CatalogPath, SwShCustomGiftPresentation.MetadataPath })
+        {
+            var target = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, path);
+            if (!files.ContainsKey(path) && File.Exists(target))
+                files.Add(path, ResourceAt(paths, path).Output!);
+        }
+        if (files.Count == 0) return;
+        var inventory = files.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new { Path = pair.Key, Bytes = pair.Value.Length, Sha256 = Convert.ToHexStringLower(SHA256.HashData(pair.Value)) });
+        var receipt = JsonSerializer.SerializeToUtf8Bytes(new { Kind = "swsh-custom-gift-repair-backup", Version = 1, Files = inventory });
+        var leases = KM.Core.Output.OutputTransactionCoordinator.ForProject(SwShChangePlanSourceGuard.OriginalPaths(paths))
+            .StorePreservationArtifactsAsync(files.Values.Where(bytes => bytes.Length != 0).Append(receipt).ToArray()).GetAwaiter().GetResult();
+        foreach (var lease in leases.Values) lease.Dispose();
+    }
+
     private State? Read(ProjectPaths paths, List<ValidationDiagnostic> diagnostics, bool forBrowsing = false)
     {
         try
@@ -145,18 +166,22 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                 var effective = SwShCustomGiftModule.VerifyMain(main.Source!, paths.SelectedGame.Value);
                 SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline, effective, "Custom Gifts");
             }
-            var module = ResourceAt(paths, SwShCustomGiftModule.RelativePath);
+            var game = paths.SelectedGame.Value;
+            var slots = new SwShCustomGiftSlots(paths, game);
+            var installedModule = slots.Receivers.Count == 1 ? slots.Receivers[0] : null;
+            var installed = installedModule?.Catalog;
+            // A receiver supplied by Base can only be updated or disabled by overriding its slot.
+            var migrate = installedModule is { Path: SwShCustomGiftSlots.LegacyPath, HasBase: false } && slots.FreeSlot is not null;
+            var module = (migrate ? null : installedModule) ?? slots.FreeSlot;
             var metadata = ResourceAt(paths, SwShCustomGiftModule.CatalogPath);
-            var installed = module.Source is null ? null : SwShCustomGiftModule.Read(module.Source, paths.SelectedGame.Value);
             var catalog = installed ?? SwShCustomGiftCatalog.Empty;
             var damagedDefinitions = false;
             if (metadata.Source is not null)
             {
                 try
                 {
-                    catalog = SwShCustomGiftCatalogCodec.Deserialize(new UTF8Encoding(false, true).GetString(metadata.Source));
-                    SwShCustomGiftCatalogCodec.Validate(catalog, legacy: catalog.RoyalPools is not null
-                        && catalog.RoyalPools.All(pool => pool is not null && pool.Chances is null));
+                    catalog = DeserializeDefinitions(metadata.Source);
+                    ValidateDefinitions(catalog);
                 }
                 catch (Exception exception) when (installed is not null && catalog.Version == 1
                     && catalog.Mode is "none" or "mystery" or "royal" && SourceError(exception))
@@ -167,6 +192,14 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                         File: SwShCustomGiftModule.CatalogPath, Domain: Domain, Field: "catalog") { Code = RecoveredCode });
                 }
             }
+            if (slots.UnverifiedReceivers.Count > 0)
+                diagnostics.Add(Error($"Custom Gift module conflict. The receivers in {string.Join(", ", slots.UnverifiedReceivers)} could not be verified.",
+                    ModuleConflictCode));
+            else if (slots.Receivers.Count > 1)
+                diagnostics.Add(Error($"Custom Gift module conflict. Multiple receivers were found in {string.Join(", ", slots.Receivers.Select(slot => slot.Path))}.",
+                    ModuleConflictCode));
+            else if (module is null && catalog.Mode != "none" && metadata.Target.Length != 0)
+                diagnostics.Add(Error(SwShCustomGiftSlots.NoFreeSlot, ModuleConflictCode));
             var giftMetadata = new SwShGiftPokemonWorkflowService().Load(project);
             if (giftMetadata.EditableFields.Count == 0) throw new InvalidDataException();
             var pokemonCatalog = forBrowsing ? SwShEffectivePokemonCatalog.LoadForBrowsing(paths)
@@ -179,31 +212,38 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                     || entry.RelativePath.StartsWith("romfs/bin/km-editor/restoration/", StringComparison.Ordinal))
                     .Select(entry => entry.RelativePath)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             diagnostics.AddRange(giftMetadata.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
-            SwShCustomGiftPresentation presentation;
-            bool presentationRepair;
+            var presentation = new SwShCustomGiftPresentation(paths);
+            var presentationRepair = false;
             try
             {
-                presentation = new(paths);
                 presentationRepair = presentation.Prepare(catalog.Mode).Any(output => !Same(output.Before, output.After));
             }
             catch (Exception exception) when (SourceError(exception))
-            { diagnostics.Add(Error("Royal Gift presentation could not be read. Restore its menu text, title archives, and presentation metadata, then review again.", SwShCustomGiftPresentation.InvalidCode)); return null; }
-            var repair = damagedDefinitions || catalog.RoyalPools!.Any(pool => pool.Chances is null)
-                || installed is not null && !SwShCustomGiftModule.IsCurrent(module.Source!)
+            { diagnostics.Add(Error("Royal Gift presentation could not be read. Restore its menu text, title archives, and presentation metadata, then review again.", SwShCustomGiftPresentation.InvalidCode)); }
+            var repair = migrate || damagedDefinitions || catalog.RoyalPools!.Any(pool => pool.Chances is null)
+                || installedModule is { Current: false }
                 || (installed?.Mode ?? "none") != catalog.Mode
                 || installed is not null && SwShCustomGiftCatalogCodec.Serialize(installed) != SwShCustomGiftCatalogCodec.Serialize(catalog)
                 || installed is not null && metadata.Source is null || presentationRepair;
-            return new(main, module, metadata, catalog, installed?.Mode ?? "none", repair, giftMetadata, pokemonCatalog, dependencies,
-                project.Health.CanOpenEditableWorkflows && module.Target.Length > 0 && metadata.Target.Length > 0, presentation);
+            return new(main, module, migrate ? installedModule : null, slots, metadata, catalog, damagedDefinitions,
+                installed?.Mode ?? "none", repair, giftMetadata, pokemonCatalog, dependencies,
+                project.Health.CanOpenEditableWorkflows && metadata.Target.Length > 0, presentation);
         }
         catch (Exception exception) when (SourceError(exception))
         { diagnostics.Add(Error("Custom gifts require readable original 1.3.2 sources and a compatible gift module and catalog.")); return null; }
     }
 
-    private static SwShCustomGiftCatalog Normalize(SwShCustomGiftCatalog catalog, SwShGiftPokemonWorkflow metadata, SwShEffectivePokemonCatalog pokemonCatalog)
+    private static SwShCustomGiftCatalog Normalize(SwShCustomGiftCatalog catalog, State state)
     {
         catalog = SwShCustomGiftCatalogOdds.WithChances(catalog);
         SwShCustomGiftCatalogCodec.Validate(catalog);
+        // Keep the authored runtime fields when staging the saved catalog unchanged.
+        if (state.Definitions.Source is not null && !state.DamagedDefinitions
+            && SwShCustomGiftCatalogCodec.Serialize(SwShCustomGiftCatalogOdds.WithChances(state.Catalog))
+                == SwShCustomGiftCatalogCodec.Serialize(catalog))
+            return catalog;
+        var metadata = state.Metadata;
+        var pokemonCatalog = state.PokemonCatalog;
         SwShCustomGiftPokemon NormalizePokemon(SwShCustomGiftPokemon pokemon, bool active)
         {
             if (!active) return pokemon;
@@ -233,22 +273,40 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         };
     }
 
-    private static SwShCustomGiftCatalog? Decode(EditSession session, State? state, List<ValidationDiagnostic> diagnostics)
+    private static SwShCustomGiftCatalog? Decode(EditSession session, State state, List<ValidationDiagnostic> diagnostics)
     {
         try
         {
-            if (session.PendingEdits.Count != 1 || state is null) throw new InvalidDataException();
+            if (session.PendingEdits.Count != 1) throw new InvalidDataException();
             var edit = session.PendingEdits[0];
             var catalog = SwShCustomGiftCatalogCodec.Deserialize(edit.NewValue!);
             var expected = CreateEdit(catalog);
             if (edit.Domain != expected.Domain || edit.RecordId != expected.RecordId || edit.Field != expected.Field
                 || edit.NewValue != expected.NewValue || edit.Summary != expected.Summary || !edit.Sources.SequenceEqual(expected.Sources)
                 || catalog.NextClaimId < state.Catalog.NextClaimId) throw new InvalidDataException();
-            return Normalize(catalog, state.Metadata, state.PokemonCatalog);
+            return Normalize(catalog, state);
         }
         catch (Exception exception) when (SourceError(exception))
         { diagnostics.Add(Error("The staged gift catalog is invalid. Stage it again.", SessionCode)); return null; }
     }
+
+    internal static SwShCustomGiftCatalog ReadDefinitions(byte[] bytes)
+    {
+        var catalog = DeserializeDefinitions(bytes);
+        ValidateDefinitions(catalog);
+        return catalog;
+    }
+
+    private static SwShCustomGiftCatalog DeserializeDefinitions(byte[] bytes)
+    {
+        ReadOnlySpan<byte> json = bytes;
+        if (json.StartsWith("\uFEFF"u8)) json = json[3..];
+        return SwShCustomGiftCatalogCodec.Deserialize(new UTF8Encoding(false, true).GetString(json));
+    }
+
+    private static void ValidateDefinitions(SwShCustomGiftCatalog catalog) =>
+        SwShCustomGiftCatalogCodec.Validate(catalog, legacy: catalog.RoyalPools is not null
+            && catalog.RoyalPools.All(pool => pool is not null && pool.Chances is null));
 
     private static Resource ResourceAt(ProjectPaths paths, string path, bool required = false)
     {
@@ -258,7 +316,8 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         byte[]? ReadBounded(string? file)
         {
             if (file is null || !File.Exists(file)) return null;
-            if (new FileInfo(file).Length > (path == "exefs/main" ? 64L * 1024 * 1024 : 2L * 1024 * 1024)) throw new InvalidDataException();
+            if (new FileInfo(file).Length > (path == "exefs/main" ? 64L * 1024 * 1024 : 2L * 1024 * 1024))
+                throw new InvalidDataException();
             return File.ReadAllBytes(file);
         }
         var vanilla = ReadBounded(original);
@@ -268,7 +327,8 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     }
     private static IEnumerable<ProjectFileReference> Sources(State state, ProjectPaths paths, bool presentation)
     {
-        foreach (var path in new[] { state.Main.Path, "exefs/main.npdm", state.Module.Path, state.Definitions.Path, SwShPokemonWorkflowService.PersonalDataPath,
+        foreach (var source in state.Slots.Sources()) yield return source;
+        foreach (var path in new[] { state.Main.Path, "exefs/main.npdm", state.Definitions.Path, SwShPokemonWorkflowService.PersonalDataPath,
             SwShGiftPokemonWorkflowService.GiftPokemonDataPath, SwShCustomGiftPresentation.MetadataPath }.Concat(state.Dependencies)
             .Concat(presentation ? SwShCustomGiftPresentation.Paths : []).Distinct(StringComparer.Ordinal))
         {
@@ -279,15 +339,26 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     }
     private static IEnumerable<Output> Outputs(State state, SwShCustomGiftCatalog catalog, ProjectGame game)
     {
-        yield return new(state.Module.Path, state.Module.Target, state.Module.Output,
-            catalog.Mode == "none" && state.Module.Vanilla is null ? null : SwShCustomGiftModule.Write(catalog, game));
+        if (state.LegacyModule is { } legacy)
+            yield return new(legacy.Path, legacy.Target, legacy.Output, null);
+        if (state.Module is { } module)
+            yield return new(module.Path, module.Target, module.Output,
+                catalog.Mode == "none" && !module.HasBase ? null : SwShCustomGiftModule.Write(catalog, game));
+        var definitions = SwShCustomGiftCatalogCodec.Serialize(catalog);
         yield return new(state.Definitions.Path, state.Definitions.Target, state.Definitions.Output,
-            Encoding.UTF8.GetBytes(SwShCustomGiftCatalogCodec.Serialize(catalog)));
+            !state.DamagedDefinitions && state.Definitions.Source is not null
+                && definitions == SwShCustomGiftCatalogCodec.Serialize(state.Catalog)
+                ? state.Definitions.Output : Encoding.UTF8.GetBytes(definitions));
         foreach (var output in state.Presentation.Prepare(catalog.Mode))
             yield return new(output.Path, output.Target, output.Before, output.After);
     }
-    private static bool PreparePresentation(State state, SwShCustomGiftCatalog catalog, List<ValidationDiagnostic> diagnostics)
+    private static bool Prepare(State state, SwShCustomGiftCatalog catalog, List<ValidationDiagnostic> diagnostics)
     {
+        if (state.Module is null && catalog.Mode != "none")
+        {
+            diagnostics.Add(Error(SwShCustomGiftSlots.NoFreeSlot, ModuleConflictCode));
+            return false;
+        }
         try { _ = state.Presentation.Prepare(catalog.Mode); return true; }
         catch (Exception exception) when (SourceError(exception))
         { diagnostics.Add(Error("Royal Gift presentation could not be prepared. Restore its menu text, title archives, and presentation metadata, then review again.", SwShCustomGiftPresentation.InvalidCode)); return false; }
@@ -298,23 +369,34 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
         return new(Domain, "Stage custom gift catalog.", [new(ProjectFileLayer.Pending, $"pending/custom-gifts/catalog/{hash}")], "custom-gifts", "catalog", json);
     }
-    private static SwShCustomGiftWorkflow Workflow(State? state, IReadOnlyList<ValidationDiagnostic> diagnostics) =>
-        new(state?.CanEdit == true && !HasErrors(diagnostics), state?.InstalledMode ?? "none", state?.NeedsRepair == true,
-            state?.Catalog ?? SwShCustomGiftCatalog.Empty, state?.Metadata.EditableFields ?? [], diagnostics);
+    private static SwShCustomGiftWorkflow Workflow(State? state, IReadOnlyList<ValidationDiagnostic> diagnostics)
+    {
+        var catalog = state?.Catalog;
+        if (state is { Definitions.Source: null, InstalledMode: "none" }
+            && diagnostics.Any(diagnostic => diagnostic.Code == ModuleConflictCode))
+            catalog = null;
+        return new(state?.CanEdit == true && !HasErrors(diagnostics), state?.InstalledMode ?? "none", state?.NeedsRepair == true,
+            catalog, state?.Metadata.EditableFields ?? [], diagnostics);
+    }
     private static void RequireEditable(State? state, List<ValidationDiagnostic> diagnostics)
     { if (state is not null && !state.CanEdit) diagnostics.Add(Error("Configure an editable Output Root before staging custom gifts.")); }
     private static bool SourceError(Exception exception) => exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException
         or OverflowException or JsonException or KM.Core.Output.OutputCoordinatorException;
     private static bool HasErrors(IEnumerable<ValidationDiagnostic> diagnostics) => diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     private static ValidationDiagnostic Error(string message, string code = SourceCode) =>
-        new(DiagnosticSeverity.Error, message, File: code == SwShCustomGiftPresentation.InvalidCode ? SwShCustomGiftPresentation.MetadataPath
-            : SwShCustomGiftModule.RelativePath, Domain: Domain, Field: "catalog") { Code = code };
+        new(DiagnosticSeverity.Error, message, File: code switch
+        {
+            SwShCustomGiftPresentation.InvalidCode => SwShCustomGiftPresentation.MetadataPath,
+            ModuleConflictCode => "exefs",
+            _ => SwShCustomGiftModule.CatalogPath,
+        }, Domain: Domain, Field: "catalog") { Code = code };
     private static bool Same(byte[]? left, byte[]? right) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
     private static ApplyResult Result(ChangePlan plan, IReadOnlyList<ProjectFileReference> written, IReadOnlyList<ValidationDiagnostic> diagnostics)
     { var id = Guid.NewGuid().ToString("N"); var now = DateTimeOffset.UtcNow; return new(id, now, written, new WriteManifest(id, now, plan.Writes), diagnostics); }
     private sealed record Resource(string Path, byte[]? Vanilla, byte[]? Output, byte[]? Source, string Target);
     private sealed record Output(string Path, string Target, byte[]? Before, byte[]? After);
-    private sealed record State(Resource Main, Resource Module, Resource Definitions, SwShCustomGiftCatalog Catalog,
-        string InstalledMode, bool NeedsRepair, SwShGiftPokemonWorkflow Metadata, SwShEffectivePokemonCatalog PokemonCatalog,
+    private sealed record State(Resource Main, SwShCustomGiftSlots.Slot? Module, SwShCustomGiftSlots.Slot? LegacyModule, SwShCustomGiftSlots Slots,
+        Resource Definitions, SwShCustomGiftCatalog Catalog, bool DamagedDefinitions, string InstalledMode, bool NeedsRepair,
+        SwShGiftPokemonWorkflow Metadata, SwShEffectivePokemonCatalog PokemonCatalog,
         IReadOnlyList<string> Dependencies, bool CanEdit, SwShCustomGiftPresentation Presentation);
 }

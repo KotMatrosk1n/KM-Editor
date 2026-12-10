@@ -137,6 +137,9 @@ export async function loadHistoryDisplayContext(
     case 'workflow.starmobiles':
       context.starmobilesWorkflow = (await bridge.loadStarmobiles({ paths, session: null })).workflow;
       break;
+    case 'workflow.starBarrage':
+      context.starBarrageWorkflow = (await bridge.loadStarBarrage({ paths, session: null })).workflow;
+      break;
   }
   return context;
 }

@@ -141,5 +141,9 @@ public static partial class SwShRestorationModelMemoryPatcher
         new("main.text", 0x162F498, 0x162F528, 0x72A040A2, 0x72A055A2,
             "C894A09EE45345D01190959A3F400B12011972DBEBD74ACFD92FE26A8A2D0980", "C894A09EE45345D01190959A3F400B12011972DBEBD74ACFD92FE26A8A2D0980",
             "Pokédex preview reservation covering the enlarged model bank", PokedexParent: true),
+        // TownmapView also uses this separate Pokédex initializer.
+        new("main.text", 0x164EEF4, 0x164EF84, 0x52A05602, 0x52A06C02,
+            "40D53615CC0B9B6D2798F2B0CF1569FA12390BD67FBC3EF77DFD9BCC3EC6261A", "D84B5C9CD305560A5F34EC77BE29046014F6A27AE329C66267E5A684D68175F3",
+            "Pokédex scene pool hosting the Town Map: 43 to 54 MiB", TownMapScene: true),
     ];
 }

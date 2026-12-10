@@ -230,8 +230,10 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "ivScreen.uninstall.stage",
     "main-mission-20.fields.stage",
     "side-mission-70.fields.stage",
+    "title-card.fields.stage",
     "main-mission-20.load",
     "side-mission-70.load",
+    "title-card.load",
     "marnieBoosts.load",
     "marnieBoosts.stage",
     "modMerger.apply",
@@ -363,7 +365,9 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "spreadsheetImport.load",
     "spreadsheetImport.preview",
     "starmobiles.fields.stage",
+    "starBarrage.rosters.stage",
     "starmobiles.load",
+    "starBarrage.load",
     "startingItems.load",
     "startingItems.stage",
     "staticEncounters.field.update",
@@ -2964,9 +2968,11 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "habitatCoordinates.load"
             | "blueberry.load"
             | "starmobiles.load"
+            | "starBarrage.load"
             | "titan-swapper.load"
             | "main-mission-20.load"
             | "side-mission-70.load"
+            | "title-card.load"
             | "hyperspaceBypass.load"
             | "hyperTraining.load"
             | "items.load"
@@ -3149,9 +3155,11 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "habitatCoordinates.coordinate.stage"
             | "blueberry.fields.stage"
             | "starmobiles.fields.stage"
+            | "starBarrage.rosters.stage"
             | "titan-swapper.fields.stage"
             | "main-mission-20.fields.stage"
             | "side-mission-70.fields.stage"
+            | "title-card.fields.stage"
             | "heldItemChance.stage"
             | "shakingTrees.stage"
             | "restoreMissingPokemon.stage"

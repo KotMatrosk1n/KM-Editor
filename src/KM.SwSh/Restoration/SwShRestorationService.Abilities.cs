@@ -2,6 +2,8 @@
 using KM.Core.Projects;
 using KM.Core.Files;
 using KM.Formats.SwSh;
+using KM.SwSh.CustomGifts;
+using KM.SwSh.HyperTraining;
 using KM.SwSh.Pokemon;
 using System.Globalization;
 using System.Text.Json;
@@ -10,6 +12,11 @@ namespace KM.SwSh.Restoration;
 
 public sealed partial class SwShRestorationService
 {
+    public static bool IsAbilityRuntimeDependency(ProjectFileReference source) =>
+        source.Layer == ProjectFileLayer.Generated
+        && (source.RelativePath.StartsWith("exefs/subsdk", StringComparison.Ordinal)
+            || source.RelativePath is SwShCustomGiftModule.CatalogPath or SwShCustomGiftPresentation.MetadataPath);
+
     private static IReadOnlyList<SwShRestorationContribution> RetainSharedAbilityText(
         IReadOnlyList<SwShRestorationContribution> contributions,
         IReadOnlySet<(string Path, SwShRestorationWriter Writer, string Key)> shared,
@@ -59,19 +66,51 @@ public sealed partial class SwShRestorationService
         const string relative = SwShRestorationAbilityRuntime.ModulePath;
         var physical = Output(paths, relative, includeExecutable: true);
         var current = File.Exists(physical) ? BoundedRead(physical) : null;
-        if (current is not null) sources.Add(new(ProjectFileLayer.Layered, relative));
+        if (current is not null) sources.Add(new(ProjectFileLayer.Generated, relative));
         if (!wanted && (current is null || !owned.Contains(relative) || !SwShRestorationAbilityRuntime.IsModule(current))) return;
         if (string.IsNullOrWhiteSpace(paths.BaseExeFsPath)) throw new InvalidDataException("Select the game's Base ExeFS folder to support restored abilities.");
         // This module is generated output; the Base must have no occupant.
         // Check the original configured Base even while applying from verified
         // source snapshots, where an unreferenced foreign file is not copied.
         // The change-plan guard separately fingerprints the module's output target.
-        var originalBase = KM.SwSh.Editing.SwShChangePlanSourceGuard.OriginalPaths(paths).BaseExeFsPath!;
-        var baseModule = Path.Combine(originalBase, "subsdk8");
-        if (File.Exists(baseModule) || Directory.Exists(baseModule))
+        var original = KM.SwSh.Editing.SwShChangePlanSourceGuard.OriginalPaths(paths);
+        var baseModule = Path.Combine(original.BaseExeFsPath!, "subsdk8");
+        var originalOutput = Output(original, relative, includeExecutable: true);
+        if (File.Exists(baseModule) || Directory.Exists(baseModule) || File.Exists(baseModule + ".stub") || Directory.Exists(baseModule + ".stub"))
             throw new InvalidDataException("The Base already uses subsdk8, which is required by restoration abilities.");
-        if (current is not null && (!owned.Contains(relative) || !SwShRestorationAbilityRuntime.IsModule(current)))
-            throw new InvalidDataException("Restoration abilities cannot replace an externally supplied subsdk8.");
+        if (Directory.Exists(originalOutput) || File.Exists(physical + ".stub") || Directory.Exists(originalOutput + ".stub"))
+            throw new InvalidDataException("Restoration abilities require an unstubbed subsdk8 file in Output.");
+        sources.Add(new(ProjectFileLayer.Generated, relative));
+        sources.Add(new(ProjectFileLayer.Generated, relative + ".stub"));
+        SwShCustomGiftSlots.Slot? giftDestination = null;
+        if (current is not null && !SwShRestorationAbilityRuntime.IsModule(current))
+        {
+            var game = paths.SelectedGame!.Value;
+            var catalog = SwShCustomGiftModule.TryRead(current, game);
+            if (catalog is null)
+                throw new InvalidDataException("Restoration abilities cannot replace an externally supplied subsdk8.");
+            var slots = new SwShCustomGiftSlots(paths, game);
+            if (slots.UnverifiedReceivers.Count > 0 || slots.Receivers.Count != 1 || slots.Receivers[0].Path != relative)
+                throw new InvalidDataException("Restoration abilities found an ambiguous Custom Gift receiver in subsdk8.");
+            foreach (var source in slots.Sources()) sources.Add(source);
+            const string definitions = SwShCustomGiftModule.CatalogPath;
+            foreach (var path in new[] { definitions, SwShCustomGiftPresentation.MetadataPath })
+            {
+                if (File.Exists(SwShHyperTrainingWorkflowService.ResolveBaseSourcePath(paths, path)))
+                    sources.Add(new(ProjectFileLayer.Base, path));
+                sources.Add(new(ProjectFileLayer.Generated, path));
+            }
+            var baseDefinitions = SwShHyperTrainingWorkflowService.ResolveBaseSourcePath(paths, definitions);
+            var outputDefinitions = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, definitions);
+            var saved = File.Exists(outputDefinitions) ? outputDefinitions : baseDefinitions;
+            if (saved is not null && File.Exists(saved))
+                catalog = SwShCustomGiftService.ReadDefinitions(BoundedRead(saved));
+            if (catalog.Mode != "none")
+            {
+                giftDestination = slots.FreeSlot ?? throw new InvalidDataException(SwShCustomGiftSlots.NoFreeSlot);
+                outputs[giftDestination.Path] = SwShCustomGiftModule.Write(SwShCustomGiftCatalogOdds.WithChances(catalog), game);
+            }
+        }
         if (!wanted) { outputs[relative] = null; return; }
         foreach (var language in SwShRestorationSpeciesText.Languages)
         foreach (var description in new[] { false, true })
@@ -93,6 +132,7 @@ public sealed partial class SwShRestorationService
             effective = BoundedRead(Output(paths, mainPath, includeExecutable: true));
             sources.Add(new(ProjectFileLayer.Layered, mainPath));
         }
+        if (giftDestination is not null) _ = SwShCustomGiftModule.VerifyMain(effective, paths.SelectedGame!.Value);
         var module = SwShRestorationAbilityRuntime.CreateModule(baseline, effective, paths.SelectedGame!.Value);
         if (current is null || !current.AsSpan().SequenceEqual(module)) outputs[relative] = module;
     }

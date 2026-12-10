@@ -19,6 +19,19 @@ internal static class ZaSpecialSpawnNormalizer
     private const string ImmobileTag = "野生ポケ_温厚６_不動";
     private const string ObjectBoundTag = "野生ポケ_オブジェクト";
     private const int SquawkabillySpeciesId = 960;
+    private const int PyroarSpeciesId = 668;
+    private const int SleepActionId = 11620;
+    private const string PackDiscoveryTag = "野生ポケ_特殊_発見状態１";
+    private static readonly string[] Zone17PyroarTags =
+        ["野生ポケ_WZ7章B", PackDiscoveryTag, "野生ポケ_特殊_敵視状態１", "野生ポケ_群れ"];
+    private static readonly SpecialSpawnDefinition Zone17PyroarPack = new(
+        "zone-17-pyroar-pack",
+        "Wild Zone 17 Pyroar pack",
+        [SleepActionId],
+        PackDiscoveryTag,
+        SpecialSpawnPolicy.FilterByNativePair,
+        TagNormalizationMode.TruncateFromFirstMarker,
+        [PackDiscoveryTag]);
 
     // These pairs are verified to support a compatibility group even though they do not
     // occur in that group's clean base placements. Keep them separate from the base pairs:
@@ -37,11 +50,12 @@ internal static class ZaSpecialSpawnNormalizer
             ],
         };
 
-    // Compatibility filtering is intentionally limited to geometry-bound attachments.
-    // Floating offsets, berry eating, rest, sleep, and object-bound poses work across
-    // replacements and are always restored to their verified base actions and tags.
+    // Geometry-bound attachments and the scripted Zone 17 pack have compatibility rules.
+    // Ordinary floating offsets, berry eating, rest, sleep, and object-bound poses
+    // retain their verified base actions and tags on replacements.
     private static readonly SpecialSpawnDefinition[] Definitions =
     [
+        Zone17PyroarPack,
         new(
             "tree-branch",
             "tree branch",
@@ -133,7 +147,7 @@ internal static class ZaSpecialSpawnNormalizer
         new(
             "sleep",
             "sleeping pose",
-            [11620],
+            [SleepActionId],
             null,
             SpecialSpawnPolicy.AlwaysPreserve,
             TagNormalizationMode.RemoveTrailingMarkers,
@@ -224,7 +238,10 @@ internal static class ZaSpecialSpawnNormalizer
                 var profilePairs = compatiblePairs[candidate.Definition.CompatibilityGroup];
                 var nativeProfilePairs = nativeBasePairs[candidate.Definition.CompatibilityGroup];
                 finalUsesSpecialBehavior = profilePairs.Contains(effectivePair);
-                if (finalUsesSpecialBehavior && nativeProfilePairs.Contains(currentPair))
+                if (finalUsesSpecialBehavior && nativeProfilePairs.Contains(currentPair)
+                    && (candidate.Definition != Zone17PyroarPack
+                        || (currentSlot.PopActionId == candidate.Slot.PopActionId
+                            && currentSlot.Tags.SequenceEqual(candidate.Slot.Tags, StringComparer.Ordinal))))
                 {
                     continue;
                 }
@@ -398,16 +415,14 @@ internal static class ZaSpecialSpawnNormalizer
             foreach (var slot in spawner.EncountDataInfoList
                          .OfType<ZaPokemonSpawnerEncountDataInfo>())
             {
-                var definition = Definitions.FirstOrDefault(candidate => candidate.Matches(slot));
-                if (definition is null
-                    || !definition.TryGetNormalizedTagCount(slot, out var normalizedTagCount)
-                    || !TryResolveEncounterRow(
-                        slot.EncountDataId,
-                        baseEncounterRows,
-                        out var encounterRow))
-                {
+                if (!TryResolveEncounterRow(slot.EncountDataId, baseEncounterRows, out var encounterRow))
                     continue;
-                }
+
+                var definition = IsZone17PyroarPackSlot(spawner, slot, encounterRow)
+                    ? Zone17PyroarPack
+                    : Definitions.FirstOrDefault(candidate => candidate != Zone17PyroarPack && candidate.Matches(slot));
+                if (definition is null || !definition.TryGetNormalizedTagCount(slot, out var normalizedTagCount))
+                    continue;
 
                 slots.Add(new BaseSpecialSlot(
                     spawner,
@@ -420,6 +435,16 @@ internal static class ZaSpecialSpawnNormalizer
 
         return slots;
     }
+
+    private static bool IsZone17PyroarPackSlot(
+        ZaPokemonSpawnerDataEntry spawner, ZaPokemonSpawnerEncountDataInfo slot, ZaPokemonDataEntry encounterRow) =>
+        (spawner.Id, slot.EncountDataId, slot.PopActionId) is
+            ("id_spn_a0101_w01_v01_041_A", "ect_a0101_w01_v01_z668_m_Alpha", 0) or
+            ("id_spn_a0101_w01_v01_046_A_NT", "ect_a0101_w01_v01_z668_m_Alpha", SleepActionId) or
+            ("id_spn_a0101_w01_v01_051", "ect_a0101_w01_v01_z668_f", 0) or
+            ("id_spn_a0101_w01_v01_056_NT", "ect_a0101_w01_v01_z668_f", SleepActionId)
+        && encounterRow.DevNo == PyroarSpeciesId
+        && slot.Tags.SequenceEqual(Zone17PyroarTags, StringComparer.Ordinal);
 
     private static bool TryResolveEncounterRow(
         string? encounterDataId,

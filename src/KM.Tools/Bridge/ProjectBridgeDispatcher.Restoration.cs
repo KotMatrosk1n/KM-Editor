@@ -283,7 +283,8 @@ public sealed partial class ProjectBridgeDispatcher
                 var originalSources = RebaseRestorationSources(paths, preview.Sources);
                 var repairOnly = preview.StateHash is null;
                 var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select(p => new PlannedFileWrite(p,
-                    repairOnly || p == SwShRestorationComposer.PersonalPath ? originalSources : [],
+                    repairOnly || p == SwShRestorationComposer.PersonalPath || p == SwShRestorationAbilityRuntime.ModulePath
+                        ? originalSources : [],
                     File.Exists(Path.Combine(paths.OutputRootPath!, p)),
                     repairOnly ? SwShRestorationService.IntegrityRepairSummary(session.PendingEdits)
                         : "Apply Pokemon restoration and dependent editor changes together.")).ToArray();
@@ -311,7 +312,8 @@ public sealed partial class ProjectBridgeDispatcher
         .Where(s => s.Layer != ProjectFileLayer.Pending)
         .SelectMany(s =>
         {
-            if (s.Layer == ProjectFileLayer.Generated) return Array.Empty<ProjectFileReference>();
+            if (s.Layer == ProjectFileLayer.Generated)
+                return SwShRestorationService.IsAbilityRuntimeDependency(s) ? new[] { s } : Array.Empty<ProjectFileReference>();
             var native = s.RelativePath.StartsWith("romfs/", StringComparison.Ordinal)
                 ? Path.Combine(paths.BaseRomFsPath!, s.RelativePath[6..])
                 : s.RelativePath.StartsWith("exefs/", StringComparison.Ordinal) && paths.BaseExeFsPath is not null

@@ -7,6 +7,7 @@ using KM.Api.MainMissions;
 using KM.ZA.MainMissions;
 using KM.ZA.SideMissions;
 using KM.Api.SideMissions;
+using KM.Api.TitleCard;
 using KM.Api.BagHook;
 using KM.Api.BattleCafeRewards;
 using KM.Api.Behavior;
@@ -31,6 +32,7 @@ using KM.Api.Blueberry;
 using KM.Api.SummaryStats;
 using KM.Formats.SV.Blueberry;
 using KM.Api.Starmobiles;
+using KM.Api.StarBarrage;
 using KM.Api.TitanSwapper;
 using KM.Api.HyperspaceBypass;
 using KM.Api.HyperTraining;
@@ -704,8 +706,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.LoadBlueberry => DispatchBlueberry(requestJson, false),
                 KmCommandNames.StageBlueberry => DispatchBlueberry(requestJson, true),
                 KmCommandNames.LoadStarmobiles => DispatchStarmobiles(requestJson, false),
+                KmCommandNames.LoadStarBarrage => DispatchStarBarrage(requestJson, false),
                 KmCommandNames.LoadTitanSwapper => DispatchTitanSwapper(requestJson, false),
                 KmCommandNames.StageStarmobiles => DispatchStarmobiles(requestJson, true),
+                KmCommandNames.StageStarBarrage => DispatchStarBarrage(requestJson, true),
                 KmCommandNames.StageTitanSwapper => DispatchTitanSwapper(requestJson, true),
                 KmCommandNames.LoadHabitatCoordinates => DispatchLoadHabitatCoordinates(requestJson),
                 KmCommandNames.StageHabitatCoordinate => DispatchStageHabitatCoordinate(requestJson),
@@ -755,8 +759,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.LoadAngeFightWorkflow => DispatchLoadAngeFightWorkflow(requestJson),
                 KmCommandNames.LoadMainMission20 => DispatchLoadMainMission20(requestJson),
                 KmCommandNames.LoadSideMission70 => DispatchLoadSideMission70(requestJson),
+                KmCommandNames.LoadTitleCard => DispatchLoadTitleCard(requestJson),
                 KmCommandNames.StageMainMission20 => DispatchStageMainMission20(requestJson),
                 KmCommandNames.StageSideMission70 => DispatchStageSideMission70(requestJson),
+                KmCommandNames.StageTitleCard => DispatchStageTitleCard(requestJson),
                 KmCommandNames.StageAngeFight => DispatchStageAngeFight(requestJson),
                 KmCommandNames.StageAngeFightUninstall => DispatchStageAngeFightUninstall(requestJson),
                 KmCommandNames.LoadFairyGymBoostsWorkflow => DispatchLoadFairyGymBoostsWorkflow(requestJson),
@@ -3926,6 +3932,32 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         }
     }
 
+    private string DispatchStarBarrage(string requestJson, bool stage)
+    {
+        if (stage)
+        {
+            var request = DeserializeRequest<StageStarBarrageRequest>(requestJson);
+            var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+            if (!IsScarletViolet(paths)) return SerializeFailure(BridgeErrorCodes.GameMismatch,
+                "Star Barrage requires a Scarlet or Violet project.", request.RequestId);
+            var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+            var result = svWorkflowService.StageStarBarrage(paths, session, request.Payload.SourceRevision,
+                request.Payload.Updates.Select(update => new KM.SV.StarBarrage.SvStarBarrageUpdate(update.RowId, update.SpeciesId, update.FormId)).ToArray());
+            return SerializeSuccess(new StageStarBarrageResponse(SvStarBarrageBridgeMapper.ToDto(result.Workflow),
+                EditSessionBridgeMapper.ToDto(result.Session), result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+        }
+        else
+        {
+            var request = DeserializeRequest<LoadStarBarrageRequest>(requestJson);
+            var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+            if (!IsScarletViolet(paths)) return SerializeFailure(BridgeErrorCodes.GameMismatch,
+                "Star Barrage requires a Scarlet or Violet project.", request.RequestId);
+            var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+            return SerializeSuccess(new LoadStarBarrageResponse(SvStarBarrageBridgeMapper.ToDto(
+                svWorkflowService.LoadStarBarrage(paths, session))), request.RequestId);
+        }
+    }
+
     private string DispatchTitanSwapper(string requestJson, bool stage)
     {
         if (stage)
@@ -4928,6 +4960,26 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadMainMission20(paths));
         return SerializeSuccess(new LoadMainMission20Response(workflow), request.RequestId);
     }
+    private string DispatchLoadTitleCard(string requestJson)
+    {
+        var request = DeserializeRequest<LoadTitleCardRequest>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadTitleCard(paths));
+        return SerializeSuccess(new LoadTitleCardResponse(workflow), request.RequestId);
+    }
+
+    private string DispatchStageTitleCard(string requestJson)
+    {
+        var request = DeserializeRequest<StageTitleCardRequest>(requestJson);
+        var payload = request.Payload;
+        var paths = ProjectBridgeMapper.ToCore(payload.Paths);
+        var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
+        var result = zaWorkflowService.StageTitleCard(paths, session, payload.SourceRevision,
+            payload.Text, payload.Mask);
+        return SerializeSuccess(new StageTitleCardResponse(EditSessionBridgeMapper.ToDto(result.Session),
+            result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+    }
+
     private string DispatchLoadSideMission70(string requestJson)
     {
         var request = DeserializeRequest<LoadSideMission70Request>(requestJson);
@@ -8876,8 +8928,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.LoadBlueberry or
             KmCommandNames.StageBlueberry or
             KmCommandNames.LoadStarmobiles or
+            KmCommandNames.LoadStarBarrage or
             KmCommandNames.LoadTitanSwapper or
             KmCommandNames.StageStarmobiles or
+            KmCommandNames.StageStarBarrage or
             KmCommandNames.StageTitanSwapper or
             KmCommandNames.LoadHabitatCoordinates or
             KmCommandNames.StageHabitatCoordinate or
@@ -8904,8 +8958,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageEncounterSlotVanilla or
             KmCommandNames.LoadMainMission20 or
             KmCommandNames.LoadSideMission70 or
+            KmCommandNames.LoadTitleCard or
             KmCommandNames.StageMainMission20 or
             KmCommandNames.StageSideMission70 or
+            KmCommandNames.StageTitleCard or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
             KmCommandNames.StageAngeFightUninstall or
@@ -8989,8 +9045,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageTypeChartUninstall or
             KmCommandNames.LoadMainMission20 or
             KmCommandNames.LoadSideMission70 or
+            KmCommandNames.LoadTitleCard or
             KmCommandNames.StageMainMission20 or
             KmCommandNames.StageSideMission70 or
+            KmCommandNames.StageTitleCard or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
             KmCommandNames.StageAngeFightUninstall or

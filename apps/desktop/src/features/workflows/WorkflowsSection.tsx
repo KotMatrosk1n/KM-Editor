@@ -60,6 +60,7 @@ export function WorkflowsSection({
   isAngeFightLoading,
   isMainMission20Loading,
   isSideMission70Loading,
+  isTitleCardLoading,
   isRoyalCandyLoading,
   isStartingItemsLoading,
   isNpcItemGiftLoading,
@@ -89,6 +90,7 @@ export function WorkflowsSection({
   onOpenAngeFightWorkflow,
   onOpenMainMission20,
   onOpenSideMission70,
+  onOpenTitleCard,
   onOpenItemsWorkflow,
   onOpenMovesWorkflow,
   onOpenPokemonWorkflow,
@@ -156,6 +158,7 @@ export function WorkflowsSection({
   isAngeFightLoading: boolean;
   isMainMission20Loading: boolean;
   isSideMission70Loading: boolean;
+  isTitleCardLoading: boolean;
   isRoyalCandyLoading: boolean;
   isStartingItemsLoading: boolean;
   isNpcItemGiftLoading: boolean;
@@ -185,6 +188,7 @@ export function WorkflowsSection({
   onOpenAngeFightWorkflow: () => void;
   onOpenMainMission20: () => void;
   onOpenSideMission70: () => void;
+  onOpenTitleCard: () => void;
   onOpenItemsWorkflow: () => void;
   onOpenMovesWorkflow: () => void;
   onOpenPokemonWorkflow: () => void;
@@ -257,6 +261,7 @@ export function WorkflowsSection({
   const actions: Record<string, WorkflowActionConfig> = {
     mainMission20: action(t('mainMission20.open'), isMainMission20Loading, onOpenMainMission20),
     sideMission70: action(t('sideMission70.open'), isSideMission70Loading, onOpenSideMission70),
+    titleCard: action(t('titleCard.open'), isTitleCardLoading, onOpenTitleCard),
     angeFight: action('Open Ange Fight', isAngeFightLoading, onOpenAngeFightWorkflow),
     bagHook: action('Open Bag Hook', isBagHookLoading, onOpenBagHookWorkflow),
     battleCafeRewards: action(

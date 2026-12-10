@@ -79,8 +79,10 @@ public static class KmCommandNames
     public const string LoadBlueberry = "blueberry.load";
     public const string StageBlueberry = "blueberry.fields.stage";
     public const string LoadStarmobiles = "starmobiles.load";
+    public const string LoadStarBarrage = "starBarrage.load";
     public const string LoadTitanSwapper = "titan-swapper.load";
     public const string StageStarmobiles = "starmobiles.fields.stage";
+    public const string StageStarBarrage = "starBarrage.rosters.stage";
     public const string StageTitanSwapper = "titan-swapper.fields.stage";
     public const string LoadHabitatCoordinates = "habitatCoordinates.load";
     public const string StageHabitatCoordinate = "habitatCoordinates.coordinate.stage";
@@ -129,6 +131,8 @@ public static class KmCommandNames
     public const string StageTypeChartUninstall = "typeChart.uninstall.stage";
     public const string LoadAngeFightWorkflow = "angeFight.load";
     public const string LoadMainMission20 = "main-mission-20.load";
+    public const string LoadTitleCard = "title-card.load";
+    public const string StageTitleCard = "title-card.fields.stage";
     public const string LoadSideMission70 = "side-mission-70.load";
     public const string StageMainMission20 = "main-mission-20.fields.stage";
     public const string StageSideMission70 = "side-mission-70.fields.stage";

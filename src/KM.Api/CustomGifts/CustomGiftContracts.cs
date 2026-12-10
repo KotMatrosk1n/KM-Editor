@@ -26,7 +26,7 @@ public sealed record CustomGiftCatalogDto([property: JsonRequired] int Version, 
     [property: JsonRequired] IReadOnlyList<RoyalGiftPoolDto> RoyalPools);
 public sealed record LoadCustomGiftsRequest(ProjectPathsDto Paths);
 public sealed record StageCustomGiftsRequest(ProjectPathsDto Paths, [property: JsonRequired] CustomGiftCatalogDto Catalog, EditSessionDto? Session);
-public sealed record CustomGiftWorkflowDto(bool CanEdit, string InstalledMode, bool NeedsRepair, CustomGiftCatalogDto Catalog,
+public sealed record CustomGiftWorkflowDto(bool CanEdit, string InstalledMode, bool NeedsRepair, CustomGiftCatalogDto? Catalog,
     IReadOnlyList<GiftPokemonEditableFieldDto> EditableFields, IReadOnlyList<ApiDiagnostic> Diagnostics);
 public sealed record LoadCustomGiftsResponse(CustomGiftWorkflowDto Workflow);
 public sealed record StageCustomGiftsResponse(CustomGiftWorkflowDto Workflow, EditSessionDto Session, IReadOnlyList<ApiDiagnostic> Diagnostics);

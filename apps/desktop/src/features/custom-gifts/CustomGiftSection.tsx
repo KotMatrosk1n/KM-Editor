@@ -42,6 +42,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
   const [failed, setFailed] = useState(false);
   const revision = useRef(0);
   const desired = draft ?? clean;
+  const moduleConflict = workflow?.diagnostics.some(diagnostic => diagnostic.code === 'KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT') === true;
   const fields = workflow?.editableFields ?? [];
   const canEdit = isEditing && workflow?.canEdit === true && desired !== null;
   const selectedPool = desired?.royalPools.find(pool => pool.badges === badges);
@@ -163,7 +164,8 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
       <RecordEditorWorkspace id={`customGifts:${mode}`} className="custom-gifts-layout" initialSection="pokemon"
         sessionBar={<>
       <EditorSessionBar canEdit={workflow?.canEdit === true} isEditing={isEditing} isStarting={isEditStarting}
-        label={title} onStart={onStartEditSession} readOnlyReason={t('customGifts.readOnly')} />
+        label={title} onStart={onStartEditSession}
+        readOnlyReason={t(moduleConflict ? 'customGifts.diagnostic.moduleConflict' : 'customGifts.readOnly')} />
       {isEditing ? <EditorSessionBarActions>
         <button className="primary-button" type="button" disabled={!canEdit || !dirty || invalid || isStaging} onClick={() => void stage()}>
           <Save size={16} aria-hidden="true" /><span>{translateLiteral(isStaging ? 'Staging' : 'Stage')}</span></button>
@@ -173,7 +175,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
         <span className="draft-action-summary">{t(dirty ? 'customGifts.draft' : pending ? 'customGifts.staged' : 'customGifts.clean')}</span>
       </EditorSessionBarActions> : null}
         </>}
-        browserControls={<>
+        browserControls={desired ? <>
           <div className="custom-gifts-controls">
       <div className="custom-gifts-installation">
         <label className="custom-gifts-install"><input type="checkbox" checked={desired?.mode === mode} disabled={!canEdit}
@@ -183,7 +185,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
 
         <p role="status">{t('customGifts.current', { editor: t(workflow?.installedMode === 'royal' ? 'customGifts.royalTitle'
           : workflow?.installedMode === 'mystery' ? 'customGifts.mysteryTitle' : 'customGifts.none') })}</p>
-        {needsRepair ? <p className="field-warning" role="status">{t('customGifts.repair')}</p> : null}
+        {needsRepair && !moduleConflict ? <p className="field-warning" role="status">{t('customGifts.repair')}</p> : null}
       </div>
 
             <button type="button" className="secondary-button compact-button" disabled={addDisabled} onClick={add}>
@@ -201,8 +203,8 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
       </div> : null}
 
           {isEditing && invalid ? <p className="editable-field-error" role="status">{t('customGifts.invalid')}</p> : null}
-        </>}
-        browser={<EditorRecordTable label={title} identityLabel={translateLiteral('Gift')} rows={entries}
+        </> : null}
+        browser={desired ? <EditorRecordTable label={title} identityLabel={translateLiteral('Gift')} rows={entries}
           rowId={entry => String(entry.key)} identity={giftName} selection={selected ? String(selected.key) : undefined}
           onSelect={entry => setSelection(entry.key)} empty={t('customGifts.empty')}
           columns={[
@@ -212,7 +214,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
               { id: 'code', label: t('customGifts.code'),
                 value: entry => desired?.codeGifts.find(gift => gift.claimId === entry.key)?.code }
           ]}
-        />}>
+        /> : workflow ? <p role="status">{t('customGifts.catalogUnavailable')}</p> : null}>
         {selected ? <>
           <EditorWorkspaceHeader afterBrowser>
             <div className="editor-record-context">
@@ -259,7 +261,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
 
             </EditorDetailGroup>
           </EditorWorkspaceSection>
-        </> : <p>{t('customGifts.select')}</p>}
+        </> : desired ? <p>{t('customGifts.select')}</p> : null}
       </RecordEditorWorkspace>
     </section>
     <WorkflowPanelOutputSections output={panelOutput} workflowDiagnostics={workflow?.diagnostics ?? []} />

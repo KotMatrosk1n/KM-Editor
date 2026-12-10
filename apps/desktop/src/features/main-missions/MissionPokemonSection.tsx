@@ -51,12 +51,13 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
   const slots = (workflow?.slots ?? []).map(slot => {
     const edit = pending.find(edit => edit.recordId === slot.id);
     const staged = edit ? readMainMission20PendingPokemon(edit) : undefined;
-    return { ...slot, staged: staged ?? slot };
+    return { ...slot, staged: staged ?? slot, needsSceneSync: slot.needsSceneSync && !staged };
   });
   const options = workflow?.speciesOptions ?? [];
   const updates = slots.flatMap(slot => {
     const pokemon = drafts[slot.id];
-    return pokemon && !sameMainMission20Pokemon(pokemon, slot.staged) ? [{ slotId: slot.id, ...pokemon }] : [];
+    return pokemon && (slot.needsSceneSync || !sameMainMission20Pokemon(pokemon, slot.staged))
+      ? [{ slotId: slot.id, ...pokemon }] : [];
   });
   const dirty = updates.length > 0;
 
@@ -153,6 +154,13 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
                           }} />
                       </div>
                     </div>
+                    {slot.needsSceneSync && session ? (
+                      <button type="button" className="secondary-button"
+                        disabled={!canEdit || isStaging || Boolean(drafts[slot.id])}
+                        onClick={() => setDrafts(current => ({ ...current, [slot.id]: slot.staged }))}>
+                        {t('sideMission70.syncScene')}
+                      </button>
+                    ) : null}
                   </EditorFieldGroup>
                 );
               })}

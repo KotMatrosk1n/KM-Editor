@@ -49,6 +49,7 @@ internal sealed class ZaWorkflowFileSource
         "message",
         "param_ai",
         "param_chr",
+        "ui",
         "world",
     ];
 

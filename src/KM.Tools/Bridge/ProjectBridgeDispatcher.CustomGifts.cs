@@ -25,7 +25,7 @@ public sealed partial class ProjectBridgeDispatcher
     }
 
     private static CustomGiftWorkflowDto ToDto(SwShCustomGiftWorkflow workflow) => new(workflow.CanEdit,
-        workflow.InstalledMode, workflow.NeedsRepair, ToDto(workflow.Catalog), workflow.EditableFields.Select(field =>
+        workflow.InstalledMode, workflow.NeedsRepair, workflow.Catalog is { } catalog ? ToDto(catalog) : null, workflow.EditableFields.Select(field =>
             new GiftPokemonEditableFieldDto(field.Field, field.Label, field.ValueKind, field.MinimumValue, field.MaximumValue,
                 field.Options.Select(option => new GiftPokemonEditableFieldOptionDto(option.Value, option.Label)).ToArray())).ToArray(),
         workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());

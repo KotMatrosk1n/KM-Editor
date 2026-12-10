@@ -7,7 +7,7 @@ using KM.Api.Workflows;
 
 namespace KM.Api.SideMissions;
 
-public sealed record SideMission70SlotDto(string Id, int Species, int Form, int OriginalSpecies, int OriginalForm);
+public sealed record SideMission70SlotDto(string Id, int Species, int Form, int OriginalSpecies, int OriginalForm, bool NeedsSceneSync);
 public sealed record SideMission70FormOptionDto(int Value, string Label);
 public sealed record SideMission70SpeciesOptionDto(int Value, string Label, IReadOnlyList<SideMission70FormOptionDto> FormOptions);
 public sealed record SideMission70WorkflowDto(WorkflowSummaryDto Summary, string SourceRevision,

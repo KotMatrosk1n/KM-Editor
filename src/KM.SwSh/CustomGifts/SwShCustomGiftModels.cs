@@ -29,7 +29,7 @@ public sealed record SwShCustomGiftCatalog(int Version, string Mode, int NextCla
         Enumerable.Range(0, 9).Select(count => new SwShRoyalGiftPool(count, []) { Chances = [] }).ToArray());
 }
 
-public sealed record SwShCustomGiftWorkflow(bool CanEdit, string InstalledMode, bool NeedsRepair, SwShCustomGiftCatalog Catalog,
+public sealed record SwShCustomGiftWorkflow(bool CanEdit, string InstalledMode, bool NeedsRepair, SwShCustomGiftCatalog? Catalog,
     IReadOnlyList<SwShGiftPokemonEditableField> EditableFields, IReadOnlyList<ValidationDiagnostic> Diagnostics);
 public sealed record SwShCustomGiftEditResult(SwShCustomGiftWorkflow Workflow, EditSession Session,
     IReadOnlyList<ValidationDiagnostic> Diagnostics);
