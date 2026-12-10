@@ -4,6 +4,7 @@ using KM.Core.Diagnostics;
 using KM.Core.Editing;
 using KM.Core.Files;
 using KM.Core.Projects;
+using KM.SwSh.CustomGifts;
 using KM.SwSh.Editing;
 using KM.SwSh.Restoration;
 using KM.Api.Bridge;
@@ -20,6 +21,7 @@ namespace KM.Tools.Bridge;
 public sealed partial class ProjectBridgeDispatcher
 {
     private readonly SwShRestorationPreparationJobs restorationJobs = new();
+    private readonly SwShRestorationService restorationService = new();
 
     private static IDisposable? OpenRestorationReadScope(string json, ProjectGame? game)
     {
@@ -51,9 +53,10 @@ public sealed partial class ProjectBridgeDispatcher
         var dto = sessionJson.Deserialize<EditSessionDto>(RequestSerializerOptions);
         if (dto is null) return null;
         var session = EditSessionBridgeMapper.ToCore(dto);
-        if (!HasRestoration(session)) return null;
+        if (!session.PendingEdits.Any(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsIntegrityRepair(e)))
+            return null;
         var paths = ProjectBridgeMapper.ToCore(pathsJson.Deserialize<ProjectPathsDto>(RequestSerializerOptions)!);
-        var preview = new SwShRestorationService().Preview(paths, session);
+        var preview = restorationService.Preview(paths, session);
         var view = new SwShRestorationView(paths);
         try
         {
@@ -203,6 +206,12 @@ public sealed partial class ProjectBridgeDispatcher
         };
     }
     private static bool HasRestoration(EditSession session) => session.PendingEdits.Any(e => e.Domain == SwShRestorationDefinitions.Domain);
+    // Gift edits can share the verified transaction with integrity repairs because the repairs leave the roster unchanged.
+    private static bool RequiresRestorationBatch(EditSession session) =>
+        HasRestoration(session)
+        && (!session.PendingEdits.Any(e => e.Domain == SwShCustomGiftService.Domain)
+            || session.PendingEdits.Any(e => e.Domain != SwShCustomGiftService.Domain && !SwShRestorationService.IsIntegrityRepair(e)));
+
     private sealed record RestorationBatch(ChangePlan Plan, SwShRestorationPreview? Output);
 
     private ChangePlan CreateRestorationBatchPlan(ProjectPaths paths, EditSession session) => PrepareRestorationBatch(paths, session).Plan;

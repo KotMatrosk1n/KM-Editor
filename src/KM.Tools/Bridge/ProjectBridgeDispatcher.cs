@@ -125,6 +125,7 @@ using KM.SwSh.NpcItemGift;
 using KM.SwSh.Placement;
 using KM.SwSh.Pokemon;
 using KM.SwSh.Raids;
+using KM.SwSh.Restoration;
 using KM.SwSh.Randomizer;
 using KM.SwSh.Rentals;
 using KM.SwSh.RoyalCandy;
@@ -6662,7 +6663,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             {
                 ClearCriticalSwShApplyCaches();
             }
-            if (HasRestoration(session) && result.OutputTransaction?.Outcome == OutputApplyOutcome.Committed)
+            if (RequiresRestorationBatch(session) && result.OutputTransaction?.Outcome == OutputApplyOutcome.Committed)
             {
                 applyScope.Dispose();
                 restorationReads.Dispose();
@@ -6698,7 +6699,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private SwShEditSessionValidation ValidateSwShEditSession(ProjectPaths paths, EditSession session)
     {
-        if (HasRestoration(session))
+        if (RequiresRestorationBatch(session))
         {
             var plan = CreateRestorationBatchPlan(paths, session);
             return new(session, plan.CanApply, plan.Diagnostics);
@@ -6711,7 +6712,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private ChangePlan CreateSwShChangePlan(ProjectPaths paths, EditSession session)
     {
-        if (HasRestoration(session)) return CreateRestorationBatchPlan(paths, session);
+        if (RequiresRestorationBatch(session)) return CreateRestorationBatchPlan(paths, session);
         var domain = GetEditSessionDomain(session);
         return domain == EditSessionDomain.Mixed && TryGetNormalSwShDomains(session, out var domains)
             ? CreateNormalSwShChangePlan(paths, session, domains)
@@ -6720,7 +6721,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private ApplyResult ApplySwShChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewedPlan)
     {
-        if (HasRestoration(session)) return ApplyRestorationBatch(paths, session, reviewedPlan);
+        if (RequiresRestorationBatch(session)) return ApplyRestorationBatch(paths, session, reviewedPlan);
         var domain = GetEditSessionDomain(session);
         return domain == EditSessionDomain.Mixed && TryGetNormalSwShDomains(session, out var domains)
             ? ApplyNormalSwShChangePlan(paths, session, reviewedPlan, domains)
@@ -6752,6 +6753,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.PokeJobs => pokeJobsService.Validate(paths, session),
             EditSessionDomain.YComm => yCommService.Validate(paths, session),
             EditSessionDomain.CustomGifts => customGiftService.Validate(paths, session),
+            EditSessionDomain.Restoration => restorationService.Validate(paths, session),
             EditSessionDomain.TrainerWhiteout => trainerWhiteoutService.Validate(paths, session),
             EditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.Validate(paths, session),
             EditSessionDomain.GymUniformRemoval => gymUniformRemovalEditSessionService.Validate(paths, session),
@@ -6807,6 +6809,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.PokeJobs => pokeJobsService.CreateChangePlan(paths, session),
             EditSessionDomain.YComm => yCommService.CreateChangePlan(paths, session),
             EditSessionDomain.CustomGifts => customGiftService.CreateChangePlan(paths, session),
+            EditSessionDomain.Restoration => restorationService.CreateChangePlan(paths, session),
             EditSessionDomain.TrainerWhiteout => trainerWhiteoutService.CreateChangePlan(paths, session),
             EditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.GymUniformRemoval => gymUniformRemovalEditSessionService.CreateChangePlan(paths, session),
@@ -6863,6 +6866,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.PokeJobs => pokeJobsService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.YComm => yCommService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.CustomGifts => customGiftService.ApplyChangePlan(paths, session, reviewedPlan),
+            EditSessionDomain.Restoration => restorationService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.TrainerWhiteout => trainerWhiteoutService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.GymUniformRemoval => gymUniformRemovalEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
@@ -6933,7 +6937,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
         return SwShChangePlanSourceGuard.CapturePreparedPlan(
             paths,
-            new ChangePlan(session.Id, CombinePlannedWrites(writes), diagnostics));
+            new ChangePlan(session.Id, CombinePlannedWrites(writes), diagnostics),
+            preserveExplicitSourceLayers: domains.Contains(EditSessionDomain.Restoration));
     }
 
     private ApplyResult ApplyNormalSwShChangePlan(
@@ -7161,7 +7166,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             "workflow.raidDens" => EditSessionDomain.RaidDens,
             "workflow.pokeJobs" => EditSessionDomain.PokeJobs,
             "workflow.yComm" => EditSessionDomain.YComm,
-            "workflow.customGifts" => EditSessionDomain.CustomGifts,
+            SwShCustomGiftService.Domain => EditSessionDomain.CustomGifts,
+            SwShRestorationDefinitions.Domain => EditSessionDomain.Restoration,
             "workflow.trainerWhiteout" => EditSessionDomain.TrainerWhiteout,
             "workflow.fairyGymBoosts" => EditSessionDomain.FairyGymBoosts,
             "workflow.fashionUnlock" => EditSessionDomain.FashionUnlock,
@@ -7200,6 +7206,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.PokeJobs or
             EditSessionDomain.YComm or
             EditSessionDomain.CustomGifts or
+            EditSessionDomain.Restoration or
             EditSessionDomain.TrainerWhiteout or
             EditSessionDomain.ModelTextures or
             EditSessionDomain.Items or
@@ -7260,7 +7267,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.RaidDens => "workflow.raidDens",
             EditSessionDomain.PokeJobs => "workflow.pokeJobs",
             EditSessionDomain.YComm => "workflow.yComm",
-            EditSessionDomain.CustomGifts => "workflow.customGifts",
+            EditSessionDomain.CustomGifts => SwShCustomGiftService.Domain,
+            EditSessionDomain.Restoration => SwShRestorationDefinitions.Domain,
             EditSessionDomain.TrainerWhiteout => "workflow.trainerWhiteout",
             EditSessionDomain.FairyGymBoosts => "workflow.fairyGymBoosts",
             EditSessionDomain.FashionUnlock => "workflow.fashionUnlock",
@@ -7347,7 +7355,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             ["workflow.raidDens"] => EditSessionDomain.RaidDens,
             ["workflow.pokeJobs"] => EditSessionDomain.PokeJobs,
             ["workflow.yComm"] => EditSessionDomain.YComm,
-            ["workflow.customGifts"] => EditSessionDomain.CustomGifts,
+            [SwShCustomGiftService.Domain] => EditSessionDomain.CustomGifts,
+            [SwShRestorationDefinitions.Domain] => EditSessionDomain.Restoration,
             ["workflow.trainerWhiteout"] => EditSessionDomain.TrainerWhiteout,
             ["workflow.fairyGymBoosts"] => EditSessionDomain.FairyGymBoosts,
             ["workflow.fashionUnlock"] => EditSessionDomain.FashionUnlock,
@@ -9521,6 +9530,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         PokeJobs,
         YComm,
         CustomGifts,
+        Restoration,
         TrainerWhiteout,
         FairyGymBoosts,
         FashionUnlock,
