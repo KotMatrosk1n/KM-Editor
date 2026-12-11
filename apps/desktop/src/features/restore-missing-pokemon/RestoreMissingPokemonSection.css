@@ -1,15 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-.restoration-panel { display: grid; gap: 16px; }
-.restoration-panel h2 { display: flex; align-items: center; gap: 8px; }
-.restoration-guidance { display: grid; gap: .375em; overflow-wrap: anywhere; }
-.restoration-guidance p { margin: 0; }
+.restoration-panel { display: grid; gap: 12px; min-width: 0; }
+.restoration-browser-controls { justify-content: flex-start; gap: 4px 8px; }
+.restoration-browser-controls .items-search { flex: 1 1 14rem; min-width: 0; max-width: 24rem; min-height: 36px; padding: 5px 9px; }
+.restoration-browser-controls .editor-record-action-rail { gap: 4px 8px; }
+.restoration-browser-count {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
 .restoration-sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .restoration-source { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .restoration-source-controls { display: flex; gap: 6px; }
 .restoration-source-controls input { min-width: 0; flex: 1; width: 100%; }
 .restoration-source-controls button { flex: 0 0 auto; }
 .restoration-source-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.restoration-sources label, .restoration-search { display: grid; gap: 6px; }
+.restoration-sources label { display: grid; gap: 6px; }
 .restoration-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .restoration-donor-status { display: flex; gap: 6px; align-items: center; font-size: .85rem; opacity: .85; min-height: 20px; }
 .restoration-donor-status svg { flex: 0 0 auto; }
@@ -32,15 +38,15 @@
 
 .restoration-integrity {
   display: grid;
-  gap: .375em;
+  gap: .25em .75em;
+  margin: 0;
   padding: .625em .75em;
   border: 1px solid var(--border);
   border-radius: .5em;
   overflow-wrap: anywhere;
 }
-.restoration-integrity h3 { margin: 0; font-size: 1em; }
-.restoration-integrity dl { display: grid; gap: .25em .75em; margin: 0; }
-.restoration-integrity dl > div { display: flex; flex-wrap: wrap; gap: .125em .75em; }
+.restoration-integrity > div { display: flex; flex-wrap: wrap; gap: .125em .75em; }
 .restoration-integrity dt { flex: 1 1 11em; }
 .restoration-integrity dd { flex: 2 1 17em; margin: 0; }
 .restoration-integrity details p { margin: .25em 0 0; }
+.restoration-repair-warning { color: var(--color-warning); }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { useEffect, useRef, useState } from 'react';
-import { Bird, CheckCircle2, RefreshCw, Save, Trash2, TriangleAlert, X } from 'lucide-react';
+import { CheckCircle2, RefreshCw, Save, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { EditSession, ProjectPaths } from '../../bridge/contracts';
 import type { RestorationProjectBridgeApi } from '../../bridge/restorationProjectBridge';
 import type { RestorationPreparation, RestorationSelection, RestorationWorkflow } from '../../bridge/restorationContracts';
@@ -232,49 +232,49 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
       </div>
     </div>;
   };
-  return <section className="workflow-panel wide-panel restoration-panel" aria-labelledby="restoration-title">
-    <header className="workflow-panel-header"><div><h2 id="restoration-title"><Bird size={22} aria-hidden="true" /> {t('restoration.title')}</h2>
-      <p>{t('restoration.subtitle')}</p></div>
-      <ContextHelp label={t('restoration.title')}>
-        <p>{t('restoration.familyHelp')}</p>
-        <p>{t('restoration.removeHelp')}</p>
-        <p>{t('restoration.updateHelp')}</p>
-        <p>{t('restoration.soundMemoryHelp')}</p>
-        {workflow?.canRepairPokedex ? <p>{t('restoration.pokedexRepairHelp')}</p> : null}
-      </ContextHelp><button className="secondary-button" type="button" onClick={onRefresh} disabled={isLoading}>
-      <RefreshCw size={16} aria-hidden="true" /> {t('restoration.refresh')}</button></header>
-    <EditorSessionBar canEdit={workflow?.canEdit === true} isEditing={isEditing} isStarting={isEditStarting}
-      label={t('restoration.title')} onStart={onStartEditSession} readOnlyReason={t('restoration.readOnly')} />
-    {isEditing ? <EditorSessionBarActions>
-      <button className="primary-button" type="button" onClick={() => void stage()} disabled={!canStage}>
-        <Save size={16} aria-hidden="true" /> {t('restoration.stage')}</button>
-      <button className="secondary-button" type="button"
-        disabled={!canEdit || isStaging || removing !== null}
-        onClick={() => { setError(null); void onStage([], true); }}>
-        {t('restoration.checkIntegrity')}</button>
-      <button className="secondary-button" type="button" onClick={() => onCancelEditSession(() => { preparationIntents.current.clear(); setDrafts({}); })} disabled={isStaging}>
-        <X size={16} aria-hidden="true" /> {t('restoration.cancel')}</button>
-      <span>{t('restoration.drafts', { count: Object.keys(drafts).length, staged: pendingCount })}</span>
-    </EditorSessionBarActions> : null}
-    {workflow?.repairs.length ? <div className="restoration-integrity" aria-live="polite">
-      <h3>{t('restoration.integrityRepairs')}</h3>
-      <dl>{workflow.repairs.map(repair => <div key={repair.id}>
-        <dt>{t('restoration.integrityRepair.' + repair.id)}</dt>
-        <dd><span data-repair-state={repair.state}>{t('restoration.integrityState.' + repair.state)}</span>
-          {repair.detail ? <details><summary>{t('restoration.integrityDetails')}</summary><p>{repair.detail}</p></details> : null}
-        </dd>
-      </div>)}</dl>
-    </div> : null}
-    {preparationVisible ? <RestorationPreparationProgress preparation={preparation}
-      name={preparationEntry ? entryName(preparationEntry) : t('restoration.title')}
-      onCancel={() => void cancelPreparation()} /> : null}
+  const repairs = workflow?.repairs ?? [];
+  const repairStatus = repairs.some(repair => repair.state === 'Blocked') ? 'Blocked'
+    : repairs.some(repair => repair.state === 'Available') ? 'Available' : undefined;
+  const searchLabel = t('restoration.search');
+
+  return <section className="wide-panel restoration-panel" aria-label={t('restoration.title')}>
     <RecordEditorWorkspace id="restoreMissingPokemon" className="restoration-workspace" initialSection="catalog"
-      browserControls={<div className="editor-record-context">
-        <label className="restoration-search">{t('restoration.search')}
-          <input type="search" value={search} onChange={event => setSearch(event.currentTarget.value)} />
-        </label>
-        <strong>{t('restoration.pokemon')} <span>{visibleEntries.length} / {entries.length}</span></strong>
-      </div>}
+      browserVisibleRows={8} browserResizeToViewport
+      sessionBar={<>
+        <EditorSessionBar canEdit={workflow?.canEdit === true} isEditing={isEditing} isStarting={isEditStarting}
+          label={t('restoration.title')} onStart={onStartEditSession} readOnlyReason={t('restoration.readOnly')} />
+        {isEditing ? <EditorSessionBarActions>
+          <button className="primary-button" type="button" onClick={() => void stage()} disabled={!canStage}>
+            <Save size={16} aria-hidden="true" /> {t('restoration.stage')}</button>
+          <button className="secondary-button" type="button" disabled={!canEdit || isStaging || removing !== null}
+            onClick={() => { setError(null); void onStage([], true); }}>{t('restoration.checkIntegrity')}</button>
+          <button className="secondary-button" type="button" onClick={() => onCancelEditSession(() => { preparationIntents.current.clear(); setDrafts({}); })} disabled={isStaging}>
+            <X size={16} aria-hidden="true" /> {t('restoration.cancel')}</button>
+          <span>{t('restoration.drafts', { count: Object.keys(drafts).length, staged: pendingCount })}</span>
+        </EditorSessionBarActions> : null}
+      </>}
+      browserControls={<>
+        <div className="editor-record-context restoration-browser-controls">
+          <input className="items-search" type="search" aria-label={searchLabel} placeholder={searchLabel}
+            value={search} onChange={event => setSearch(event.currentTarget.value)} />
+          <div className="editor-record-action-rail">
+            <button className="secondary-button compact-button" type="button" onClick={onRefresh} disabled={isLoading}>
+              <RefreshCw size={16} aria-hidden="true" /> {t('restoration.refresh')}</button>
+            <ContextHelp label={t('restoration.title')}>
+              <p>{t('restoration.subtitle')}</p>
+              <p>{t('restoration.familyHelp')}</p>
+              <p>{t('restoration.removeHelp')}</p>
+              <p>{t('restoration.updateHelp')}</p>
+              <p>{t('restoration.soundMemoryHelp')}</p>
+              {workflow?.canRepairPokedex ? <p>{t('restoration.pokedexRepairHelp')}</p> : null}
+            </ContextHelp>
+          </div>
+          <span className="restoration-browser-count">{t('restoration.pokemon')} {visibleEntries.length} / {entries.length}</span>
+        </div>
+        {preparationVisible ? <RestorationPreparationProgress preparation={preparation}
+          name={preparationEntry ? entryName(preparationEntry) : t('restoration.title')}
+          onCancel={() => void cancelPreparation()} /> : null}
+      </>}
       browser={<EditorRecordTable label={t('restoration.pokemon')} identityLabel={t('restoration.pokemon')}
         rows={visibleEntries} rowId={recordKey} selection={selected ? recordKey(selected) : undefined}
         onSelect={entry => setSelectedKey(recordKey(entry))}
@@ -291,10 +291,19 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
       <EditorWorkspaceSection id="catalog" label={t('restoration.pokemon')}
         modified={dirty}>{selected ? renderSelected(selected) : <p className="muted">{translateLiteral('No matching records.')}</p>}</EditorWorkspaceSection>
       <EditorWorkspaceSection id="sources" label={translateLiteral('Source Folders')}>
-    <RestorationSourceFolders sources={sources} desktop={desktopServices} paths={paths} bridge={bridge} onChange={next => {
-      setSources(next); if (!rememberRestorationSources(projectKey, next)) setError(t('restoration.sourcesSaveFailed'));
-    }} />
+        <RestorationSourceFolders sources={sources} desktop={desktopServices} paths={paths} bridge={bridge} onChange={next => {
+          setSources(next); if (!rememberRestorationSources(projectKey, next)) setError(t('restoration.sourcesSaveFailed'));
+        }} />
       </EditorWorkspaceSection>
+      {repairs.length ? <EditorWorkspaceSection id="repairs" label={t('restoration.integrityRepairs')}
+        summary={repairStatus ? <span className="restoration-repair-warning">{t('restoration.integrityState.' + repairStatus)}</span> : undefined}>
+        <dl className="restoration-integrity" aria-live="polite">{repairs.map(repair => <div key={repair.id}>
+          <dt>{t('restoration.integrityRepair.' + repair.id)}</dt>
+          <dd><span data-repair-state={repair.state}>{t('restoration.integrityState.' + repair.state)}</span>
+            {repair.detail ? <details><summary>{t('restoration.integrityDetails')}</summary><p>{repair.detail}</p></details> : null}
+          </dd>
+        </div>)}</dl>
+      </EditorWorkspaceSection> : null}
     </RecordEditorWorkspace>
     <WorkflowPanelOutputSections output={panelOutput} workflowDiagnostics={workflow?.diagnostics ?? []} />
   </section>;
