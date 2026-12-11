@@ -15,6 +15,7 @@ void (*volatile initialization_anchor)() = &km_runtime_initialize;
 uintptr_t main_base;
 int edition_delta;
 uintptr_t custom_request;
+bool royal_pickup_started;
 using RandomBytes = void (*)(void*, size_t);
 RandomBytes random_bytes;
 uint8_t working_card[720];
@@ -105,6 +106,7 @@ constexpr size_t CheckCommunication = 0x544;
 constexpr uintptr_t PickupPreview = 0x1014530;
 constexpr uintptr_t PickupGiftCount = 0x1013F00;
 constexpr uintptr_t SetPickupPhase = 0x1013C20;
+constexpr uintptr_t LeavePickup = 0x1013D80;
 constexpr size_t PickupPreviewSlot = 0x68;
 constexpr size_t PickupRequest = 0x88;
 constexpr size_t PickupList = 0x1E0;
@@ -127,8 +129,10 @@ int UpdateGiftScreen(uintptr_t state) {
     if (suppressed_check) check = 0;
     const int result = Native<int>(0xEF5520, state);
     if (suppressed_check) check = suppressed_check;
+    // The game closes Local Pickup to play the delivery animation, then resumes
+    // with Receive Complete on the same request. Keep that resume path offline.
     if (IsCustomReceiver(request) && (Request(state, GiftRootRequest) != request
-        || Field<uint8_t>(request, CloseRequested))) custom_request = 0;
+        || (screen != LocalPickup && Field<uint8_t>(request, CloseRequested)))) custom_request = 0;
     return result;
 }
 
@@ -145,6 +149,7 @@ GiftScreenReference CreateGiftScreen(uintptr_t state, uintptr_t previous_child) 
         if (screen == GetMethod && previous == GiftMenu) {
             screen = SerialReceiver;
             custom_request = request;
+            royal_pickup_started = false;
         } else if (IsCustomReceiver(request)) {
             // The stock method menu lets players check local history and choose official gift methods.
             if (screen == GiftMenu) screen = GetMethod;
@@ -260,10 +265,21 @@ void Change(uintptr_t state, uint32_t next) {
     Native<void>(0x1008540, state, next);
 }
 void BeginLocalPickup(uintptr_t state) {
-    if (!IsCustomReceiver(Request(state, PickupRequest)) || Native<uint32_t>(PickupGiftCount, state) != 1) {
+    if (!IsCustomReceiver(Request(state, PickupRequest))) {
         Native<void>(PickupPreview, state);
         return;
     }
+    // The native eligibility dialog sends pickup back to its initial phase.
+    // Return to the method menu after the dialog instead of confirming again.
+    if (royal_pickup_started) {
+        Native<void>(LeavePickup, state, GetMethod);
+        return;
+    }
+    if (Native<uint32_t>(PickupGiftCount, state) != 1) {
+        Native<void>(PickupPreview, state);
+        return;
+    }
+    royal_pickup_started = true;
     // Select the imported Royal Gift and let the native confirmation check eligibility and start delivery.
     Field<uint32_t>(Field<uintptr_t>(state, PickupList), SelectedGiftIndex) = 0;
     Native<void>(SetPickupPhase, state, ConfirmPickup);
