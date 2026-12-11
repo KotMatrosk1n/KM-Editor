@@ -43,7 +43,7 @@ public sealed partial class SwShRestorationService
     private const string AudioRepairSummary = "Repair restored Pokemon audio.";
     private const string PokedexRepairSummary = "Repair shared Pokédex and Town Map memory.";
     private const string BattleRepairSummary = "Repair restored Pokemon battle heaps.";
-    private const string RecoveryRepairSummary = "Add Pokémon Center recovery data for restored Pokémon.";
+    private const string RecoveryRepairSummary = "Repair Pokémon Center recovery data for restored Pokémon.";
     private const string AudioRepairId = "audio-repair";
     private const string PokedexRepairId = "pokedex-repair";
     private const string BattleRepairId = "battle-repair";
@@ -270,7 +270,7 @@ public sealed partial class SwShRestorationService
         if (installed.Length == 0) return SwShRestorationRepairState.NotApplicable;
         var nativeRecovery = SwShEffectivePokemonCatalog.Read(paths, SwShRestorationRecovery.Path, native: true, sources: sources);
         var effectiveRecovery = SwShEffectivePokemonCatalog.Read(paths, SwShRestorationRecovery.Path, sources: sources);
-        var updated = SwShRestorationRecovery.AddMissing(effectiveRecovery, nativeRecovery, installed, native);
+        var updated = SwShRestorationRecovery.Repair(effectiveRecovery, nativeRecovery, installed, native);
         if (updated is null) return SwShRestorationRepairState.Installed;
         outputs[SwShRestorationRecovery.Path] = updated;
         return SwShRestorationRepairState.Available;

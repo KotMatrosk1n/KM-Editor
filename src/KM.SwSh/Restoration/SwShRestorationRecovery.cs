@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Buffers.Binary;
+using System.Globalization;
 using KM.Formats.SwSh;
 using KM.SwSh.Pokemon;
 
@@ -10,6 +11,9 @@ internal static class SwShRestorationRecovery
     internal const string Path = "romfs/bin/field/param/pokecenter/recovery.bin";
     private const int RootSize = 24;
     private const int RowSize = 92;
+    private const int RowTableOffset = 12;
+    private const int RowPlacementOffset = 60;
+    private static readonly Lazy<Dictionary<SwShPokemonIdentity, int[]>> ModelPlacements = new(LoadModelPlacements);
 
     private sealed record Row(int Offset, SwShPokemonIdentity Identity, int Gender, int[] Placement, bool HasAnchor)
     {
@@ -23,12 +27,14 @@ internal static class SwShRestorationRecovery
         };
     }
 
-    internal static byte[]? AddMissing(byte[] current, byte[] native,
+    internal static byte[]? Repair(byte[] current, byte[] native,
         IReadOnlyList<SwShEffectivePokemonEntry> installed, IReadOnlyList<SwShEffectivePokemonEntry> nativePersonal)
     {
         if (installed.Count == 0) return null;
         var existing = ReadRows(current);
         var byIdentity = existing.ToLookup(row => row.Identity);
+        var installedIdentities = installed.Select(row => row.Identity).ToHashSet();
+        var placements = ModelPlacements.Value;
         var missing = new List<(SwShEffectivePokemonEntry Pokemon, int Gender)>();
         foreach (var pokemon in installed.OrderBy(row => row.Identity.Species).ThenBy(row => row.Identity.Form))
         {
@@ -44,18 +50,17 @@ internal static class SwShRestorationRecovery
             if (needsMale || needsFemale || needsGenderless)
                 missing.Add((pokemon, needsGenderless || needsMale && needsFemale ? 0 : needsMale ? 1 : 2));
         }
-        if (missing.Count == 0) return null;
-
-        var nativeStats = nativePersonal.ToDictionary(row => row.Identity, row => row.Personal);
-        // These placements use the default model origin, so they do not require
-        // a named anchor from the donor's skeleton.
-        var donors = ReadRows(native).Where(row => !row.HasAnchor
-            && nativeStats.TryGetValue(row.Identity, out var stats) && stats.IsPresentInGame
-            && stats.Height > 0 && stats.Weight > 0
+        var nativeCandidates = ReadRows(native).Where(row => !row.HasAnchor
             && row.Placement.Skip(1).All(value => float.IsFinite(BitConverter.Int32BitsToSingle(value)))
             && BitConverter.Int32BitsToSingle(row.Placement[5]) > 0)
             .ToArray();
-        if (donors.Length == 0) throw new InvalidDataException("No compatible Pokémon Center recovery placements are available.");
+        var repaired = RecenterGeneratedRows(current, existing, installedIdentities, placements, nativeCandidates);
+        if (missing.Count == 0) return repaired;
+
+        var nativeStats = nativePersonal.Where(row => row.Personal.IsPresentInGame
+            && row.Personal.Height > 0 && row.Personal.Weight > 0)
+            .ToDictionary(row => row.Identity, row => row.Personal);
+        var donors = nativeCandidates.Where(row => nativeStats.ContainsKey(row.Identity)).ToArray();
 
         var count = checked(existing.Length + missing.Count);
         if (count > 65_536) throw InvalidTable();
@@ -64,7 +69,7 @@ internal static class SwShRestorationRecovery
         var output = new byte[checked(oldBufferStart + current.Length)];
         // Rebuild the root index, then point at the original rows in order. The
         // original FlatBuffer moves as a unit, preserving unknown row fields.
-        current.CopyTo(output, oldBufferStart);
+        (repaired ?? current).CopyTo(output, oldBufferStart);
         Write32(output, 0, 12);
         Write16(output, 6, 6);
         Write16(output, 8, 8);
@@ -77,13 +82,70 @@ internal static class SwShRestorationRecovery
         for (var i = 0; i < missing.Count; i++)
         {
             var (pokemon, gender) = missing[i];
-            var donor = donors.MinBy(row => PlacementDistance(pokemon, row, nativeStats[row.Identity]))!;
+            if (!placements.TryGetValue(pokemon.Identity, out var placement))
+            {
+                // Projects can include additional species beyond the restoration catalog.
+                var donor = donors.MinBy(row => PlacementDistance(pokemon, row, nativeStats[row.Identity]))
+                    ?? throw new InvalidDataException("No compatible Pokémon Center recovery placements are available.");
+                placement = donor.Placement;
+            }
             var slot = RootSize + (existing.Length + i) * 4;
             var rowStart = tablesStart + i * RowSize;
-            Write32(output, slot, rowStart + 12 - slot);
-            WriteRow(output, rowStart, pokemon.Identity, gender, donor.Placement);
+            Write32(output, slot, rowStart + RowTableOffset - slot);
+            WriteRow(output, rowStart, pokemon.Identity, gender, placement);
         }
         return output;
+    }
+
+    private static byte[]? RecenterGeneratedRows(byte[] current, Row[] existing,
+        HashSet<SwShPokemonIdentity> installed, Dictionary<SwShPokemonIdentity, int[]> placements, Row[] nativeCandidates)
+    {
+        var stockDonors = nativeCandidates.Where(row => !placements.ContainsKey(row.Identity)).ToArray();
+        var generatedRow = new byte[RowSize];
+        byte[]? updated = null;
+        foreach (var row in existing)
+        {
+            if (row.HasAnchor || !installed.Contains(row.Identity)
+                || !placements.TryGetValue(row.Identity, out var placement)
+                || row.Placement.AsSpan(1).SequenceEqual(placement.AsSpan(1)))
+                continue;
+
+            // The previous repair emitted full, empty-anchor rows with a copied
+            // placement. Require both signatures before touching an existing row.
+            var start = row.Offset - RowTableOffset;
+            if (start < 0 || start > current.Length - RowSize) continue;
+            WriteRow(generatedRow, 0, row.Identity, row.Gender, row.Placement);
+            if (!current.AsSpan(start, RowSize).SequenceEqual(generatedRow)
+                || !stockDonors.Any(donor => donor.Placement.AsSpan().SequenceEqual(row.Placement)))
+                continue;
+
+            updated ??= current.ToArray();
+            // Leave the selected animation and the row's lookup key in place.
+            for (var i = 1; i < placement.Length; i++)
+                Write32(updated, start + RowPlacementOffset + i * sizeof(int), placement[i]);
+        }
+        return updated;
+    }
+
+    private static Dictionary<SwShPokemonIdentity, int[]> LoadModelPlacements()
+    {
+        // Transforms fitted to the visible restoration model bounds relative to
+        // the scene's default Waist anchor, with shared bounds for gender variants.
+        const string resource = "KM.SwSh.Restoration.RecoveryPlacements.csv";
+        using var reader = new StreamReader(typeof(SwShRestorationRecovery).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidDataException("Missing Pokémon Center recovery placements."));
+        var placements = new Dictionary<SwShPokemonIdentity, int[]>();
+        var culture = CultureInfo.InvariantCulture;
+        _ = reader.ReadLine(); // Column names.
+        while (reader.ReadLine() is { } line)
+        {
+            var fields = line.Split(',');
+            int FloatBits(int index) => BitConverter.SingleToInt32Bits(float.Parse(fields[index], culture));
+            var identity = new SwShPokemonIdentity(int.Parse(fields[0], culture), int.Parse(fields[1], culture));
+            placements.Add(identity, [0, FloatBits(2), FloatBits(3), FloatBits(4),
+                BitConverter.SingleToInt32Bits(-10f), FloatBits(5)]);
+        }
+        return placements;
     }
 
     private static double PlacementDistance(SwShEffectivePokemonEntry pokemon, Row donor, SwShPersonalRecord stats)
@@ -98,7 +160,7 @@ internal static class SwShRestorationRecovery
 
     private static void WriteRow(byte[] output, int start, SwShPokemonIdentity identity, int gender, int[] placement)
     {
-        var row = start + 12;
+        var row = start + RowTableOffset;
         var payload = start + 52;
         Write16(output, start, 12);
         Write16(output, start + 2, 20);
