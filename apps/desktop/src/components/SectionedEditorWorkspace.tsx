@@ -31,9 +31,9 @@ export function EditorRecordHeading({ name, id }: { name: string; id?: string | 
 export const EditorLayoutScope = createContext('project');
 
 export function RecordEditorWorkspace({ id, className, browser, browserControls, browserFooter, browserVisibleRows = 4,
-  initialSection, sessionBar, activeSectionRequest, children }: {
+  browserResizeToViewport, initialSection, sessionBar, activeSectionRequest, children }: {
   id: string; className: string; browser?: ReactNode; browserControls?: ReactNode; browserFooter?: ReactNode;
-  browserVisibleRows?: number; initialSection?: string; sessionBar?: ReactNode;
+  browserVisibleRows?: number; browserResizeToViewport?: boolean; initialSection?: string; sessionBar?: ReactNode;
   activeSectionRequest?: WorkspaceProps['activeSectionRequest']; children: ReactNode;
 }) {
   const scope = useContext(EditorLayoutScope);
@@ -41,7 +41,8 @@ export function RecordEditorWorkspace({ id, className, browser, browserControls,
   return <div className={`${className} editor-record-layout`}>
     <SectionedEditorWorkspace sessionKey={`${scope}:${id}`} initialSection={initialSection ?? 'record'}
       compactFields alwaysOpen={!initialSection} sessionBar={sessionBar} activeSectionRequest={activeSectionRequest}
-      browser={browser} browserControls={browserControls} browserFooter={browserFooter} browserVisibleRows={browserVisibleRows}>
+      browser={browser} browserControls={browserControls} browserFooter={browserFooter}
+      browserVisibleRows={browserVisibleRows} browserResizeToViewport={browserResizeToViewport}>
       {initialSection ? children : <EditorWorkspaceSection id="record" label={t('editorSections.details')}>{children}</EditorWorkspaceSection>}
     </SectionedEditorWorkspace>
   </div>;
@@ -75,6 +76,7 @@ type WorkspaceProps = {
   browserControls?: ReactNode;
   browserFooter?: ReactNode;
   browserVisibleRows?: number;
+  browserResizeToViewport?: boolean;
   compactFields?: boolean;
   alwaysOpen?: boolean;
   activeSectionRequest?: { sectionId: string; focus?: boolean };
@@ -89,7 +91,7 @@ export function SectionedEditorWorkspace(props: WorkspaceProps) {
   return <WorkspaceSession key={props.sessionKey} {...props} />;
 }
 
-function WorkspaceSession({ sessionKey, initialSection = 'details', browser, browserControls, browserFooter, browserVisibleRows, compactFields, alwaysOpen, activeSectionRequest, sectionTransitionDuration, sectionShortcut, sessionBar, onActiveSectionChange, children }: WorkspaceProps) {
+function WorkspaceSession({ sessionKey, initialSection = 'details', browser, browserControls, browserFooter, browserVisibleRows, browserResizeToViewport, compactFields, alwaysOpen, activeSectionRequest, sectionTransitionDuration, sectionShortcut, sessionBar, onActiveSectionChange, children }: WorkspaceProps) {
   const { t } = useLocalization();
   const { preferences } = useAppearancePreferences();
   const [session] = useState(() => sessionFor(sessionKey, initialSection));
@@ -105,6 +107,7 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
   const [defaultTableHeight, setDefaultTableHeight] = useState(browserVisibleRows ? (browserVisibleRows + 1) * 40 + 2 : 164);
   const [tableMin, setTableMin] = useState(80);
   const [automaticTableMax, setAutomaticTableMax] = useState(280);
+  const [viewportTableMax, setViewportTableMax] = useState(280);
   const [systemReduce, setSystemReduce] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const reduced = systemReduce || preferences.motion === 'reduce';
   const root = useRef<HTMLDivElement>(null);
@@ -118,7 +121,7 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
   const generation = useRef(0);
   const previous = useRef(active);
   const prefix = useId();
-  const tableMax = Math.max(automaticTableMax, defaultTableHeight);
+  const tableMax = browserResizeToViewport ? viewportTableMax : Math.max(automaticTableMax, defaultTableHeight);
   const automaticTableHeight = Math.min(defaultTableHeight, automaticTableMax);
   const tableHeight = Math.max(tableMin, Math.min(tablePreference ?? automaticTableHeight, tableMax));
 
@@ -159,14 +162,18 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
         const firstRowHeight = browserTable instanceof HTMLTableElement
           ? browserTable.tBodies[0]?.rows[0]?.getBoundingClientRect().height ?? rowHeight
           : rowHeight;
+        const visibleRowHeight = browserResizeToViewport ? Math.max(rowHeight, firstRowHeight) : rowHeight;
         const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
         const scrollbar = browserTable.offsetHeight - browserTable.clientHeight - borders;
-        setDefaultTableHeight(Math.ceil(headingHeight + browserVisibleRows * rowHeight + borders + scrollbar));
+        setDefaultTableHeight(Math.ceil(headingHeight + browserVisibleRows * visibleRowHeight + borders + scrollbar));
         minimumTableHeight = Math.ceil(headingHeight + Math.max(rowHeight, firstRowHeight) + borders + scrollbar);
       }
       setTableMin(minimumTableHeight);
       // Reserve room for the selected record when the browser is sized automatically.
-      setAutomaticTableMax(Math.max(minimumTableHeight, Math.floor(available - fixed - Math.min(220, available * .3))));
+      const browserSpace = available - fixed;
+      const detailsReserve = browserResizeToViewport ? Math.min(148, available * .14) : Math.min(220, available * .3);
+      setAutomaticTableMax(Math.max(minimumTableHeight, Math.floor(browserSpace - detailsReserve)));
+      if (browserResizeToViewport) setViewportTableMax(Math.max(minimumTableHeight, Math.floor(browserSpace)));
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
     const observer = new ResizeObserver(schedule);
@@ -184,7 +191,7 @@ function WorkspaceSession({ sessionKey, initialSection = 'details', browser, bro
       window.removeEventListener('resize', schedule);
       window.visualViewport?.removeEventListener('resize', schedule);
     };
-  }, [browserVisibleRows, Boolean(sessionBar)]);
+  }, [browserVisibleRows, browserResizeToViewport, Boolean(sessionBar)]);
 
   useLayoutEffect(() => {
     const token = ++generation.current;
