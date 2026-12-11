@@ -440,6 +440,12 @@ public static class SwShKnownExecutableCompositionVerifier
         ref bool recognizedTransformation)
     {
         var analysis = SwShGymUniformRemovalMainPatcher.Analyze(normalized, expectedGame);
+        if (analysis.HasMisplacedStub)
+        {
+            normalized = SwShGymUniformRemovalMainPatcher.RestoreMisplacedStubFromBase(normalized, retail, expectedGame);
+            recognizedTransformation = true;
+        }
+
         if (analysis.Kind == SwShGymUniformRemovalInstallKind.InstalledV1)
         {
             normalized = SwShGymUniformRemovalMainPatcher.RestoreFromBase(normalized, retail, expectedGame);

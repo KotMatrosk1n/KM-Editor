@@ -47,7 +47,7 @@ internal static class MergeExecutableInputs
     // A loose patch and a replacement image for its build must be reviewed in one address space.
     internal static void ExpandImagePatches(List<MergeInput> inputs, MergeVanilla vanilla, List<MergeIssueDto> issues)
     {
-        UpgradeKnownPatches(inputs, vanilla);
+        UpgradeKnownUniformPatches(inputs, vanilla);
         var images = inputs.SelectMany(input => input.Files.Values).Where(file => file.Path.StartsWith("exefs/", StringComparison.OrdinalIgnoreCase)
             && file.Bytes.Length >= NsoFile.HeaderSize && file.Bytes.AsSpan().StartsWith("NSO0"u8)).ToArray();
         foreach (var patchPath in inputs.SelectMany(input => input.Files.Keys).Where(MergeExecutableEdits.IsPatch).Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
@@ -109,16 +109,39 @@ internal static class MergeExecutableInputs
         }
     }
 
-    private static void UpgradeKnownPatches(List<MergeInput> inputs, MergeVanilla vanilla)
+    private static void UpgradeKnownUniformPatches(List<MergeInput> inputs, MergeVanilla vanilla)
     {
+        const string mainPath = "exefs/main";
         var patchPaths = inputs.SelectMany(input => input.Files.Keys).Where(IsBuildPatch).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (patchPaths.Length == 0) return;
-        var baseline = vanilla.Read("exefs/main");
+        if (patchPaths.Length == 0 && !inputs.Any(input => input.Files.ContainsKey(mainPath))) return;
+        var baseline = vanilla.Read(mainPath);
         if (baseline is null) return;
         try
         {
             MergeExecutableEdits.CheckImageSize(baseline);
             var build = Convert.ToHexString(NsoFile.Parse(baseline).BuildId);
+            if (KM.SwSh.ExeFs.SwShExecutableMergeSupport.GameForBuild(build) is not { } game) return;
+            for (var index = 0; index < inputs.Count; index++)
+            {
+                var source = inputs[index];
+                if (!source.Files.TryGetValue(mainPath, out var image)) continue;
+                try
+                {
+                    MergeExecutableEdits.CheckImageSize(image.Bytes);
+                    var upgraded = KM.SwSh.ExeFs.SwShExecutableMergeSupport.UpgradeKnownGymUniformRemoval(baseline, image.Bytes, game);
+                    if (ReferenceEquals(upgraded, image.Bytes)) continue;
+                    var files = new Dictionary<string, MergeInputFile>(source.Files, StringComparer.OrdinalIgnoreCase)
+                    {
+                        [mainPath] = new(image.Path, upgraded, Convert.ToHexString(SHA256.HashData(upgraded))),
+                    };
+                    inputs[index] = source with { Files = files };
+                }
+                catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException)
+                {
+                    // Leave unverified images to normal merge validation.
+                }
+            }
+
             foreach (var path in patchPaths.Where(path => build.StartsWith(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase)))
             {
                 for (var index = 0; index < inputs.Count; index++)

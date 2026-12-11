@@ -29,6 +29,14 @@ public static class SwShExecutableMergeSupport
         }
     }
 
+    public static byte[] UpgradeKnownGymUniformRemoval(byte[] baseline, byte[] image, ProjectGame game)
+    {
+        var repaired = SwShGymUniformRemovalMainPatcher.RestoreMisplacedStubFromBase(image, baseline, game);
+        return ReferenceEquals(repaired, image)
+            ? image
+            : SwShGymUniformRemovalMainPatcher.Apply(repaired, game);
+    }
+
     public const string HyperScript = "romfs/bin/script/amx/hyper_training.amx";
     public const string HyperDialogue = "romfs/bin/message/English/script/sub_event_007.dat";
 
