@@ -11,6 +11,8 @@ internal static class SwShCustomGiftModule
     internal const string CatalogPath = "romfs/bin/km-editor/gifts/catalog.json";
     private static readonly Lazy<byte[]> Runtime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts.nso"));
+    private static readonly Lazy<byte[]> OfflineReceiver = new(() =>
+        ReadResource("KM.SwSh.Resources.km-custom-gifts-v4.nso"));
     private static readonly Lazy<byte[]> PreviousRuntime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts-v3.nso"));
     private static readonly Lazy<byte[]> InitialReceiver = new(() =>
@@ -45,7 +47,8 @@ internal static class SwShCustomGiftModule
         var nso = NsoFile.Parse(bytes);
         foreach (var (template, legacy) in new[]
         {
-            (Runtime.Value, false), (PreviousRuntime.Value, false), (InitialReceiver.Value, false), (LegacyRuntime.Value, true),
+            (Runtime.Value, false), (OfflineReceiver.Value, false), (PreviousRuntime.Value, false),
+            (InitialReceiver.Value, false), (LegacyRuntime.Value, true),
         })
         {
             try
@@ -64,7 +67,7 @@ internal static class SwShCustomGiftModule
         .SequenceEqual(NsoFile.Parse(Runtime.Value).Text.DecompressedData);
 
     internal static bool HasKnownHeader(ReadOnlySpan<byte> header) => header[..4].SequenceEqual("NSO0"u8)
-        && (SameBuildId(header, Runtime.Value) || SameBuildId(header, PreviousRuntime.Value)
+        && (SameBuildId(header, Runtime.Value) || SameBuildId(header, OfflineReceiver.Value) || SameBuildId(header, PreviousRuntime.Value)
             || SameBuildId(header, InitialReceiver.Value) || SameBuildId(header, LegacyRuntime.Value));
 
     private static bool SameBuildId(ReadOnlySpan<byte> header, byte[] template) =>
@@ -156,7 +159,9 @@ internal static class SwShCustomGiftModule
             [0x25752C0] = sword ? 0x1008FD0UL : 0x1009000UL,
             [0x2573808] = sword ? 0xEF54F0UL : 0xEF5520UL,
             [0x2573888] = sword ? 0xFE6F50UL : 0xFE6F80UL,
-            [0x2624960] = 0x2575230, [0x2624698] = 0x25737B8, [0x2610798] = 0x26364F0,
+            [0x2575BB8] = sword ? 0x1014500UL : 0x1014530UL,
+            [0x2624960] = 0x2575230, [0x2624698] = 0x25737B8, [0x26249A8] = 0x2575B40,
+            [0x2610798] = 0x26364F0,
         };
         var found = new HashSet<ulong>();
         for (var offset = 0; offset < 0x2BF068; offset += 24)
