@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using KM.Core.Projects;
+using KM.SwSh.GymUniformRemoval;
 
 namespace KM.SwSh.ExeFs;
 
@@ -317,8 +318,8 @@ internal static class SwShExeFsReservedRegionLedger
         new(OwnerPokemonSummaryRuntime, "pokemon-summary-sword-normal-graph-renderer", ExeFsMainPath, "main.text", 0x0138FB60, 0x04, "Sword normal stats graph renderer required by IV Screen", "requires-vanilla"),
         new(OwnerPokemonSummaryRuntime, "pokemon-summary-shield-normal-graph-renderer", ExeFsMainPath, "main.text", 0x0138FB90, 0x04, "Shield normal stats graph renderer required by IV Screen", "requires-vanilla"),
 
-        new(OwnerGymUniformRemoval, "gym-uniform-removal-sword-handler", ExeFsMainPath, "main.text", 0x01472600, 0x08, "Gym Uniform Removal Sword uniform-change handler", "do-not-overwrite"),
-        new(OwnerGymUniformRemoval, "gym-uniform-removal-shield-handler", ExeFsMainPath, "main.text", 0x01472630, 0x08, "Gym Uniform Removal Shield uniform-change handler", "do-not-overwrite"),
+        new(OwnerGymUniformRemoval, "gym-uniform-removal-sword-handler", ExeFsMainPath, "main.text", SwShGymUniformRemovalMainPatcher.SwordPatchOffset, SwShGymUniformRemovalMainPatcher.PatchLength, "Gym Uniform Removal Sword uniform-change handler", "do-not-overwrite"),
+        new(OwnerGymUniformRemoval, "gym-uniform-removal-shield-handler", ExeFsMainPath, "main.text", SwShGymUniformRemovalMainPatcher.ShieldPatchOffset, SwShGymUniformRemovalMainPatcher.PatchLength, "Gym Uniform Removal Shield uniform-change handler", "do-not-overwrite"),
 
         new(OwnerHyperTraining, "hyper-training-sword-preflight-compare", ExeFsMainPath, "main.text", 0x00F98F18, 0x04, "Legacy Hyper Training Sword EXP preflight compare", "do-not-overwrite"),
         new(OwnerHyperTraining, "hyper-training-sword-eligibility-check", ExeFsMainPath, "main.text", 0x00F9A314, 0x08, "Legacy Hyper Training Sword EXP list compare and branch", "do-not-overwrite"),

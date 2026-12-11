@@ -146,7 +146,7 @@ public sealed class SwShGymUniformRemovalWorkflowService
                 diagnostics);
         }
 
-        if (baseAnalysis.Kind != SwShGymUniformRemovalInstallKind.NotInstalled)
+        if (baseAnalysis.Kind != SwShGymUniformRemovalInstallKind.NotInstalled || baseAnalysis.HasMisplacedStub)
         {
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
@@ -329,7 +329,10 @@ public sealed class SwShGymUniformRemovalWorkflowService
             project.Paths.SelectedGame,
             provenance,
             sourceFileCount,
-            diagnostics);
+            diagnostics) with
+        {
+            NeedsMainRepair = effectiveAnalysis.HasMisplacedStub,
+        };
     }
 
     internal IReadOnlyList<ProjectFileReference> GetPlanSources(
@@ -510,7 +513,10 @@ public sealed class SwShGymUniformRemovalWorkflowService
                         + " The effective exefs/main also conflicts with the selected-game mapping.";
             }
 
-            return ipsAnalysis.Message;
+            return effectiveAnalysis.HasMisplacedStub && ipsAnalysis.Kind is
+                SwShGymUniformRemovalIpsArtifactKind.Current or SwShGymUniformRemovalIpsArtifactKind.Legacy
+                ? ipsAnalysis.Message + " Reinstalling also repairs a previous patch merged into exefs/main."
+                : ipsAnalysis.Message;
         }
 
         if (effectiveAnalysis.Kind is SwShGymUniformRemovalInstallKind.UnsupportedBuild
@@ -519,6 +525,11 @@ public sealed class SwShGymUniformRemovalWorkflowService
             or SwShGymUniformRemovalInstallKind.Conflict)
         {
             return effectiveAnalysis.Message + " Gym Uniform Removal install or refresh is blocked.";
+        }
+
+        if (effectiveAnalysis.HasMisplacedStub)
+        {
+            return "Installing repairs a previous Gym Uniform Removal patch merged into exefs/main and adds the current IPS.";
         }
 
         return effectiveAnalysis.Kind is SwShGymUniformRemovalInstallKind.InstalledV1

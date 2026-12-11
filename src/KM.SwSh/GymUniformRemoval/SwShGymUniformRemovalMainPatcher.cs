@@ -27,7 +27,8 @@ internal sealed record SwShGymUniformRemovalAnalysis(
     string BuildId,
     string PatchOffsetHex,
     string MainHandlerState,
-    ProjectGame? DetectedGame);
+    ProjectGame? DetectedGame,
+    bool HasMisplacedStub = false);
 
 internal enum SwShGymUniformRemovalIpsArtifactKind
 {
@@ -48,8 +49,8 @@ internal sealed record SwShGymUniformRemovalIpsAnalysis(
 
 internal static class SwShGymUniformRemovalMainPatcher
 {
-    public const int SwordPatchOffset = 0x01472600;
-    public const int ShieldPatchOffset = 0x01472630;
+    public const int SwordPatchOffset = 0x01472500;
+    public const int ShieldPatchOffset = 0x01472530;
     public const int PatchLength = sizeof(uint) * 2;
     public const string SwordIpsFileName = SwordBuildId + ".ips";
     public const string ShieldIpsFileName = ShieldBuildId + ".ips";
@@ -57,8 +58,11 @@ internal static class SwShGymUniformRemovalMainPatcher
     internal const string SwordBuildId = "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471";
     internal const string ShieldBuildId = "A16802625E7826BF83B6F9708E475B912A9AB7DF";
 
-    private const uint VanillaUniformHandlerInstruction1 = 0xD0008CE8;
-    private const uint VanillaUniformHandlerInstruction2 = 0xB9400833;
+    private const uint VanillaUniformHandlerInstruction1 = 0xA9BE4FF4;
+    private const uint VanillaUniformHandlerInstruction2 = 0xA9017BFD;
+    private const int MisplacedStubDisplacement = 0x100;
+    private const uint VanillaDressupInstruction1 = 0xD0008CE8;
+    private const uint VanillaDressupInstruction2 = 0xB9400833;
     private const uint KmReturnTrueInstruction = 0x320003E0;
     private const uint CompatibleReturnTrueInstruction = 0x52800020;
     private const uint RetInstruction = 0xD65F03C0;
@@ -108,6 +112,7 @@ internal static class SwShGymUniformRemovalMainPatcher
             var first = ReadInstruction(text, definition.PatchOffset);
             var second = ReadInstruction(text, definition.PatchOffset + sizeof(uint));
             var offsetLabel = FormatTextOffset(definition.PatchOffset);
+            var hasMisplacedStub = HasMisplacedStub(text, definition);
 
             if (first == KmReturnTrueInstruction && second == RetInstruction)
             {
@@ -117,7 +122,8 @@ internal static class SwShGymUniformRemovalMainPatcher
                     buildId,
                     offsetLabel,
                     "KM IPS-compatible return-true stub",
-                    definition.Game);
+                    definition.Game,
+                    hasMisplacedStub);
             }
 
             if (first == CompatibleReturnTrueInstruction && second == RetInstruction)
@@ -128,7 +134,8 @@ internal static class SwShGymUniformRemovalMainPatcher
                     buildId,
                     offsetLabel,
                     "compatible return-true stub",
-                    definition.Game);
+                    definition.Game,
+                    hasMisplacedStub);
             }
 
             if (first == VanillaUniformHandlerInstruction1 && second == VanillaUniformHandlerInstruction2)
@@ -139,7 +146,8 @@ internal static class SwShGymUniformRemovalMainPatcher
                     buildId,
                     offsetLabel,
                     "vanilla handler",
-                    definition.Game);
+                    definition.Game,
+                    hasMisplacedStub);
             }
 
             return new SwShGymUniformRemovalAnalysis(
@@ -190,7 +198,7 @@ internal static class SwShGymUniformRemovalMainPatcher
         WriteInstruction(text, definition.PatchOffset + sizeof(uint), RetInstruction);
 
         var output = nso.Write(textDecompressedData: text);
-        ValidateOutput(mainBytes, output, definition, expectedGame);
+        ValidateOutput(mainBytes, output, definition.PatchOffset, expectedGame);
         return output;
     }
 
@@ -254,6 +262,7 @@ internal static class SwShGymUniformRemovalMainPatcher
 
         var baseAnalysis = Analyze(baseMainBytes, expectedGame);
         if (baseAnalysis.Kind != SwShGymUniformRemovalInstallKind.NotInstalled
+            || baseAnalysis.HasMisplacedStub
             || baseAnalysis.DetectedGame is not (ProjectGame.Sword or ProjectGame.Shield))
         {
             throw new InvalidDataException(
@@ -281,14 +290,16 @@ internal static class SwShGymUniformRemovalMainPatcher
                 definition.Game);
         }
 
-        if (ipsBytes.SequenceEqual(CreateSingleRecordIpsPatch(definition, Ips32Eof))
-            || ipsBytes.SequenceEqual(CreateSingleRecordIpsPatch(definition, LegacyIpsEof))
-            || ipsBytes.SequenceEqual(CreateSplitRecordIpsPatch(definition, Ips32Eof))
-            || ipsBytes.SequenceEqual(CreateSplitRecordIpsPatch(definition, LegacyIpsEof)))
+        var ipsOffset = GetIpsOffset(definition.PatchOffset);
+        var misplacedIpsOffset = GetIpsOffset(GetMisplacedStubOffset(definition));
+        if (ipsBytes.SequenceEqual(CreateSingleRecordIpsPatch(misplacedIpsOffset, Ips32Eof))
+            || ipsBytes.SequenceEqual(CreateSingleRecordIpsPatch(ipsOffset, LegacyIpsEof))
+            || ipsBytes.SequenceEqual(CreateSplitRecordIpsPatch(ipsOffset, Ips32Eof))
+            || ipsBytes.SequenceEqual(CreateSplitRecordIpsPatch(ipsOffset, LegacyIpsEof)))
         {
             return new SwShGymUniformRemovalIpsAnalysis(
                 SwShGymUniformRemovalIpsArtifactKind.Legacy,
-                "A recognized legacy Gym Uniform Removal IPS is present. Reinstalling corrects its executable address and refreshes the patch format.",
+                "A previous Gym Uniform Removal IPS is present. Reinstalling writes the current patch.",
                 baseAnalysis.BuildId,
                 baseAnalysis.PatchOffsetHex,
                 "legacy",
@@ -356,7 +367,7 @@ internal static class SwShGymUniformRemovalMainPatcher
         ValidateOutput(
             currentMainBytes,
             output,
-            definition,
+            definition.PatchOffset,
             expectedGame,
             SwShGymUniformRemovalInstallKind.NotInstalled,
             "Gym Uniform Removal restore");
@@ -379,9 +390,49 @@ internal static class SwShGymUniformRemovalMainPatcher
 
     public static bool HasInstalledHook(byte[] mainBytes)
     {
-        var kind = Analyze(mainBytes).Kind;
-        return kind is SwShGymUniformRemovalInstallKind.InstalledV1
+        var analysis = Analyze(mainBytes);
+        return analysis.HasMisplacedStub
+            || analysis.Kind is SwShGymUniformRemovalInstallKind.InstalledV1
             or SwShGymUniformRemovalInstallKind.InstalledCompatible;
+    }
+
+    internal static byte[] RestoreMisplacedStubFromBase(
+        byte[] currentMainBytes,
+        byte[] baseMainBytes,
+        ProjectGame expectedGame)
+    {
+        var analysis = Analyze(currentMainBytes, expectedGame);
+        if (!analysis.HasMisplacedStub)
+        {
+            return currentMainBytes;
+        }
+
+        var current = NsoFile.Parse(currentMainBytes);
+        var baseline = NsoFile.Parse(baseMainBytes);
+        SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline, current, "Gym Uniform Removal repair");
+        ValidateRequiredSegmentHashes(baseline);
+        var definition = FindDefinition(baseline.BuildId)
+            ?? throw new InvalidDataException("Gym Uniform Removal repair requires a supported Sword or Shield 1.3.2 main.");
+        var baseText = baseline.Text.DecompressedData;
+        EnsureVanillaBase(baseText, definition);
+
+        var offset = GetMisplacedStubOffset(definition);
+        if (ReadInstruction(baseText, offset) != VanillaDressupInstruction1
+            || ReadInstruction(baseText, offset + sizeof(uint)) != VanillaDressupInstruction2)
+        {
+            throw new InvalidDataException("Gym Uniform Removal repair requires the original outfit handler instructions in the base game.");
+        }
+
+        var text = current.Text.DecompressedData.ToArray();
+        baseText.AsSpan(offset, PatchLength).CopyTo(text.AsSpan(offset));
+        var output = current.Write(textDecompressedData: text);
+        ValidateOutput(currentMainBytes, output, offset, expectedGame, analysis.Kind, "Gym Uniform Removal repair");
+        if (Analyze(output, expectedGame).HasMisplacedStub)
+        {
+            throw new InvalidDataException("Gym Uniform Removal repair left the old stub in exefs/main.");
+        }
+
+        return output;
     }
 
     public static IReadOnlyList<SwShExeFsReservedRegion> ReservedMainTextRegions()
@@ -426,7 +477,7 @@ internal static class SwShGymUniformRemovalMainPatcher
     private static void ValidateOutput(
         byte[] input,
         byte[] output,
-        PatchDefinition definition,
+        int writeOffset,
         ProjectGame? expectedGame,
         SwShGymUniformRemovalInstallKind expectedKind = SwShGymUniformRemovalInstallKind.InstalledV1,
         string operation = "Gym Uniform Removal apply")
@@ -449,7 +500,7 @@ internal static class SwShGymUniformRemovalMainPatcher
         for (var offset = 0; offset < beforeText.Length; offset++)
         {
             if (beforeText[offset] != afterText[offset]
-                && (offset < definition.PatchOffset || offset >= definition.PatchOffset + PatchLength))
+                && (offset < writeOffset || offset >= writeOffset + PatchLength))
             {
                 throw new InvalidDataException(
                     string.Create(
@@ -639,31 +690,42 @@ internal static class SwShGymUniformRemovalMainPatcher
             || instruction == RetInstruction;
     }
 
-    private static byte[] CreateKmIpsPatch(PatchDefinition definition)
+    private static int GetMisplacedStubOffset(PatchDefinition definition) =>
+        definition.PatchOffset + MisplacedStubDisplacement;
+
+    private static bool HasMisplacedStub(ReadOnlySpan<byte> text, PatchDefinition definition)
     {
-        return CreateSingleRecordIpsPatch(
-            definition with { PatchOffset = checked(definition.PatchOffset + NsoFile.HeaderSize) },
-            Ips32Eof);
+        var offset = GetMisplacedStubOffset(definition);
+        return offset <= text.Length - PatchLength
+            && ReadInstruction(text, offset) is KmReturnTrueInstruction or CompatibleReturnTrueInstruction
+            && ReadInstruction(text, offset + sizeof(uint)) == RetInstruction;
     }
 
-    private static byte[] CreateSingleRecordIpsPatch(PatchDefinition definition, ReadOnlySpan<byte> terminator)
+    private static int GetIpsOffset(int textOffset) => checked(textOffset + NsoFile.HeaderSize);
+
+    private static byte[] CreateKmIpsPatch(PatchDefinition definition)
+    {
+        return CreateSingleRecordIpsPatch(GetIpsOffset(definition.PatchOffset), Ips32Eof);
+    }
+
+    private static byte[] CreateSingleRecordIpsPatch(int offset, ReadOnlySpan<byte> terminator)
     {
         using var output = new MemoryStream();
         output.Write(Ips32Magic);
         Span<byte> payload = stackalloc byte[PatchLength];
         BinaryPrimitives.WriteUInt32LittleEndian(payload, KmReturnTrueInstruction);
         BinaryPrimitives.WriteUInt32LittleEndian(payload[sizeof(uint)..], RetInstruction);
-        WriteIpsRecord(output, definition.PatchOffset, payload);
+        WriteIpsRecord(output, offset, payload);
         output.Write(terminator);
         return output.ToArray();
     }
 
-    private static byte[] CreateSplitRecordIpsPatch(PatchDefinition definition, ReadOnlySpan<byte> terminator)
+    private static byte[] CreateSplitRecordIpsPatch(int offset, ReadOnlySpan<byte> terminator)
     {
         using var output = new MemoryStream();
         output.Write(Ips32Magic);
-        WriteIpsRecord(output, definition.PatchOffset, KmReturnTrueInstruction);
-        WriteIpsRecord(output, definition.PatchOffset + sizeof(uint), RetInstruction);
+        WriteIpsRecord(output, offset, KmReturnTrueInstruction);
+        WriteIpsRecord(output, offset + sizeof(uint), RetInstruction);
         output.Write(terminator);
         return output.ToArray();
     }

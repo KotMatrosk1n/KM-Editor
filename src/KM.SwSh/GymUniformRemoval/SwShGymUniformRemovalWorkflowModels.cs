@@ -38,4 +38,7 @@ public sealed record SwShGymUniformRemovalWorkflow(
     IReadOnlyList<SwShGymUniformRemovalReservedRegion> ReservedRegions,
     SwShGymUniformRemovalProvenance Provenance,
     SwShGymUniformRemovalWorkflowStats Stats,
-    IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    IReadOnlyList<ValidationDiagnostic> Diagnostics)
+{
+    internal bool NeedsMainRepair { get; init; }
+}

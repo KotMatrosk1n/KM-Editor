@@ -149,12 +149,20 @@ public sealed class SwShGymUniformRemovalEditSessionService
 
     public SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session)
     {
+        return Validate(paths, session, out _);
+    }
+
+    private SwShEditSessionValidation Validate(
+        ProjectPaths paths,
+        EditSession session,
+        out SwShGymUniformRemovalWorkflow workflow)
+    {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(session);
 
         projectWorkspaceService.ClearMemoryCache();
         var project = projectWorkspaceService.Open(paths);
-        var workflow = gymUniformRemovalWorkflowService.Load(project);
+        workflow = gymUniformRemovalWorkflowService.Load(project);
         var diagnostics = new List<ValidationDiagnostic>();
 
         if (!SwShGymUniformRemovalWorkflowService.IsSupportedGame(paths.SelectedGame))
@@ -220,7 +228,7 @@ public sealed class SwShGymUniformRemovalEditSessionService
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(session);
 
-        var validation = Validate(paths, session);
+        var validation = Validate(paths, session, out var workflow);
         var diagnostics = validation.Diagnostics.ToList();
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
@@ -237,18 +245,31 @@ public sealed class SwShGymUniformRemovalEditSessionService
         var project = projectWorkspaceService.Open(paths);
         var edit = session.PendingEdits[0];
         var isUninstall = IsCanonicalUninstallIdentity(edit);
+        var sources = CreatePendingSources(project, isUninstall);
         var write = new PlannedFileWrite(
             targetRelativePath,
-            CreatePendingSources(project, isUninstall),
+            sources,
             File.Exists(targetPath),
             isUninstall ? UninstallReason : InstallReason);
+        var writes = new List<PlannedFileWrite> { write };
+        if (!isUninstall && workflow.NeedsMainRepair)
+        {
+            writes.Add(new PlannedFileWrite(
+                SwShGymUniformRemovalWorkflowService.ExeFsMainPath,
+                sources,
+                true,
+                "Restore the original outfit handler instructions in the merged executable."));
+        }
+
         diagnostics.Add(CreateDiagnostic(
             DiagnosticSeverity.Info,
-            "Gym Uniform Removal change plan preview contains 1 target file."));
+            workflow.NeedsMainRepair && !isUninstall
+                ? "Gym Uniform Removal review includes the IPS patch and the outfit handler repair in exefs/main."
+                : "Gym Uniform Removal change plan preview contains 1 target file."));
 
         return SwShChangePlanSourceGuard.Capture(
             paths,
-            new ChangePlan(session.Id, [write], diagnostics),
+            new ChangePlan(session.Id, writes, diagnostics),
             preserveExplicitSourceLayers: isUninstall);
     }
 
@@ -409,6 +430,26 @@ public sealed class SwShGymUniformRemovalEditSessionService
             SwShGymUniformRemovalMainPatcher.EnsureCompatibleExecutableIdentity(
                 baseBytes,
                 effectiveBytes);
+            var repairedMain = SwShGymUniformRemovalMainPatcher.RestoreMisplacedStubFromBase(
+                effectiveBytes,
+                baseBytes,
+                paths.SelectedGame!.Value);
+            if (!ReferenceEquals(repairedMain, effectiveBytes))
+            {
+                var mainRelativePath = SwShGymUniformRemovalWorkflowService.ExeFsMainPath;
+                var outputMain = ResolveOutputPath(paths, mainRelativePath, diagnostics);
+                if (outputMain is null)
+                {
+                    return;
+                }
+
+                WriteOutputAtomically(outputMain, repairedMain);
+                writtenFiles.Add(new ProjectFileReference(ProjectFileLayer.Generated, mainRelativePath));
+                diagnostics.Add(CreateDiagnostic(
+                    DiagnosticSeverity.Info,
+                    "Restored the original outfit handler instructions in exefs/main.",
+                    file: mainRelativePath));
+            }
 
             var output = SwShGymUniformRemovalMainPatcher.CreateIpsPatch(
                 baseBytes,
@@ -430,7 +471,7 @@ public sealed class SwShGymUniformRemovalEditSessionService
         {
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
-                $"Gym Uniform Removal verified IPS output could not be prepared: {exception.Message}",
+                $"Gym Uniform Removal verified output could not be prepared: {exception.Message}",
                 file: targetRelativePath,
                 expected: "Reviewed selected-game sources, exact install action, and writable IPS target"));
         }
@@ -694,6 +735,7 @@ public sealed class SwShGymUniformRemovalEditSessionService
     private static void EnsureVerifiedVanillaBase(SwShGymUniformRemovalAnalysis analysis)
     {
         if (analysis.Kind != SwShGymUniformRemovalInstallKind.NotInstalled
+            || analysis.HasMisplacedStub
             || analysis.DetectedGame is not (ProjectGame.Sword or ProjectGame.Shield)
             || string.Equals(analysis.BuildId, "unknown", StringComparison.OrdinalIgnoreCase))
         {
@@ -733,7 +775,7 @@ public sealed class SwShGymUniformRemovalEditSessionService
     private static void WriteOutputAtomically(
         string targetPath,
         byte[] output,
-        Action<byte[]> verifyRoundTrip)
+        Action<byte[]>? verifyRoundTrip = null)
     {
         var directoryPath = Path.GetDirectoryName(targetPath)
             ?? throw new IOException("Gym Uniform Removal output directory could not be resolved.");
@@ -747,10 +789,10 @@ public sealed class SwShGymUniformRemovalEditSessionService
             var roundTrip = File.ReadAllBytes(temporaryPath);
             if (!roundTrip.AsSpan().SequenceEqual(output))
             {
-                throw new IOException("Gym Uniform Removal temporary IPS did not round-trip byte-for-byte.");
+                throw new IOException("Gym Uniform Removal temporary output did not round-trip byte-for-byte.");
             }
 
-            verifyRoundTrip(roundTrip);
+            verifyRoundTrip?.Invoke(roundTrip);
             File.Move(temporaryPath, targetPath, overwrite: true);
         }
         finally

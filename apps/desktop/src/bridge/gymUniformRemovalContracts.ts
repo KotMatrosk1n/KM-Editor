@@ -136,27 +136,27 @@ const identities = {
   sword: {
     buildId: 'A3B75BCD3311385AEED67FBEEB79CBB7BF02F471',
     ipsRelativePath: 'exefs/A3B75BCD3311385AEED67FBEEB79CBB7BF02F471.ips',
-    patchOffsetHex: 'main.text+0x01472600',
+    patchOffsetHex: 'main.text+0x01472500',
     region: {
       label: 'Gym Uniform Removal Sword uniform-change handler',
       length: 8,
-      offsetLabel: 'text+0x1472600..0x1472607',
+      offsetLabel: 'text+0x1472500..0x1472507',
       regionId: 'gym-uniform-removal-sword-handler',
       rule: 'do-not-overwrite',
-      startOffset: 0x01472600
+      startOffset: 0x01472500
     }
   },
   shield: {
     buildId: 'A16802625E7826BF83B6F9708E475B912A9AB7DF',
     ipsRelativePath: 'exefs/A16802625E7826BF83B6F9708E475B912A9AB7DF.ips',
-    patchOffsetHex: 'main.text+0x01472630',
+    patchOffsetHex: 'main.text+0x01472530',
     region: {
       label: 'Gym Uniform Removal Shield uniform-change handler',
       length: 8,
-      offsetLabel: 'text+0x1472630..0x1472637',
+      offsetLabel: 'text+0x1472530..0x1472537',
       regionId: 'gym-uniform-removal-shield-handler',
       rule: 'do-not-overwrite',
-      startOffset: 0x01472630
+      startOffset: 0x01472530
     }
   }
 } as const;
