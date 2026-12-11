@@ -10,6 +10,7 @@
     <EmbeddedResource Include="Resources\km-custom-gifts-v2.nso" />
     <EmbeddedResource Include="Resources\km-custom-gifts-v3.nso" />
     <EmbeddedResource Include="Resources\km-custom-gifts-v4.nso" />
+    <EmbeddedResource Include="Resources\km-custom-gifts-v5.nso" />
     <EmbeddedResource Include="Resources\royal-gift-icon-220.bc4" />
     <EmbeddedResource Include="Resources\royal-gift-title.bc4" />
     <EmbeddedResource Include="Restoration/RecoveryPlacements.csv" />
