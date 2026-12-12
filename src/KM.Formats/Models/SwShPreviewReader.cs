@@ -188,7 +188,8 @@ public sealed class SwShPreviewReader(Func<string, byte[]> read)
                 {
                     0 => 0,
                     1 => 1,
-                    2 => 6,
+                    // The gem shader uses its own mirrored repeat sampler at index 2.
+                    2 => restorationEffect == 10 ? 2 : 6,
                     _ => throw new InvalidDataException("Texture addressing mode is unsupported.")
                 };
                 if (surfaceSlot >= 0) { surface.Textures[surfaceSlot] = loaded; surface.Wraps[surfaceSlot] = [Address(1), Address(2), 0, 0]; }
