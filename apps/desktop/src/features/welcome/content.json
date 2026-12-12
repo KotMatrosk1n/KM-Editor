@@ -2,6 +2,227 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.6",
+      "summary": {
+        "en": "KM Editor 2.7.6 improves Royal Gift and restoration repairs in Sword and Shield, adds Star Barrage editing in Scarlet and Violet, and adds Title Card editing in Legends Z-A.",
+        "de": "KM Editor 2.7.6 verbessert Königsgeschenk und Reparaturen für wiederhergestellte Pokémon in Schwert und Schild, ergänzt die Bearbeitung der Sternenprüfungen in Karmesin und Purpur und fügt einen Editor für die Titelkarte in Legenden Z-A hinzu.",
+        "es": "KM Editor 2.7.6 mejora Regalo Real y las reparaciones de restauración en Espada y Escudo, añade la edición de las oleadas del Team Star en Escarlata y Púrpura y permite editar la tarjeta de título en Leyendas Z-A.",
+        "fr": "KM Editor 2.7.6 améliore le Cadeau royal et les réparations des Pokémon restaurés dans Épée et Bouclier, permet de modifier les Assauts Star dans Écarlate et Violet et ajoute l’édition du carton-titre dans Légendes Z-A.",
+        "ru": "KM Editor 2.7.6 улучшает Royal Gift и исправление восстановленных покемонов в Sword и Shield, добавляет редактор Star Barrage в Scarlet и Violet и позволяет менять заставку в Legends Z-A.",
+        "uk": "KM Editor 2.7.6 покращує Royal Gift і виправлення відновлених покемонів у Sword і Shield, додає редагування Star Barrage у Scarlet і Violet та дає змогу змінювати заставку в Legends Z-A.",
+        "zh": "KM Editor 2.7.6 改进了《剑／盾》的皇家礼物和恢复修复功能，并新增《朱／紫》的天星队车轮战编辑及《传说 Z-A》的开场标题卡编辑。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Sword and Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑与盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Royal Gift draws a pokemon when the player opens it, using the configured odds for their badge tier. The receiving animation reveals the gift. Players can return to gameplay after receiving it or dismissing the already claimed message.",
+                "de": "Beim Öffnen des Königsgeschenks wird anhand der eingestellten Chancen für die aktuelle Ordenstufe ein Pokémon gezogen. Das Geschenk erscheint in der Empfangsanimation. Nach dem Empfang oder dem Schließen des Hinweises auf ein bereits abgeholtes Geschenk geht das Spiel weiter.",
+                "es": "Al abrir Regalo Real, se sortea un Pokémon según las probabilidades configuradas para el tramo de medallas del jugador. El regalo se revela en la animación de recepción. El jugador puede volver al juego tras recibirlo o cerrar el aviso de que ya lo reclamó.",
+                "fr": "À l’ouverture du Cadeau royal, un Pokémon est tiré selon les probabilités du palier de badges du joueur. L’animation de réception révèle le cadeau. Le joueur peut reprendre la partie après l’avoir reçu ou fermé le message indiquant qu’il l’a déjà récupéré.",
+                "ru": "При открытии Royal Gift покемон выбирается по заданным шансам для текущего уровня значков. Подарок раскрывается во время анимации получения. Вернуться к игре можно после получения подарка или закрытия сообщения о том, что подарок уже получен.",
+                "uk": "Під час відкриття Royal Gift покемон обирається за заданими шансами для поточного рівня значків. Подарунок відкривається в анімації отримання. До гри можна повернутися після отримання або закриття повідомлення про вже отриманий подарунок.",
+                "zh": "打开皇家礼物时，游戏按当前徽章档位的设定概率抽取宝可梦，并在领取动画中揭晓。领取礼物或关闭已领取提示后，即可返回游戏。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Royal Gift and custom Mystery Gift work offline. Use Check Integrity to repair an existing receiver while keeping configured gifts, codes, and claim progress. Review gift and restoration repairs together in Changes.",
+                "de": "Königsgeschenk und benutzerdefinierte Geheimgeschenke funktionieren offline. Die Integritätsprüfung repariert vorhandene Empfänger und behält Geschenke, Codes und bereits erfolgte Abholungen bei. Reparaturen für Geschenke und Wiederherstellungen lassen sich gemeinsam unter Änderungen prüfen.",
+                "es": "Regalo Real y los regalos misteriosos personalizados funcionan sin conexión. Usa Comprobar integridad para reparar un receptor existente y conservar los regalos, códigos y el progreso de canje. Revisa las reparaciones de regalos y restauración juntas en Cambios.",
+                "fr": "Le Cadeau royal et les Cadeaux Mystère personnalisés fonctionnent hors ligne. Vérifiez l’intégrité pour réparer un récepteur existant tout en conservant les cadeaux, les codes et l’état de récupération. Les réparations des cadeaux et des restaurations sont regroupées dans Modifications.",
+                "ru": "Royal Gift и пользовательские Mystery Gift работают офлайн. Проверка целостности исправляет имеющийся модуль получения и сохраняет подарки, коды и данные о получении. Исправления подарков и восстановлений можно вместе просмотреть в разделе изменений.",
+                "uk": "Royal Gift і власні Mystery Gift працюють офлайн. Перевірка цілісності виправляє наявний модуль отримання та зберігає подарунки, коди й стан отримання. Виправлення подарунків і відновлень можна разом переглянути в розділі змін.",
+                "zh": "皇家礼物和自定义神秘礼物支持离线领取。使用完整性检查可修复现有接收程序，并保留礼物、代码和领取进度。可在更改列表中一并检查礼物和恢复修复。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Restore Missing Pokemon has a larger, resizable list. Check Integrity repairs Town Map memory, repairs healing data for restored pokemon, and centers restored pokemon in the Pokemon Center.",
+                "de": "Die Liste unter Fehlende Pokémon wiederherstellen ist größer und lässt sich in der Höhe ändern. Die Integritätsprüfung repariert den Speicher für die Karte und die Heildaten für wiederhergestellte Pokémon und zentriert sie im Pokémon-Center.",
+                "es": "Restaurar Pokémon ausentes tiene una lista más grande y ajustable. Comprobar integridad repara la memoria del mapa y los datos de curación de los Pokémon restaurados, y los centra en el Centro Pokémon.",
+                "fr": "La liste Restaurer les Pokémon manquants est plus grande et redimensionnable. La vérification d’intégrité répare la mémoire de la carte et les données de soin des Pokémon restaurés, et les recentre au Centre Pokémon.",
+                "ru": "Список восстановления покемонов стал больше и меняет размер. Проверка целостности исправляет память карты и данные лечения восстановленных покемонов, а также центрирует их в Центре покемонов.",
+                "uk": "Список відновлення покемонів став більшим і змінює розмір. Перевірка цілісності виправляє пам’ять мапи й дані лікування відновлених покемонів, а також центрує їх у Центрі покемонів.",
+                "zh": "恢复缺失宝可梦列表更大，且可调整大小。完整性检查可修复城镇地图内存和已恢复宝可梦的治疗数据，并将它们在宝可梦中心居中显示。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Restored forms use their names and appear in the 3D Model Editor’s model picker.",
+                "de": "Wiederhergestellte Formen erscheinen mit ihren Namen in der Modellauswahl des 3D-Modell-Editors.",
+                "es": "Las formas restauradas aparecen con sus nombres en el selector de modelos del editor 3D.",
+                "fr": "Les formes restaurées apparaissent avec leur nom dans le sélecteur de modèles de l’éditeur 3D.",
+                "ru": "Восстановленные формы отображаются со своими названиями в списке выбора моделей редактора 3D-моделей.",
+                "uk": "Відновлені форми з’являються під своїми назвами в списку вибору моделей редактора 3D-моделей.",
+                "zh": "已恢复的形态会在 3D 模型编辑器的模型选择列表中显示对应名称。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed Gym Uniform Removal for the Motostoke opening ceremony and gym battles. Use Stage Reinstall to update an existing loose patch.",
+                "de": "Die Entfernung der Arenakleidung funktioniert bei der Eröffnungsfeier in Engine City und bei Arenakämpfen. Einen vorhandenen losen Patch kannst du über Neuinstallation vormerken aktualisieren.",
+                "es": "Se corrigió la eliminación del uniforme en la ceremonia inaugural de Ciudad Pistón y los combates de gimnasio. Prepara la reinstalación para actualizar un parche suelto existente.",
+                "fr": "La suppression de l’uniforme fonctionne pour la cérémonie d’ouverture à Motorby et les combats d’Arène. Préparez la réinstallation pour actualiser un patch autonome existant.",
+                "ru": "Исправлено отключение формы для церемонии открытия в Мотостоке и боёв на стадионах. Поставьте переустановку в очередь, чтобы обновить отдельный файл патча.",
+                "uk": "Виправлено вимкнення форми для церемонії відкриття в Мотостоці й боїв на стадіонах. Підготуйте перевстановлення, щоб оновити окремий файл патча.",
+                "zh": "修复了机擎市开幕式和道馆对战中的道馆制服移除功能。可通过暂存重新安装来更新已有的独立补丁。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Scarlet and Violet",
+            "de": "Karmesin und Purpur",
+            "es": "Escarlata y Púrpura",
+            "fr": "Écarlate et Violet",
+            "ru": "Scarlet и Violet",
+            "uk": "Scarlet і Violet",
+            "zh": "朱与紫"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Open Starmobiles > Star Barrage to edit the original and rematch rosters.",
+                "de": "Unter Starmobile > Sternenprüfungen kannst du die Aufstellungen für den ersten Kampf und den Rückkampf bearbeiten.",
+                "es": "Abre Autostar > Oleadas del Team Star para editar los equipos del primer encuentro y de la revancha.",
+                "fr": "Ouvrez Starmobiles > Assauts Star pour modifier les équipes du premier affrontement et de la revanche.",
+                "ru": "Откройте Starmobiles > Star Barrage, чтобы изменить составы первой встречи и реванша.",
+                "uk": "Відкрийте Starmobiles > Star Barrage, щоб змінити склади першої зустрічі й реваншу.",
+                "zh": "打开“天星队战车 > 天星队车轮战”，即可编辑初战和再战阵容。"
+              },
+              "audience": [
+                "sv"
+              ]
+            },
+            {
+              "body": {
+                "en": "Chest and roaming Coin Symbol encounters show localized nature names.",
+                "de": "Bei Münzsymbol-Begegnungen in der Truhenform und der Wanderform werden die Namen der Wesen in der gewählten Sprache angezeigt.",
+                "es": "Los encuentros de Símbolo Moneda en forma Cofre y forma Andante muestran los nombres de las naturalezas en el idioma seleccionado.",
+                "fr": "Les rencontres Symbole Pièce sous forme Coffre et sous forme Marche affichent les noms des Natures dans la langue sélectionnée.",
+                "ru": "Для обоих видов встреч Coin Symbol, в сундуке и на местности, отображаются переведённые названия характеров.",
+                "uk": "Для обох видів зустрічей Coin Symbol, у скрині й на місцевості, відображаються перекладені назви характерів.",
+                "zh": "宝箱形态和徒步形态的硬币遭遇均显示本地化的性格名称。"
+              },
+              "audience": [
+                "sv"
+              ]
+            },
+            {
+              "body": {
+                "en": "Moves shows who receives each stat change.",
+                "de": "Attacken zeigt, wen die jeweilige Statuswertänderung betrifft.",
+                "es": "Movimientos muestra quién recibe cada cambio de características.",
+                "fr": "L’éditeur de capacités indique qui reçoit chaque changement de statistique.",
+                "ru": "В редакторе приёмов видно, на кого действует каждое изменение характеристики.",
+                "uk": "У редакторі прийомів видно, на кого діє кожна зміна характеристики.",
+                "zh": "招式编辑器会显示每项能力变化的生效对象。"
+              },
+              "audience": [
+                "sv"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Edit the opening text in Title Card and see exact trainer IDs in Trainers > Details.",
+                "de": "Bearbeite den Einführungstext unter Titelkarte. Die exakten Trainer-IDs stehen unter Trainer > Details.",
+                "es": "Edita el texto de apertura en Tarjeta de título y consulta el ID exacto en Entrenadores > Detalles.",
+                "fr": "Modifiez le texte d’ouverture dans Carton-titre et consultez les identifiants exacts dans Dresseurs > Détails.",
+                "ru": "Текст вступления можно изменить в Title Card, а точный ID тренера посмотреть в Trainers > Details.",
+                "uk": "Вступний текст можна змінити в Title Card, а точний ID тренера переглянути в Trainers > Details.",
+                "zh": "可在“标题卡”中编辑开场文字，并在“训练家 > 详情”中查看准确的训练家 ID。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Side Mission 70 keeps both replacement pokemon after their fights, and replacement spawns in Wild Zone 17 appear correctly.",
+                "de": "Die beiden ausgetauschten Pokémon bleiben in Nebenmission 70 nach den Kämpfen erhalten. Ausgetauschte Pokémon erscheinen auch in Wildsektor 17 wieder korrekt.",
+                "es": "La misión secundaria 70 conserva los dos Pokémon de reemplazo después del combate y la zona salvaje 17 vuelve a mostrar correctamente los Pokémon sustituidos.",
+                "fr": "La mission secondaire 70 conserve les deux Pokémon de remplacement après les combats, et les Pokémon remplacés apparaissent correctement dans la Zone Sauvage 17.",
+                "ru": "Оба заменённых покемона в побочной миссии 70 остаются после боёв. В дикой зоне 17 заменённые покемоны появляются корректно.",
+                "uk": "Обидва замінені покемони в побічній місії 70 залишаються після боїв. У дикій зоні 17 замінені покемони з’являються коректно.",
+                "zh": "支线任务 70 的两只替换宝可梦在战斗后仍能保留，野生特区 17 的替换宝可梦也能正常出现。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Moves shows who receives each stat change and explains scripted hit behavior for five Rogue Mega moves.",
+                "de": "Attacken zeigt, wen die jeweilige Statuswertänderung betrifft, und erklärt das geskriptete Trefferverhalten von fünf Attacken der wütenden Mega-Pokémon.",
+                "es": "Movimientos muestra quién recibe cada cambio de características y explica el comportamiento programado de los golpes de cinco movimientos de las megaevoluciones descontroladas.",
+                "fr": "L’éditeur de capacités indique qui reçoit chaque changement de statistique et explique le comportement scripté des coups de cinq capacités de Méga-Évolution enragée.",
+                "ru": "В редакторе приёмов видно, на кого действует каждое изменение характеристики, и описаны правила попадания для пяти особых мега-приёмов.",
+                "uk": "У редакторі прийомів видно, на кого діє кожна зміна характеристики, та описано правила влучання для п’яти особливих мега-прийомів.",
+                "zh": "招式编辑器会显示每项能力变化的生效对象，并说明五个失控超级进化招式由脚本控制的命中行为。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.5...v2.7.6"
+        }
+      ]
+    },
+    {
       "version": "2.7.5",
       "summary": {
         "en": "KM Editor 2.7.5 adds Side Mission 70 and Wild Zone map silhouette editing in Legends Z-A, expands trainer search, and fixes scrolling in the 3D Model Editor.",
@@ -3336,6 +3557,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "royal-gift-2-7-6",
+      "title": {
+        "en": "Let the Royal Gift animation reveal the pokemon",
+        "de": "Das Königsgeschenk enthüllt das Pokémon in der Animation",
+        "es": "La animación de Regalo Real revela el Pokémon",
+        "fr": "L’animation du Cadeau royal révèle le Pokémon",
+        "ru": "Royal Gift раскрывает покемона во время анимации",
+        "uk": "Royal Gift розкриває покемона під час анімації",
+        "zh": "在皇家礼物动画中揭晓宝可梦"
+      },
+      "body": {
+        "en": "Set the gift odds for each badge tier in Royal Gift. In the game, opening Royal Gift draws from that tier and reveals the pokemon during the receiving animation. For an existing receiver, use Check Integrity and apply the repair from Changes.",
+        "de": "Lege im Königsgeschenk die Chancen für jede Ordenstufe fest. Beim Öffnen im Spiel wird aus dieser Stufe gezogen und das Pokémon in der Empfangsanimation enthüllt. Führe bei einem vorhandenen Empfänger die Integritätsprüfung aus und wende die Reparatur unter Änderungen an.",
+        "es": "Configura las probabilidades de regalo de cada tramo de medallas en Regalo Real. Al abrirlo en el juego, se sortea un Pokémon de ese tramo y se revela en la animación. Si ya tienes un receptor, usa Comprobar integridad y aplica la reparación desde Cambios.",
+        "fr": "Réglez les probabilités pour chaque palier de badges dans Cadeau royal. En jeu, l’ouverture tire un Pokémon de ce palier et le révèle pendant l’animation. Pour un récepteur existant, vérifiez l’intégrité et appliquez la réparation dans Modifications.",
+        "ru": "Настройте шансы подарков для каждого уровня значков в Royal Gift. При открытии подарка в игре покемон выбирается из этого уровня и раскрывается во время анимации. Если модуль получения уже установлен, выполните проверку целостности и примените исправление в разделе изменений.",
+        "uk": "Налаштуйте шанси подарунків для кожного рівня значків у Royal Gift. Під час відкриття подарунка в грі покемон вибирається з цього рівня й розкривається в анімації. Якщо модуль отримання вже встановлено, перевірте цілісність і застосуйте виправлення в розділі змін.",
+        "zh": "在皇家礼物中为每个徽章档位设置概率。游戏中打开皇家礼物时，会从当前档位抽取并在领取动画中揭晓宝可梦。如果已有接收程序，请运行完整性检查并在更改列表中应用修复。"
+      },
+      "audience": [
+        "all"
+      ],
+      "published": "2026-12-12",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Royal Gift guide",
+            "de": "Anleitung zum Königsgeschenk",
+            "es": "Guía de Regalo Real",
+            "fr": "Guide du Cadeau royal",
+            "ru": "Руководство по Royal Gift",
+            "uk": "Посібник з Royal Gift",
+            "zh": "皇家礼物指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Royal-Gift-and-Mystery-Gift"
+        }
+      ]
+    },
     {
       "id": "side-mission-70-2-7-5",
       "title": {
