@@ -440,6 +440,7 @@
     "restoration.integrityRepair.battle-repair": "Память боя",
     "restoration.integrityRepair.pokedex-repair": "Память Покедекса и карты города",
     "restoration.integrityRepair.recovery-repair": "Лечение в Центре покемонов",
+    "restoration.integrityRepair.behavior-repair": "Столкновения с дикими покемонами",
     "restoration.integrityState.NotApplicable": "Не требуется",
     "restoration.integrityState.Available": "Доступно",
     "restoration.integrityState.Installed": "Установлено",

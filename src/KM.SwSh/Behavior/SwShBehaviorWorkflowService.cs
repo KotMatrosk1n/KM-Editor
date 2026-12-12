@@ -351,22 +351,22 @@ public sealed class SwShBehaviorWorkflowService
     internal static SwShSymbolBehaviorArchive ReadBehaviorArchive(OpenedProject project, WorkflowFileSource source)
     {
         var data = File.ReadAllBytes(source.AbsolutePath);
+        var basePath = source.GraphEntry.LayeredFile is not null && source.GraphEntry.BaseFile is not null
+            ? CombineGraphPath(project.Paths.BaseRomFsPath, BehaviorDataPath["romfs/".Length..]) : null;
+        return ReadBehaviorArchive(data, basePath is null ? null : () => File.ReadAllBytes(basePath));
+    }
+
+    internal static SwShSymbolBehaviorArchive ReadBehaviorArchive(byte[] data, Func<byte[]>? readBase)
+    {
         try
         {
             return SwShSymbolBehaviorArchive.Parse(data);
         }
-        catch (InvalidDataException exception) when (source.GraphEntry.LayeredFile is not null
-            && source.GraphEntry.BaseFile is not null)
+        catch (InvalidDataException exception) when (readBase is not null)
         {
-            var basePath = CombineGraphPath(project.Paths.BaseRomFsPath, BehaviorDataPath["romfs/".Length..]);
-            if (basePath is null)
-            {
-                throw;
-            }
-
             try
             {
-                return SwShSymbolBehaviorArchive.RecoverLegacyOutput(data, File.ReadAllBytes(basePath));
+                return SwShSymbolBehaviorArchive.RecoverLegacyOutput(data, readBase());
             }
             catch (Exception recoveryException) when (recoveryException is InvalidDataException
                 or OverflowException or DecoderFallbackException)

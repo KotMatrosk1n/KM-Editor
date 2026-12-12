@@ -466,10 +466,23 @@ public sealed partial record SwShSymbolBehaviorArchive(
         }
     }
 
+    public byte[] WriteEntryChanges(IReadOnlySet<int> removedIndexes, IReadOnlyList<SwShSymbolBehaviorEntry> appended)
+    {
+        if (SourceData is null || SourceEntryLayouts is null || CreateSourceDiffEdits().Count != 0)
+            throw new InvalidDataException("Adding or removing Behavior entries requires an unmodified parsed archive.");
+        foreach (var index in removedIndexes) ValidateEntryIndex(index, Entries.Count);
+        if (removedIndexes.Count == 0 && appended.Count == 0) return SourceData.ToArray();
+
+        var retained = SourceEntryLayouts.Where((_, index) => !removedIndexes.Contains(index)).ToArray();
+        var writer = new SymbolBehaviorFlatBufferWriter();
+        writer.Write(appended, retained, SourceData);
+        return writer.ToArray();
+    }
+
     private byte[] WriteByRebuilding()
     {
         var writer = new SymbolBehaviorFlatBufferWriter();
-        writer.Write(this);
+        writer.Write(Entries, [], []);
         return writer.ToArray();
     }
 
@@ -1352,19 +1365,27 @@ public sealed partial record SwShSymbolBehaviorArchive(
         private const int EntryVtableLength = sizeof(ushort) * 2 + (EntryFieldCount * sizeof(ushort));
         private readonly List<byte> bytes = [];
 
-        public void Write(SwShSymbolBehaviorArchive archive)
+        public void Write(IReadOnlyList<SwShSymbolBehaviorEntry> entries,
+            IReadOnlyList<SourceBehaviorEntryLayout> retained, byte[] source)
         {
             WriteUInt32(0);
             var root = WriteRootTable();
             WriteUInt32At(0, checked((uint)root.TableOffset));
 
-            var vector = WriteTableVector(archive.Entries.Count);
+            var vector = WriteTableVector(checked(retained.Count + entries.Count));
             PatchUOffset(root.Field0Offset, vector.VectorOffset);
-            for (var index = 0; index < archive.Entries.Count; index++)
+            for (var index = 0; index < entries.Count; index++)
             {
-                var entryOffset = WriteEntry(archive.Entries[index]);
-                PatchUOffset(vector.ElementOffsets[index], entryOffset);
+                var entryOffset = WriteEntry(entries[index]);
+                PatchUOffset(vector.ElementOffsets[retained.Count + index], entryOffset);
             }
+
+            // Move the original buffer as a unit so omitted fields, aliases, and
+            // unknown data in retained rows keep their exact representation.
+            if (retained.Count == 0) return;
+            var delta = AppendSourceCopy(bytes, source);
+            for (var index = 0; index < retained.Count; index++)
+                PatchUOffset(vector.ElementOffsets[index], checked(delta + retained[index].TableOffset));
         }
 
         public byte[] ToArray()

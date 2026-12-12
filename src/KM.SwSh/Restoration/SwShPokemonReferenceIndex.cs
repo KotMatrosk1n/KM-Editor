@@ -3,6 +3,7 @@ using System.Globalization;
 using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
+using KM.SwSh.Behavior;
 using KM.SwSh.Pokemon;
 
 namespace KM.SwSh.Restoration;
@@ -27,11 +28,11 @@ public static class SwShPokemonReferenceIndex
             if (removed(new(species, form))) references.Add(new(species, form, editor, file, record, field));
             if (references.Count > 100000) throw new InvalidDataException("Pokemon reference count exceeds its review budget.");
         }
-        byte[] Read(string relative)
+        byte[] Read(string relative, bool baseOnly = false)
         {
             var layered = Path.Combine(paths.OutputRootPath!, relative);
             var native = Path.Combine(paths.BaseRomFsPath!, relative[6..]);
-            var output = File.Exists(layered); var file = output ? layered : native;
+            var output = !baseOnly && File.Exists(layered); var file = output ? layered : native;
             var info = new FileInfo(file);
             if (!info.Exists || info.LinkTarget is not null || info.Length > 64L * 1024 * 1024 || (readBytes += info.Length) > 512L * 1024 * 1024)
                 throw new InvalidDataException($"Pokemon references require a readable source: {relative}.");
@@ -66,8 +67,9 @@ public static class SwShPokemonReferenceIndex
             foreach (var row in SwShTrainerTeamFile.Parse(Read(file)).Records)
                 Add(row.SpeciesId, row.Form, "trainers", file, row.Slot.ToString(CultureInfo.InvariantCulture));
 
-        const string behavior = KM.SwSh.Behavior.SwShBehaviorWorkflowService.BehaviorDataPath;
-        foreach (var row in SwShSymbolBehaviorArchive.Parse(Read(behavior)).Entries)
+        const string behavior = SwShBehaviorWorkflowService.BehaviorDataPath;
+        var archive = SwShBehaviorWorkflowService.ReadBehaviorArchive(Read(behavior), () => Read(behavior, baseOnly: true));
+        foreach (var row in archive.Entries)
             Add(row.SpeciesId, row.Form, "behavior", behavior, row.Index.ToString(CultureInfo.InvariantCulture), "speciesId");
 
         const string gifts = "romfs/bin/script_event_data/add_poke.bin";

@@ -85,7 +85,7 @@ internal static class SwShRestorationRecovery
             if (!placements.TryGetValue(pokemon.Identity, out var placement))
             {
                 // Projects can include additional species beyond the restoration catalog.
-                var donor = donors.MinBy(row => PlacementDistance(pokemon, row, nativeStats[row.Identity]))
+                var donor = donors.MinBy(row => DonorDistance(pokemon, row.Identity, nativeStats[row.Identity]))
                     ?? throw new InvalidDataException("No compatible Pokémon Center recovery placements are available.");
                 placement = donor.Placement;
             }
@@ -148,12 +148,12 @@ internal static class SwShRestorationRecovery
         return placements;
     }
 
-    private static double PlacementDistance(SwShEffectivePokemonEntry pokemon, Row donor, SwShPersonalRecord stats)
+    internal static double DonorDistance(SwShEffectivePokemonEntry pokemon, SwShPokemonIdentity donor, SwShPersonalRecord stats)
     {
         var height = Math.Abs(Math.Log((double)Math.Max(1, pokemon.Personal.Height) / stats.Height));
         var weight = Math.Abs(Math.Log((double)Math.Max(1, pokemon.Personal.Weight) / stats.Weight));
         // Prefer similar proportions and, within that range, the same species.
-        var sameSpecies = pokemon.Identity.Species == donor.Identity.Species && height < 0.25 && weight < 0.7;
+        var sameSpecies = pokemon.Identity.Species == donor.Species && height < 0.25 && weight < 0.7;
         return sameSpecies ? -1 + height : height + weight * 0.35
             + (pokemon.Personal.Type1 == stats.Type1 ? 0 : 0.12);
     }
