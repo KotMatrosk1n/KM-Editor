@@ -440,6 +440,7 @@
     "restoration.integrityRepair.battle-repair": "Battle memory",
     "restoration.integrityRepair.pokedex-repair": "Pokédex and Town Map memory",
     "restoration.integrityRepair.recovery-repair": "Pokémon Center recovery",
+    "restoration.integrityRepair.behavior-repair": "Wild encounter collision",
     "restoration.integrityState.NotApplicable": "Not needed",
     "restoration.integrityState.Available": "Available",
     "restoration.integrityState.Installed": "Installed",

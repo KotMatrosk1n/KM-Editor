@@ -440,6 +440,7 @@
     "restoration.integrityRepair.battle-repair": "Kampfspeicher",
     "restoration.integrityRepair.pokedex-repair": "Speicher für Pokédex und Stadtkarte",
     "restoration.integrityRepair.recovery-repair": "Heilung im Pokémon-Center",
+    "restoration.integrityRepair.behavior-repair": "Kollision mit wilden Pokémon",
     "restoration.integrityState.NotApplicable": "Nicht erforderlich",
     "restoration.integrityState.Available": "Verfügbar",
     "restoration.integrityState.Installed": "Installiert",

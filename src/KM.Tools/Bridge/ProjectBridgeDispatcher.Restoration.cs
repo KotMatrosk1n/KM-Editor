@@ -238,6 +238,13 @@ public sealed partial class ProjectBridgeDispatcher
             var targets = initial.Files.Keys.ToHashSet(StringComparer.Ordinal);
             using var view = new SwShRestorationView(paths);
             var remove = restoration with { PendingEdits = restoration.PendingEdits.Where(e => !IsEnable(e)).ToArray() };
+            // Integrity checks leave the roster unchanged. Apply pending Behavior
+            // edits against their signed source before repairing legacy string
+            // offsets and filling in any entries that are still missing.
+            var behaviorRepair = initial.StateHash is null && domains.Contains(EditSessionDomain.Behavior)
+                ? enable.PendingEdits.SingleOrDefault(SwShRestorationService.IsBehaviorRepair) : null;
+            if (behaviorRepair is not null)
+                enable = enable with { PendingEdits = enable.PendingEdits.Where(e => e != behaviorRepair).ToArray() };
             if (enable.PendingEdits.Count > 0)
             {
                 var preview = service.Preview(view.Paths, enable);
@@ -257,6 +264,13 @@ public sealed partial class ProjectBridgeDispatcher
                 }
                 var result = ApplySingleSwShChangePlan(view.Paths, slice, plan, domain);
                 if (result.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return new(new(session.Id, [], result.Diagnostics), null);
+            }
+            if (behaviorRepair is not null)
+            {
+                var repair = service.Preview(view.Paths, restoration with { PendingEdits = [behaviorRepair] });
+                SwShRestorationService.WritePreview(view.Paths, repair);
+                foreach (var source in repair.Sources) sources.Add(source);
+                foreach (var file in repair.Files.Keys) targets.Add(file);
             }
             if (remove.PendingEdits.Count > 0)
             {
