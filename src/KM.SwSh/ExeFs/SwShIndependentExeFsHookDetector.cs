@@ -26,6 +26,7 @@ internal static class SwShIndependentExeFsHookDetector
             || KM.SwSh.Restoration.SwShRestorationMegaItemProtection.HasInstalledPatch(mainBytes)
             || KM.SwSh.Restoration.SwShRestorationSpeciesPatcher.HasInstalledPatch(mainBytes)
             || KM.SwSh.ShakingTrees.SwShTreeQuantityPatcher.HasInstalledHook(mainBytes)
+            || SwShItemEvolutionLevelPatcher.HasInstalledPatch(mainBytes)
             || SwShFashionUnlockMainPatcher.HasInstalledHook(mainBytes)
             || SwShGymUniformRemovalMainPatcher.HasInstalledHook(mainBytes)
             || SwShHyperTrainingMainPatcher.HasInstalledHook(mainBytes)

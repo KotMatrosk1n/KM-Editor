@@ -13,6 +13,10 @@ public sealed record LoadPokemonWorkflowRequest(ProjectPathsDto Paths)
     public IReadOnlyList<int>? RecordIndices { get; init; }
 }
 
+public sealed record CheckPokemonIntegrityRequest(ProjectPathsDto Paths, EditSessionDto? Session);
+public sealed record ItemEvolutionBranchDto(int PersonalId, PokemonEvolutionRecordDto Evolution);
+public sealed record CheckPokemonIntegrityResponse(string State, IReadOnlyList<ItemEvolutionBranchDto> Rows, string? Detail);
+
 public sealed record UpdatePokemonFieldRequest(
     ProjectPathsDto Paths,
     EditSessionDto? Session,

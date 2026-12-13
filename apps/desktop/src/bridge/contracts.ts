@@ -15,6 +15,7 @@ export const kmCommandNameValues = [
   "items.field.update",
   "items.fields.update",
   "items.item.vanilla.stage",
+  "pokemon.integrity.check",
   "pokemon.load",
   "pokemon.field.update",
   "pokemon.fields.update",
@@ -365,6 +366,7 @@ export const kmCommandNames = {
   loadItemsWorkflow: "items.load",
   stageItemVanilla: "items.item.vanilla.stage",
   updateItemFields: "items.fields.update",
+  checkPokemonIntegrity: "pokemon.integrity.check",
   loadPokemonWorkflow: "pokemon.load",
   updatePokemonField: "pokemon.field.update",
   updatePokemonFields: "pokemon.fields.update",
@@ -1733,6 +1735,23 @@ export const pokemonWorkflowSchema = z.union([compactPokemonWorkflowSchema, full
 export const loadPokemonWorkflowResponseSchema = z.strictObject({
   workflow: pokemonWorkflowSchema,
 });
+
+export const checkPokemonIntegrityRequestSchema = z.strictObject({
+  paths: projectPathsSchema,
+  session: editSessionSchema.nullable(),
+});
+
+export const checkPokemonIntegrityResponseSchema = z.strictObject({
+  state: z.enum(["NotApplicable", "Available", "Staged", "Installed", "Blocked"]),
+  rows: z.array(z.strictObject({
+    personalId: z.number().int().nonnegative(),
+    evolution: pokemonEvolutionRecordSchema,
+  })),
+  detail: z.string().nullable(),
+});
+
+export type CheckPokemonIntegrityRequest = z.infer<typeof checkPokemonIntegrityRequestSchema>;
+export type CheckPokemonIntegrityResponse = z.infer<typeof checkPokemonIntegrityResponseSchema>;
 
 export const updatePokemonFieldRequestSchema = z.strictObject({
   repairInvalidHeldItems: z.boolean().optional(),

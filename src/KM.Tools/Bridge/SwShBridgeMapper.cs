@@ -2433,7 +2433,7 @@ public static class SwShBridgeMapper
         return new PokemonEditableFieldOptionDto(option.Value, option.Label);
     }
 
-    private static PokemonEvolutionRecordDto ToDto(SwShPokemonEvolutionRecord evolution)
+    internal static PokemonEvolutionRecordDto ToDto(SwShPokemonEvolutionRecord evolution)
     {
         return new PokemonEvolutionRecordDto(
             evolution.Slot,

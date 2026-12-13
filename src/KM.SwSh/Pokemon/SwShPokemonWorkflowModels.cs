@@ -145,6 +145,7 @@ public sealed record SwShPokemonRecord(
     SwShPokemonProvenance Provenance,
     string? SpriteName = null)
 {
+    internal bool IsAvailable { get; init; }
     public bool HasRestoredAssets { get; init; }
     // The form index in its species' personal-table block, distinct from the raw Form field.
     public int CanonicalForm { get; init; }
