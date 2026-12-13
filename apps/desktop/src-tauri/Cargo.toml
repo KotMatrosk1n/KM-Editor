@@ -40,7 +40,7 @@ tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
 zstd = "0.13"
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Cryptography"] }
 wgpu = { version = "26.0.1", default-features = false, features = ["std", "dx12", "wgsl"] }
 winit = "0.30.12"
 pollster = "0.4"

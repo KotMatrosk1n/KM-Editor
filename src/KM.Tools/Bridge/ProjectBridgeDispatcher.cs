@@ -4989,7 +4989,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var paths = ProjectBridgeMapper.ToCore(payload.Paths);
         var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
         var result = zaWorkflowService.StageTitleCard(paths, session, payload.SourceRevision,
-            payload.Text, payload.Mask);
+            payload.Text, payload.Mask, payload.FontSize, payload.LetterSpacing, payload.FontId);
         return SerializeSuccess(new StageTitleCardResponse(EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }
