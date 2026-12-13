@@ -20,6 +20,7 @@ public static class KmCommandNames
     public const string UpdateItemField = "items.field.update";
     public const string UpdateItemFields = "items.fields.update";
     public const string StageItemVanilla = "items.item.vanilla.stage";
+    public const string CheckPokemonIntegrity = "pokemon.integrity.check";
     public const string LoadPokemonWorkflow = "pokemon.load";
     public const string UpdatePokemonField = "pokemon.field.update";
     public const string UpdatePokemonFields = "pokemon.fields.update";

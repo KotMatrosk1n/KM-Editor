@@ -102,6 +102,8 @@ import {
   type LoadItemsWorkflowResponse,
   type LoadMovesWorkflowRequest,
   type LoadMovesWorkflowResponse,
+  type CheckPokemonIntegrityRequest,
+  type CheckPokemonIntegrityResponse,
   type LoadPokemonWorkflowRequest,
   type LoadPokemonWorkflowResponse,
   type LoadBehaviorWorkflowRequest,
@@ -281,6 +283,7 @@ import {
   stageDynamaxAdventureRestoreResponseSchema,
   loadItemsWorkflowResponseSchema,
   loadMovesWorkflowResponseSchema,
+  checkPokemonIntegrityResponseSchema,
   loadPokemonWorkflowResponseSchema,
   loadBehaviorWorkflowResponseSchema,
   loadPlacementWorkflowResponseSchema,
@@ -665,6 +668,7 @@ export type ProjectBridge = {
   loadMovesWorkflow: (
     request: LoadMovesWorkflowRequest,
   ) => Promise<LoadMovesWorkflowResponse>;
+  checkPokemonIntegrity: (request: CheckPokemonIntegrityRequest) => Promise<CheckPokemonIntegrityResponse>;
   loadPokemonWorkflow: (
     request: LoadPokemonWorkflowRequest,
   ) => Promise<LoadPokemonWorkflowResponse>;
@@ -1495,6 +1499,13 @@ export function createProjectBridge(
         kmCommandNames.loadMovesWorkflow,
         request,
         loadMovesWorkflowResponseSchema,
+      ),
+    checkPokemonIntegrity: (request) =>
+      sendProjectBridgeRequest(
+        transport,
+        kmCommandNames.checkPokemonIntegrity,
+        request,
+        checkPokemonIntegrityResponseSchema,
       ),
     loadPokemonWorkflow: (request) =>
       sendProjectBridgeRequest(

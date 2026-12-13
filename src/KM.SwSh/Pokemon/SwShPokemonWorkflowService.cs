@@ -539,6 +539,8 @@ public sealed class SwShPokemonWorkflowService
             var provenance = CreateProvenance(personalSource.GraphEntry);
             var formOwners = CreateFormOwnerLookup(personalTable.Records, diagnostics);
             var catalog = maximumRecordCount is null ? SwShEffectivePokemonCatalog.LoadForBrowsing(project.Paths) : null;
+            var available = catalog is { Available: true } ? catalog.Entries
+                .Where(e => e.Capabilities.HasFlag(SwShPokemonCapability.Assignment)).Select(e => e.PersonalId).ToHashSet() : null;
             var restoredAssets = catalog is not null ? catalog.Entries
                 .Where(e => e.Origin is SwShPokemonOrigin.ManagedRestoration or SwShPokemonOrigin.ExternalRestoration
                     && e.Capabilities.HasFlag(SwShPokemonCapability.Assignment)).Select(e => e.PersonalId).ToHashSet() : [];
@@ -557,7 +559,11 @@ public sealed class SwShPokemonWorkflowService
                     learnsets,
                     evolutions,
                     formOwners,
-                    provenance) with { HasRestoredAssets = restoredAssets.Contains(record.PersonalId) })
+                    provenance) with
+                {
+                    HasRestoredAssets = restoredAssets.Contains(record.PersonalId),
+                    IsAvailable = available?.Contains(record.PersonalId) ?? record.IsPresentInGame,
+                })
                 .ToArray();
             var sourceFileCount =
                 1
@@ -1333,7 +1339,7 @@ public sealed class SwShPokemonWorkflowService
         return item.CanUseOnPokemon && (item.Boost0 & 0x08) != 0;
     }
 
-    private static bool IsUseItemEvolutionMethod(int method)
+    internal static bool IsUseItemEvolutionMethod(int method)
     {
         return method is 8 or 17 or 18 or 42;
     }

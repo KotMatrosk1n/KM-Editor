@@ -740,6 +740,7 @@ import { DiagnosticNavigationProvider } from './diagnosticActions';
 import { PerformanceDiagnosticsPanel } from './features/settings/PerformanceDiagnosticsPanel';
 import { ProcessMemoryPanel } from './features/settings/ProcessMemoryPanel';
 import { CompatibilityActions } from './features/pokemon/CompatibilityActions';
+import { ItemEvolutionIntegrity, itemEvolutionField } from './features/pokemon/ItemEvolutionIntegrity';
 import { MegaLearnsetSync } from './features/pokemon/MegaLearnsetSync';
 import { compatibilityEntryEnabled, compatibilityGroupField, compatibilityGroupValue, compatibilityToggleValues, isMoveListCompatibility } from './features/pokemon/compatibilityDrafts';
 import { ShopPendingRemovals } from './features/shops/ShopPendingRemovals';
@@ -2309,6 +2310,10 @@ export function App({
         () => projectScopeGenerationRef.current
       ),
     [createProjectPaths, unscopedBridge]
+  );
+  const pokemonIntegrity = useMemo(
+    () => ({ check: bridge.checkPokemonIntegrity, paths: gameDumpPaths }),
+    [bridge, gameDumpPaths]
   );
   useEffect(() => configureRestorationRequestContext(() => ({
     paths: createProjectPaths(draftPathsRef.current), session: useWorkbenchStore.getState().editSession
@@ -15895,7 +15900,7 @@ export function App({
       const response = await runEditSessionMutation(
         async (session) => {
           const updateResponse = await bridge.updatePokemonField({
-            repairInvalidHeldItems: true,
+            repairInvalidHeldItems: field !== itemEvolutionField,
             field,
             paths: createProjectPaths(draftPaths),
             personalId,
@@ -21093,6 +21098,7 @@ export function App({
               />
             ) : (
               <SwShPokemonSection
+                integrity={pokemonIntegrity}
                 hasProtectedPokemonDrafts={hasProtectedPokemonDrafts}
                 ordinaryDraftProject={ordinaryDraftProjectContext}
                 editSession={getEditSessionForSection('pokemon')}
@@ -24651,6 +24657,7 @@ function isPlaceholderPokemonRecord(pokemon: Pick<PokemonRecord, 'name' | 'perso
 }
 
 type PokemonSectionProps = {
+  integrity?: { check: ProjectBridge['checkPokemonIntegrity']; paths: ProjectPaths };
   editSession: EditSession | null;
   editorFamily: EditorUiFamily;
   hasProtectedPokemonDrafts: boolean;
@@ -24717,6 +24724,7 @@ function ZaPokemonSection(props: PokemonSectionPublicProps) {
 }
 
 function PokemonSection({
+  integrity,
   editSession,
   editorFamily,
   hasProtectedPokemonDrafts,
@@ -24896,6 +24904,17 @@ function PokemonSection({
             <SelectedPokemonPanel
               browserControls={<PokemonSearchBox disabled={!workflow} value={searchText} onChange={onSearchChange} />}
               bulkActions={pokemonBulkActions}
+              integrityPanel={integrity && <ItemEvolutionIntegrity
+                {...integrity}
+                session={editSession}
+                canStage={canBulkUpdatePokemon}
+                onStage={() => onUpdatePokemonField(0, itemEvolutionField, 'install')}
+                sourceName={id => {
+                  const record = pokemon.find(row => row.personalId === id);
+                  return record ? formatPokemonRecordName(record, editorFamily) : '#' + id;
+                }}
+                targetName={(species, form) => getPokemonSpriteNameForSpecies(pokemon, species, form, editorFamily, '#' + species)}
+              />}
               canEditPokemon={canEditPokemon}
               editSession={editSession}
               editorFamily={editorFamily}
@@ -25335,6 +25354,7 @@ function formatPokemonDexKind(kind: PokemonDexPlacement['dexKind']) {
 }
 
 function SelectedPokemonPanel({
+  integrityPanel,
   browserControls,
   bulkActions,
   canEditPokemon,
@@ -25363,6 +25383,7 @@ function SelectedPokemonPanel({
 }: {
   browserControls: ReactNode;
   bulkActions: ReactNode;
+  integrityPanel?: ReactNode;
   canEditPokemon: boolean;
   dexEditor: PokemonDexEditor | null;
   editSession: EditSession | null;
@@ -25444,6 +25465,7 @@ function SelectedPokemonPanel({
   );
   usePublishCommonEditorDiagnostics(learnsetClipboardDiagnostics);
   const speciesFieldFinder = useSpeciesFieldFinder();
+  const [activeSection, setActiveSection] = useState<string | null>(null);
   const [pokemonSourceMutationError, setPokemonSourceMutationError] = useState<
     string | null
   >(null);
@@ -27500,6 +27522,7 @@ function SelectedPokemonPanel({
       sessionKey={`${ordinaryDraftProject?.projectId ?? 'project'}:${editorFamily}:pokemon`}
       initialSection="speciesData"
       sectionShortcut={speciesFieldFinder.shortcut}
+      onActiveSectionChange={setActiveSection}
       browser={pokemonTable}
       browserControls={browserControls}
       browserVisibleRows={3}
@@ -28566,6 +28589,9 @@ function SelectedPokemonPanel({
       <EditorWorkspaceSection id="bulkActions" label={t('editorSections.bulkActions')}>
         {bulkActions}
       </EditorWorkspaceSection>
+      {integrityPanel ? <EditorWorkspaceSection id="integrity" label={t('restoration.checkIntegrity')}>
+        {activeSection === 'integrity' ? integrityPanel : null}
+      </EditorWorkspaceSection> : null}
     </SectionedEditorWorkspace>
   );
 }

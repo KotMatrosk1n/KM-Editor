@@ -53,14 +53,12 @@ public sealed partial class SwShPokemonEditSessionService
     {
         var edits = session.PendingEdits.Where(IsPokemonDomainEdit).ToArray();
         var fields = edits.Select(edit => edit.Field).Concat(incomingFields ?? []);
-        // Return every affected row when a global action is first staged so the
-        // browser also reflects it. Pending global actions need no full reload
-        // during later selected-row edits, review, or apply.
+        // Return every affected row when a yield action is first staged. Subsequent
+        // validation and application work directly on the personal bank.
         if (incomingFields?.Any(field => field is GlobalEvYieldField or GlobalExpYieldField) == true)
             return pokemonWorkflowService.Load(project);
-        // Yield operations are validated and applied directly to the personal bank.
-        // Only structural form edits need the complete identity graph.
-        if (fields.Any(field => field is SwShPokemonWorkflowService.FormStatsIndexField or SwShPokemonWorkflowService.FormCountField
+        // Item level repair and structural form edits need the complete identity graph.
+        if (fields.Any(field => field is ItemEvolutionField or SwShPokemonWorkflowService.FormStatsIndexField or SwShPokemonWorkflowService.FormCountField
             or SwShPokemonWorkflowService.FormField or SwShPokemonWorkflowService.IsRegionalFormField)) return pokemonWorkflowService.Load(project);
         var ids = (incoming ?? []).ToHashSet();
         foreach (var edit in edits)
@@ -108,6 +106,11 @@ public sealed partial class SwShPokemonEditSessionService
         if (!CanEditPokemon(project, workflow, diagnostics))
         {
             return new SwShPokemonEditResult(workflow, currentSession, diagnostics);
+        }
+
+        if (field == ItemEvolutionField)
+        {
+            return StageItemEvolutionLevels(paths, currentSession, personalId, value, workflow, diagnostics);
         }
 
         if (IsGlobalEvYieldField(field))
@@ -693,9 +696,10 @@ public sealed partial class SwShPokemonEditSessionService
     }
 
     public SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session)
-        => Validate(paths, session, out _);
+        => Validate(paths, session, out _, out _);
 
-    private SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session, out SwShPokemonWorkflow workflow)
+    private SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session,
+        out SwShPokemonWorkflow workflow, out ItemEvolutionCheck? itemLevels)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(session);
@@ -750,6 +754,15 @@ public sealed partial class SwShPokemonEditSessionService
             .ToHashSet();
         ValidateEditedFormOwnership(workflow, validationWorkflow, editedFormOwnerIds, diagnostics);
 
+        itemLevels = null;
+        if (diagnostics.All(d => d.Severity != DiagnosticSeverity.Error)
+            && RequiresItemEvolutionCheck(workflow, validationWorkflow, pokemonEdits))
+        {
+            itemLevels = InspectItemEvolutionLevels(paths);
+            if (itemLevels.Error is { } error)
+                diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error, error, file: MainPath));
+        }
+
         if (pokemonEdits.Length > 0 && diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error))
         {
             diagnostics.Add(CreateDiagnostic(
@@ -768,7 +781,7 @@ public sealed partial class SwShPokemonEditSessionService
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(session);
 
-        var validation = Validate(paths, session, out var workflow);
+        var validation = Validate(paths, session, out var workflow, out var itemLevels);
         var diagnostics = validation.Diagnostics.ToList();
         var pokemonEdits = session.PendingEdits.Where(IsPokemonDomainEdit).ToArray();
 
@@ -856,6 +869,16 @@ public sealed partial class SwShPokemonEditSessionService
             return new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics);
         }
 
+        if (itemLevels is { Installed: false })
+        {
+            writes.Add(new PlannedFileWrite(MainPath, itemLevels.Sources, itemLevels.HasOutput, ItemEvolutionSummary));
+        }
+        else if (itemLevels is not null && writes.Count > 0)
+        {
+            // An already patched executable is still a dependency of a new level requirement.
+            writes[0] = writes[0] with { Sources = writes[0].Sources.Concat(itemLevels.Sources).Distinct().ToArray() };
+        }
+
         diagnostics.Add(CreateDiagnostic(
             DiagnosticSeverity.Info,
             $"Change plan preview contains {writes.Count} target file{(writes.Count == 1 ? string.Empty : "s")}."));
@@ -864,7 +887,7 @@ public sealed partial class SwShPokemonEditSessionService
         return SwShChangePlanSourceGuard.CaptureWithAssignmentSources(
             paths,
             new ChangePlan(session.Id, writes.Select((write, index) => index == 0
-                ? write with { Sources = write.Sources.Concat(assignmentSources).Distinct().ToArray() } : write).ToArray(), diagnostics));
+                ? write with { Sources = write.Sources.Concat(assignmentSources).Distinct().ToArray() } : write).ToArray(), diagnostics) { EffectivePendingEdits = pokemonEdits });
     }
 
     public ApplyResult ApplyChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewedPlan)
@@ -942,6 +965,12 @@ public sealed partial class SwShPokemonEditSessionService
                 if (evolutionEdits.Length > 0 && diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error))
                 {
                     ApplyEvolutionEdits(paths, project, evolutionEdits, writtenFiles, diagnostics);
+                }
+
+                if (currentPlan.Writes.Any(write => write.TargetRelativePath == MainPath)
+                    && diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error))
+                {
+                    ApplyItemEvolutionLevels(paths, writtenFiles, diagnostics);
                 }
 
                 if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -1243,6 +1272,13 @@ public sealed partial class SwShPokemonEditSessionService
                 DiagnosticSeverity.Error,
                 $"Pending edit domain '{edit.Domain}' is not supported by the Pokemon Data workflow.",
                 expected: PokemonEditDomain));
+            return;
+        }
+
+        if (IsItemEvolutionEdit(edit))
+        {
+            if (edit.RecordId != GlobalEvYieldRecordId || edit.NewValue != "install")
+                diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error, "Invalid item evolution level repair.", field: ItemEvolutionField));
             return;
         }
 
@@ -3946,7 +3982,8 @@ public sealed partial class SwShPokemonEditSessionService
     {
         return IsPokemonDomainEdit(edit)
             && !IsLearnsetEdit(edit)
-            && !IsEvolutionEdit(edit);
+            && !IsEvolutionEdit(edit)
+            && !IsItemEvolutionEdit(edit);
     }
 
     private static bool IsPokemonDomainEdit(PendingEdit edit)

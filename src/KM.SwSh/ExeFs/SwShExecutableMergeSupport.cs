@@ -113,6 +113,7 @@ public static class SwShExecutableMergeSupport
         var afterOptions = NsoFile.Parse(merged);
         try
         {
+            SwShItemEvolutionLevelPatcher.ValidateChanges(beforeOptions, afterOptions, game);
             if (!KM.SwSh.Restoration.SwShRestorationBattleHeapPatcher.ValidateChanges(beforeOptions, afterOptions, merged, game))
                 return false;
         }

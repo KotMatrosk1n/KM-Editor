@@ -229,11 +229,7 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "ivScreen.load",
     "ivScreen.uninstall.stage",
     "main-mission-20.fields.stage",
-    "side-mission-70.fields.stage",
-    "title-card.fields.stage",
     "main-mission-20.load",
-    "side-mission-70.load",
-    "title-card.load",
     "marnieBoosts.load",
     "marnieBoosts.stage",
     "modMerger.apply",
@@ -290,6 +286,7 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "pokemon.evolution.update",
     "pokemon.field.update",
     "pokemon.fields.update",
+    "pokemon.integrity.check",
     "pokemon.learnset.update",
     "pokemon.load",
     "profanityFilter.apply",
@@ -362,12 +359,14 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "shops.inventory.items.update",
     "shops.inventory.update",
     "shops.load",
+    "side-mission-70.fields.stage",
+    "side-mission-70.load",
     "spreadsheetImport.load",
     "spreadsheetImport.preview",
-    "starmobiles.fields.stage",
-    "starBarrage.rosters.stage",
-    "starmobiles.load",
     "starBarrage.load",
+    "starBarrage.rosters.stage",
+    "starmobiles.fields.stage",
+    "starmobiles.load",
     "startingItems.load",
     "startingItems.stage",
     "staticEncounters.field.update",
@@ -395,6 +394,8 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "text.load",
     "titan-swapper.fields.stage",
     "titan-swapper.load",
+    "title-card.fields.stage",
+    "title-card.load",
     "tmMachineControls.load",
     "tmMachineControls.materialVisibility.stage",
     "tmMachineControls.recipeAvailability.stage",
@@ -2984,6 +2985,7 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "placement.load"
             | "pla.load"
             | "placement.object.load"
+            | "pokemon.integrity.check"
             | "pokemon.load"
             | "profanityFilter.load"
             | "trainerDynamax.load"

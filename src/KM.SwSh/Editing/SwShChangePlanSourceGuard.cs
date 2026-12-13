@@ -9,6 +9,7 @@ using KM.Core.Files;
 using KM.Core.Output;
 using KM.Core.Projects;
 using KM.Core.Semantics;
+using KM.SwSh.Pokemon;
 using KM.SwSh.Restoration;
 
 namespace KM.SwSh.Editing;
@@ -1166,7 +1167,8 @@ public static class SwShChangePlanSourceGuard
             var mutations = new List<OutputMutation>(changedTargets.Count);
             var includesRestoration = CurrentPlan.EffectivePendingEdits?.Any(edit =>
                 edit.Domain == SwShRestorationService.Domain) == true;
-            byte[]? restorationMainBackup = null;
+            var includesItemEvolution = CurrentPlan.EffectivePendingEdits?.Any(SwShPokemonEditSessionService.CanPatchItemLevels) == true;
+            byte[]? mainBackup = null;
             foreach (var relativePath in changedTargets.Order(StringComparer.Ordinal))
             {
                 var snapshotPath = ResolveContainedPath(snapshotOutputRootPath, relativePath);
@@ -1283,7 +1285,7 @@ public static class SwShChangePlanSourceGuard
                             && expectedPreimage == OutputFileState.Existing(Convert.ToHexStringLower(SHA256.HashData(content)), content.LongLength);
                         if (!unchanged)
                         {
-                            if (isComposedExeFsMain && includesRestoration && expectedPreimage.Exists
+                            if (isComposedExeFsMain && (includesRestoration || includesItemEvolution) && expectedPreimage.Exists
                                 && SourcePaths.SelectedGame is { } game)
                             {
                                 var before = File.ReadAllBytes(targetPath);
@@ -1291,8 +1293,9 @@ public static class SwShChangePlanSourceGuard
                                     Convert.ToHexStringLower(SHA256.HashData(before)), before.LongLength);
                                 if (actualPreimage != expectedPreimage)
                                     throw new OutputPreimageConflictException(path);
-                                if (SwShRestorationModelMemoryPatcher.IsPokedexRepairUpgrade(before, content, game))
-                                    restorationMainBackup = before;
+                                if (includesItemEvolution
+                                    || SwShRestorationModelMemoryPatcher.IsPokedexRepairUpgrade(before, content, game))
+                                    mainBackup = before;
                             }
                             mutations.Add(OutputMutation.Write(path, content, expectedPreimage, ownershipClaims, ownershipActor: ownership.OwnerId));
                         }
@@ -1460,9 +1463,9 @@ public static class SwShChangePlanSourceGuard
             try
             {
                 // Keep the original executable available after transaction rollback data is discarded.
-                using var backup = restorationMainBackup is null
+                using var backup = mainBackup is null
                     ? null
-                    : outputCoordinator.StorePreservationArtifactAsync(restorationMainBackup).GetAwaiter().GetResult();
+                    : outputCoordinator.StorePreservationArtifactAsync(mainBackup).GetAwaiter().GetResult();
                 for (var index = 0; index < mutations.Count; index++)
                 {
                     var mutation = mutations[index];

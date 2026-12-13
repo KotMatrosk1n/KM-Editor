@@ -649,6 +649,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.UpdateItemField => DispatchUpdateItemField(requestJson),
                 KmCommandNames.UpdateItemFields => DispatchUpdateItemFields(requestJson),
                 KmCommandNames.StageItemVanilla => DispatchStageItemVanilla(requestJson),
+                KmCommandNames.CheckPokemonIntegrity => DispatchCheckPokemonIntegrity(requestJson),
                 KmCommandNames.LoadPokemonWorkflow => DispatchLoadPokemonWorkflow(requestJson),
                 KmCommandNames.UpdatePokemonField => DispatchUpdatePokemonField(requestJson),
                 KmCommandNames.UpdatePokemonFields => DispatchUpdatePokemonFields(requestJson),
@@ -2283,6 +2284,18 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             : SwShBridgeMapper.ToDto(swShWorkflowService.LoadItems(paths, request.Payload.RecordIndices));
 
         return SerializeSuccess(response, request.RequestId);
+    }
+
+    private string DispatchCheckPokemonIntegrity(string requestJson)
+    {
+        var request = DeserializeRequest<CheckPokemonIntegrityRequest>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        if (paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield))
+            throw new ArgumentException("This integrity check requires Sword or Shield.");
+        var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+        var check = pokemonEditSessionService.CheckIntegrity(paths, session);
+        var rows = check.Rows.Select(row => new ItemEvolutionBranchDto(row.PersonalId, SwShBridgeMapper.ToDto(row.Evolution))).ToArray();
+        return SerializeSuccess(new CheckPokemonIntegrityResponse(check.State, rows, check.Detail), request.RequestId);
     }
 
     private string DispatchLoadPokemonWorkflow(string requestJson)
@@ -8998,6 +9011,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.UpdateItemField or
             KmCommandNames.UpdateItemFields or
             KmCommandNames.StageItemVanilla or
+            KmCommandNames.CheckPokemonIntegrity or
             KmCommandNames.LoadPokemonWorkflow or
             KmCommandNames.UpdatePokemonField or
             KmCommandNames.UpdatePokemonFields or

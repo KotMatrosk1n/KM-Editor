@@ -66,6 +66,7 @@ internal static class SwShExeFsReservedRegionLedger
         .. KM.SwSh.Restoration.SwShRestorationSoundMemoryPatcher.Reservations(),
         .. KM.SwSh.Restoration.SwShRestorationTableMemoryPatcher.Reservations(),
         .. KM.SwSh.Restoration.SwShRestorationModelMemoryPatcher.Reservations(),
+        SwShItemEvolutionLevelPatcher.Reservation,
         .. KM.SwSh.Restoration.SwShRestorationBattleHeapPatcher.Reservations(),
         .. KM.SwSh.Restoration.SwShRestorationMegaItemProtection.Reservations(),
         .. KM.SwSh.Restoration.SwShRestorationSpeciesPatcher.Reservations(),
