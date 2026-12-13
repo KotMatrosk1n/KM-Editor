@@ -441,6 +441,7 @@
     "restoration.integrityRepair.pokedex-repair": "宝可梦图鉴与城镇地图内存",
     "restoration.integrityRepair.recovery-repair": "宝可梦中心回复",
     "restoration.integrityRepair.behavior-repair": "野生宝可梦碰撞判定",
+    "restoration.integrityRepair.cry-volume-repair": "已恢复宝可梦的叫声音量",
     "restoration.integrityState.NotApplicable": "无需修复",
     "restoration.integrityState.Available": "可修复",
     "restoration.integrityState.Installed": "已安装",
