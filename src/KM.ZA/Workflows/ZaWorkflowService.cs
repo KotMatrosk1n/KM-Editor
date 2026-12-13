@@ -1498,8 +1498,9 @@ public sealed class ZaWorkflowService
         titleCardWorkflowService.Load(paths);
 
     public ZaTitleCardEditResult StageTitleCard(ProjectPaths paths, EditSession? session,
-        string sourceRevision, string? text, string? mask) =>
-        titleCardWorkflowService.Stage(paths, session, sourceRevision, text, mask);
+        string sourceRevision, string? text, string? mask, int? fontSize = null, int? letterSpacing = null,
+        string? fontId = null) =>
+        titleCardWorkflowService.Stage(paths, session, sourceRevision, text, mask, fontSize, letterSpacing, fontId);
 
     public ZaSideMission70Workflow LoadSideMission70(ProjectPaths paths) =>
         sideMission70WorkflowService.Load(paths);

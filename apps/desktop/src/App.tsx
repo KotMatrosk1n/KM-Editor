@@ -523,6 +523,8 @@ import { mainMission20SlotIdSchema, readMainMission20PendingPokemon, sameMainMis
   type MainMission20Update, type MainMission20Workflow } from './bridge/mainMission20Contracts';
 import type { StageTitleCardRequest } from './bridge/titleCardContracts';
 import { TitleCardSection } from './features/title-card/TitleCardSection';
+import { titleCardFontName } from './features/title-card/titleCardFaces';
+import { readStagedTitleCard } from './features/title-card/sceneLettering';
 import { sideMission70SlotIdSchema, type SideMission70Update, type SideMission70Workflow } from './bridge/sideMission70Contracts';
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
@@ -11166,7 +11168,9 @@ export function App({
           ...change, paths: createProjectPaths(draftPaths), session: stageSession
         });
         const edit = response.session.pendingEdits.find(item => item.domain === domain && item.recordId === 'opening-title');
-        const value = change.text === null ? '' : change.text + '\n' + change.mask;
+        const format = change.fontSize === undefined ? '' : `\n${change.fontSize},${change.letterSpacing}`;
+        const value = change.text === null ? '' : change.text + '\n' + change.mask + format
+          + (change.fontId ? '\n' + change.fontId : '');
         const restoredOriginal = change.text === null && card.isOriginal;
         const matches = response.session.sessionId === stageSession.sessionId &&
           (restoredOriginal ? !edit : edit?.owner === card.revision && edit.newValue === value);
@@ -36328,15 +36332,22 @@ function getPendingEditDisplayDetails(
         recordLabel: entry?.label
       });
     }
-    case 'workflow.title-card':
+    case 'workflow.title-card': {
+      const title = readStagedTitleCard(edit.newValue);
+      const font = title && titleCardFontName(title.fontId);
       return createPendingEditDisplayDetails(edit, {
         editorLabel,
         recordLabel: 'Title Card',
         recordLocalizationKey: 'workbench.section.title-card.label',
         fieldLocalizationKey: 'titleCard.lettering',
         newValueLabel: edit.newValue ? edit.newValue.split('\n', 1)[0] : 'Restore original',
-        newValueLocalizationKey: edit.newValue ? undefined : 'titleCard.restore'
+        newValueLocalizationKey: !edit.newValue ? 'titleCard.restore' : title ? 'titleCard.formattedValue' : undefined,
+        newValueLocalizationParams: title ? {
+          text: font ? title.text + ' · ' + font : title.text,
+          size: title.fontSize, spacing: title.letterSpacing
+        } : undefined
       });
+    }
     case 'workflow.main-mission-20':
     case 'workflow.side-mission-70': {
       const isSideMission = edit.domain === 'workflow.side-mission-70';

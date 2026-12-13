@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Security;
 using System.Security.Cryptography;
@@ -70,7 +71,7 @@ internal sealed class ZaTitleCardWorkflowService(ProjectWorkspaceService workspa
     }
 
     internal ZaTitleCardEditResult Stage(ProjectPaths paths, EditSession? session, string sourceRevision,
-        string? text, string? mask)
+        string? text, string? mask, int? fontSize, int? letterSpacing, string? fontId)
     {
         using var reads = ZaWorkflowFileSource.BeginFreshReadScope(paths);
         var active = session ?? EditSession.Start();
@@ -78,6 +79,13 @@ internal sealed class ZaTitleCardWorkflowService(ProjectWorkspaceService workspa
         var project = workspace.Open(paths);
         if (!ZaEditSessionSupport.CanEdit(project, CreateSummary(project), [], Domain, diagnostics))
             return new(active, diagnostics);
+
+        if (fontId is not null && !ValidFont(fontId))
+            return new(active, [Diagnostic("FONT-INVALID", "Choose a valid title card font.")]);
+
+        if ((fontSize.HasValue || letterSpacing.HasValue || fontId is not null)
+            && (text is null || !ValidFormat(fontSize, letterSpacing)))
+            return new(active, [Diagnostic("FORMAT-INVALID", "Choose a font size from 8 to 96 px and letter spacing from 0 to 48 px.")]);
 
         if (!TryReadLettering(text, mask, out _))
             return new(active, [Diagnostic("LETTERING-INVALID", "Enter visible lettering on one line, up to 64 characters.")]);
@@ -96,6 +104,11 @@ internal sealed class ZaTitleCardWorkflowService(ProjectWorkspaceService workspa
 
             var summary = text is null ? "Restore the opening title" : $"Opening title: {text}";
             var value = text is null ? "" : text + "\n" + mask;
+            // Keep the editable settings with the staged mask. Only the mask goes into the archives.
+            if (fontSize.HasValue)
+                value += FormattableString.Invariant($"\n{fontSize},{letterSpacing}");
+            if (fontId is not null)
+                value += "\n" + fontId;
             var replacement = new PendingEdit(Domain, summary, source.References, RecordId, Field, value, source.Revision);
             return new(ZaEditSessionSupport.ReplacePendingEdit(active, replacement), diagnostics);
         }
@@ -186,7 +199,11 @@ internal sealed class ZaTitleCardWorkflowService(ProjectWorkspaceService workspa
                 if (prepared.Mask is { } mask)
                 {
                     var shared = prepared.Source.Archives.Single(archive => archive.Path == SharedPath);
-                    var sharedBytes = shared.Current.ReplaceLettering(mask);
+                    var english = prepared.Source.Archives.Single(archive => archive.Path == EnglishPath).Original;
+                    // Preserve the authored outline and blur, and avoid another lossy BC4 pass.
+                    var sharedBytes = mask.AsSpan().SequenceEqual(english.ReadLettering())
+                        ? shared.Current.CopyLetteringFrom(english)
+                        : shared.Current.ReplaceLettering(mask);
                     var lettering = new ZaTitleCardArchive(sharedBytes);
                     writes = prepared.Source.Archives.Select(archive => new ZaWorkflowFileWrite(archive.Path,
                         archive.Path == SharedPath ? sharedBytes : archive.Current.CopyLetteringFrom(lettering))).ToArray();
@@ -273,10 +290,35 @@ internal sealed class ZaTitleCardWorkflowService(ProjectWorkspaceService workspa
         mask = null;
         if (value.Length == 0)
             return true;
-        var offset = value.IndexOf('\n');
-        return offset is > 0 and <= 64 && value.Length <= MaximumEncodedLength + 65
-            && TryReadLettering(value[..offset], value[(offset + 1)..], out mask);
+        if (value.Length > MaximumEncodedLength + 143)
+            return false;
+
+        // Older sessions have only the text and mask.
+        var parts = value.Split('\n', 5);
+        if (parts.Length == 4 && !ValidFont(parts[3]))
+            return false;
+        if (parts.Length >= 3)
+        {
+            var format = parts[2].Split(',', 3);
+            if (format.Length != 2
+                || !int.TryParse(format[0], NumberStyles.None, CultureInfo.InvariantCulture, out var fontSize)
+                || !int.TryParse(format[1], NumberStyles.None, CultureInfo.InvariantCulture, out var letterSpacing)
+                || !ValidFormat(fontSize, letterSpacing))
+                return false;
+        }
+
+        return parts.Length is 2 or 3 or 4 && TryReadLettering(parts[0], parts[1], out mask);
     }
+
+    private static bool ValidFont(string id) =>
+        id is "bundled:montserrat" or "bundled:bebas-neue" or "bundled:cinzel" or "bundled:orbitron"
+            or "bundled:press-start-2p" or "bundled:noto-sans"
+        || (id.StartsWith("system:", StringComparison.Ordinal) && id.Length is > 7 and <= 70 && !id.Any(char.IsControl))
+        || (id.StartsWith("import:", StringComparison.Ordinal) && id.Length == 71
+            && !id.AsSpan(7).ContainsAnyExcept("0123456789abcdef"));
+
+    private static bool ValidFormat(int? fontSize, int? letterSpacing) =>
+        fontSize is >= 8 and <= 96 && letterSpacing is >= 0 and <= 48;
 
     private static bool TryReadLettering(string? text, string? encoded, out byte[]? mask)
     {
@@ -284,7 +326,7 @@ internal sealed class ZaTitleCardWorkflowService(ProjectWorkspaceService workspa
         if (text is null)
             return encoded is null;
         if (string.IsNullOrWhiteSpace(text) || text.Length > 64 || text.Any(char.IsControl)
-            || encoded is null || encoded.Length > MaximumEncodedLength)
+            || encoded is null || encoded.Length > MaximumEncodedLength || encoded.Contains('\n'))
             return false;
         try
         {

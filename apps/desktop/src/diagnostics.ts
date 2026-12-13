@@ -132,6 +132,8 @@ const diagnosticLocalizationKeys: Readonly<Record<string, string>> = {
   'KM-ZA-BEHAVIOR-SESSION-INVALID': 'behavior.za.diagnostic.sessionInvalid',
   'KM-ZA-BEHAVIOR-PLAN-STALE': 'behavior.za.diagnostic.planStale',
   'KM-ZA-BEHAVIOR-APPLY-FAILED': 'behavior.za.diagnostic.applyFailed',
+  [projectBridgeErrorCodes.titleCardFontInvalid]: 'titleCard.fontFailed',
+  [projectBridgeErrorCodes.titleCardFormatInvalid]: 'titleCard.invalidFormat',
   [projectBridgeErrorCodes.mainMission20SourceUnavailable]: 'mainMission20.diagnostic.sourceUnavailable',
   [projectBridgeErrorCodes.sideMission70SourceUnavailable]: 'sideMission70.diagnostic.sourceUnavailable',
   [projectBridgeErrorCodes.mainMission20SourceStale]: 'mainMission20.diagnostic.sourceStale',

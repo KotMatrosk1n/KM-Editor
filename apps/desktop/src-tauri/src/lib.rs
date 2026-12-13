@@ -33,6 +33,7 @@ mod support_reports;
 #[cfg(windows)]
 mod process_gpu_memory;
 mod process_memory;
+mod system_fonts;
 use model_preview::{
     model_preview_activate, model_preview_camera, model_preview_close, model_preview_inspect,
     model_preview_open, model_preview_playback, model_preview_viewport,
@@ -4033,6 +4034,7 @@ pub fn run() {
             mod_merge_draft::load_mod_merge_draft,
             mod_merge_draft::save_mod_merge_draft,
             get_app_memory,
+            system_fonts::list_system_fonts,
             model_preview_activate,
             model_preview_open,
             model_preview_close,

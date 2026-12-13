@@ -23,6 +23,7 @@ import { useCoalescedTextInputState } from './useCoalescedTextInputState';
 
 export type SearchableOptionInputOption = Readonly<{
   disabled?: boolean;
+  fontFamily?: string;
   groupLabel?: string;
   inputLabel?: string;
   label: string;
@@ -450,7 +451,8 @@ export function SearchableOptionInput({
         tabIndex={-1}
         type="button"
       >
-        <span>{item.label}</span>
+        <span style={item.kind === 'option' && item.option.fontFamily
+          ? { fontFamily: item.option.fontFamily, fontWeight: 400 } : undefined}>{item.label}</span>
         {item.kind === 'option' && item.option.groupLabel ? (
           <small>{item.option.groupLabel}</small>
         ) : null}

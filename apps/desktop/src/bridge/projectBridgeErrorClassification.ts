@@ -25,6 +25,8 @@ const expectedProjectBridgeRejectionCodes = new Set<KmErrorCode>([
   projectBridgeErrorCodes.zaBehaviorValueInvalid,
   projectBridgeErrorCodes.zaBehaviorSessionInvalid,
   projectBridgeErrorCodes.zaBehaviorPlanStale,
+  projectBridgeErrorCodes.titleCardFontInvalid,
+  projectBridgeErrorCodes.titleCardFormatInvalid,
   projectBridgeErrorCodes.mainMission20SourceStale,
   projectBridgeErrorCodes.sideMission70SourceStale,
   projectBridgeErrorCodes.mainMission20SelectionInvalid,

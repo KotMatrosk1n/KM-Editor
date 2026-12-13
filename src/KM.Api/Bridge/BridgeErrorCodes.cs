@@ -37,6 +37,8 @@ public static class BridgeErrorCodes
     public const string ZaBehaviorSessionInvalid = "KM-ZA-BEHAVIOR-SESSION-INVALID";
     public const string ZaBehaviorPlanStale = "KM-ZA-BEHAVIOR-PLAN-STALE";
     public const string ZaBehaviorApplyFailed = "KM-ZA-BEHAVIOR-APPLY-FAILED";
+    public const string TitleCardFontInvalid = "KM-ZA-TITLE-CARD-FONT-INVALID";
+    public const string TitleCardFormatInvalid = "KM-ZA-TITLE-CARD-FORMAT-INVALID";
     public const string MainMission20SourceUnavailable = "KM-ZA-MAIN-MISSION-20-SOURCE-UNAVAILABLE";
     public const string SideMission70SourceUnavailable = "KM-ZA-SIDE-MISSION-70-SOURCE-UNAVAILABLE";
     public const string MainMission20SourceStale = "KM-ZA-MAIN-MISSION-20-SOURCE-STALE";

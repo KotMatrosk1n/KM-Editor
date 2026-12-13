@@ -54,6 +54,8 @@ export const projectBridgeErrorCodes = {
   zaBehaviorSessionInvalid: "KM-ZA-BEHAVIOR-SESSION-INVALID",
   zaBehaviorPlanStale: "KM-ZA-BEHAVIOR-PLAN-STALE",
   zaBehaviorApplyFailed: "KM-ZA-BEHAVIOR-APPLY-FAILED",
+  titleCardFontInvalid: "KM-ZA-TITLE-CARD-FONT-INVALID",
+  titleCardFormatInvalid: "KM-ZA-TITLE-CARD-FORMAT-INVALID",
   mainMission20SourceUnavailable: "KM-ZA-MAIN-MISSION-20-SOURCE-UNAVAILABLE",
   sideMission70SourceUnavailable: "KM-ZA-SIDE-MISSION-70-SOURCE-UNAVAILABLE",
   mainMission20SourceStale: "KM-ZA-MAIN-MISSION-20-SOURCE-STALE",

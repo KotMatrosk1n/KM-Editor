@@ -13,5 +13,5 @@ public sealed record TitleCardWorkflowDto(WorkflowSummaryDto Summary, TitleCardD
 public sealed record LoadTitleCardRequest(ProjectPathsDto Paths);
 public sealed record LoadTitleCardResponse(TitleCardWorkflowDto Workflow);
 public sealed record StageTitleCardRequest(ProjectPathsDto Paths, EditSessionDto? Session,
-    string SourceRevision, string? Text, string? Mask);
+    string SourceRevision, string? Text, string? Mask, int? FontSize = null, int? LetterSpacing = null, string? FontId = null);
 public sealed record StageTitleCardResponse(EditSessionDto Session, IReadOnlyList<ApiDiagnostic> Diagnostics);
