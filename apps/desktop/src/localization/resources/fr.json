@@ -441,6 +441,7 @@
     "restoration.integrityRepair.pokedex-repair": "Mémoire du Pokédex et de la carte de la ville",
     "restoration.integrityRepair.recovery-repair": "Soins au Centre Pokémon",
     "restoration.integrityRepair.behavior-repair": "Collision avec les Pokémon sauvages",
+    "restoration.integrityRepair.cry-volume-repair": "Volume des cris des Pokémon restaurés",
     "restoration.integrityState.NotApplicable": "Non nécessaire",
     "restoration.integrityState.Available": "Disponible",
     "restoration.integrityState.Installed": "Installée",

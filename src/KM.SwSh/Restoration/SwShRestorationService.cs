@@ -49,6 +49,7 @@ public sealed partial class SwShRestorationService
     private const string PokedexRepairId = "pokedex-repair";
     private const string BattleRepairId = "battle-repair";
     private const string RecoveryRepairId = "recovery-repair";
+    private const string CryVolumeRepairId = "cry-volume-repair";
     private const string BehaviorRepairId = "behavior-repair";
 
     public static bool IsAudioRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == AudioRepairId;
@@ -56,14 +57,15 @@ public sealed partial class SwShRestorationService
     private static bool IsBattleRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == BattleRepairId;
     private static bool IsRecoveryRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == RecoveryRepairId;
     public static bool IsBehaviorRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == BehaviorRepairId;
+    private static bool IsCryVolumeRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == CryVolumeRepairId;
     public static bool IsIntegrityRepair(PendingEdit edit) =>
-        IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit) || IsBehaviorRepair(edit);
+        IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit) || IsBehaviorRepair(edit) || IsCryVolumeRepair(edit);
 
     public static string IntegrityRepairSummary(IReadOnlyList<PendingEdit> edits)
     {
         var repairs = edits.Where(IsIntegrityRepair).ToArray();
         if (repairs.Length == 1) return RepairSummary(repairs[0].RecordId);
-        if (repairs.Any(IsRecoveryRepair) || repairs.Any(IsBehaviorRepair)) return "Repair restored Pokémon compatibility.";
+        if (repairs.Any(IsRecoveryRepair) || repairs.Any(IsBehaviorRepair) || repairs.Any(IsCryVolumeRepair)) return "Repair restored Pokémon compatibility.";
         if (!repairs.Any(IsBattleRepair)) return "Repair restored Pokemon audio and shared Pokédex and Town Map memory.";
         return "Repair restored Pokemon executable support.";
     }
@@ -75,6 +77,7 @@ public sealed partial class SwShRestorationService
         BattleRepairId => BattleRepairSummary,
         RecoveryRepairId => RecoveryRepairSummary,
         BehaviorRepairId => BehaviorRepairSummary,
+        CryVolumeRepairId => "Balance restored Pokémon cry volume.",
         _ => throw new InvalidDataException("Unknown restoration repair."),
     };
 
@@ -169,6 +172,8 @@ public sealed partial class SwShRestorationService
             var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
             return AddBehaviorData(paths, outputs, new HashSet<ProjectFileReference>());
         }));
+        repairs.Add(Inspect(CryVolumeRepairId, () => AddCryVolume(paths,
+            new Dictionary<string, byte[]?>(), new HashSet<ProjectFileReference>(), inspectOnly: true)));
         return (repairs, needsTownMapSceneOnly);
     }
 
@@ -234,11 +239,13 @@ public sealed partial class SwShRestorationService
         var snapshot = SwShRestorationStateStore.Read(paths);
         var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         var sources = new HashSet<ProjectFileReference>();
+        if (staged.Any(IsCryVolumeRepair)) AddCryVolume(paths, outputs, sources);
         if (staged.Any(IsAudioRepair))
         {
             if (!CanRepairAudio(paths))
                 throw new InvalidDataException("Select a Sword 1.3.2 project with Base ExeFS and a large restored Common.bnk.");
-            var bankBytes = EffectiveVoiceBankBytes(paths, sources);
+            var bankBytes = outputs.GetValueOrDefault(SwShRestorationComposer.VoicesPath)?.LongLength
+                ?? EffectiveVoiceBankBytes(paths, sources);
             if (SwShRestorationSoundMemoryPatcher.NeedsLargeBankBudget(bankBytes))
                 AddSoundMemory(paths, outputs, sources, bankBytes);
         }
@@ -678,13 +685,6 @@ public sealed partial class SwShRestorationService
         }
         reportProgress?.Invoke(new("validating"));
         FlushVoices();
-        if (outputs.TryGetValue(SwShRestorationComposer.VoicesPath, out var voices)
-            && voices is not null && voices.Length > SwShRestorationSourceBudget.MaximumVoiceBankBytes)
-        {
-            throw new InvalidDataException(
-                $"The shared sound bank Common.bnk would be {voices.Length:N0} bytes. The editor can save up to {SwShRestorationSourceBudget.MaximumVoiceBankBytes:N0} bytes in that file.");
-        }
-
         var state = new SwShRestorationState(1, selections.Values.OrderBy(s => s.DefinitionId, StringComparer.Ordinal).ToArray());
         if (!assetsOnly)
             foreach (var file in SwShRestorationDependencies.Reconcile(paths, snapshot.State, state, Current)) outputs[file.Key] = file.Value;
@@ -701,7 +701,13 @@ public sealed partial class SwShRestorationService
                 if (!aligned.Learnset.AsSpan().SequenceEqual(learnset)) outputs[SwShRestorationComposer.LearnsetPath] = aligned.Learnset;
             }
         }
-        var writesVoices = outputs.ContainsKey(SwShRestorationComposer.VoicesPath);
+        var enabled = edits.Select(Parse).Where(intent => intent.Enabled).ToArray();
+        if (staged.Any(IsCryVolumeRepair)) AddCryVolume(paths, outputs, sources);
+        else if (enabled.Length > 0)
+            AddCryVolume(paths, outputs, sources, enabled.SelectMany(intent =>
+                SwShRestorationDefinitions.Get(intent.DefinitionId).Identities));
+        var writesVoices = outputs.TryGetValue(SwShRestorationComposer.VoicesPath, out var voices);
+        if (voices is not null) ValidateVoiceBankSize(voices);
         var bankBytes = voices?.LongLength ?? 0;
         if (!writesVoices && allowLargeBankRepair && paths.SelectedGame == ProjectGame.Sword)
             bankBytes = EffectiveVoiceBankBytes(paths, sources);
@@ -710,7 +716,7 @@ public sealed partial class SwShRestorationService
                 && SwShRestorationSoundMemoryPatcher.NeedsLargeBankBudget(bankBytes))
             AddSoundMemory(paths, outputs, sources, bankBytes);
         var updatingAssets = edits.Any(edit => Parse(edit).UpdateAssets);
-        var installingAssets = edits.Any(edit => Parse(edit).Enabled);
+        var installingAssets = enabled.Length > 0;
         var needsModelMemory = assetsOnly ? installingAssets || updatingAssets : SwShRestorationDependencies.Enabled(state).Count != 0;
         if (!assetsOnly)
         {

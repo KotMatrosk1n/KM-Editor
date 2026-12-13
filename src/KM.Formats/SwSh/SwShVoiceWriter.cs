@@ -8,7 +8,7 @@ namespace KM.Formats.SwSh;
 public sealed record SwShVoiceContribution(SoundBankObject[] Objects, SoundBankMedia[] Media);
 
 /// <summary>Creates native voice actor, action, and event graphs from locally converted cries.</summary>
-public static class SwShVoiceWriter
+public static partial class SwShVoiceWriter
 {
     public static readonly IReadOnlyList<string> States = Array.AsReadOnly(new[]
         { "INDEX", "GLAD1", "GLAD2", "GLAD3", "ANGER", "SAD", "ATK", "SPATK", "EX1", "EX2", "EX3", "EX4", "ENV" });
@@ -32,9 +32,7 @@ public static class SwShVoiceWriter
                     var suffix = LayerSuffix(layer);
                     result.Add(Owned(prefix + suffix + "_sound")); result.Add(Owned(prefix + suffix + "_action"));
                 }
-                var variant = Array.IndexOf(NativeStates, state);
-                result.Add(Hash(variant >= 0 ? string.Create(CultureInfo.InvariantCulture, $"Play_PV_{family}{species:000}_{SwShVoiceRouting.EventForm(species, form):00}_{variant:00}")
-                    : ExtraEvent(species, form, state)));
+                result.Add(Hash(EventName(species, form, family, state)));
             }
         }
         return result;
@@ -52,6 +50,14 @@ public static class SwShVoiceWriter
     private static string OwnedName(int species, int form, string suffix) => form == 0
         ? string.Create(CultureInfo.InvariantCulture, $"KM_Restoration_v1_{species}_{suffix}")
         : string.Create(CultureInfo.InvariantCulture, $"KM_Restoration_v1_{species}_form{form}_{suffix}");
+
+    private static string EventName(int species, int form, string family, string state)
+    {
+        var variant = Array.IndexOf(NativeStates, state);
+        return variant >= 0 ? string.Create(CultureInfo.InvariantCulture, $"Play_PV_{family}{species:000}_{SwShVoiceRouting.EventForm(species, form):00}_{variant:00}")
+            : ExtraEvent(species, form, state);
+    }
+
     private static string ExtraEvent(int species, int form, string state) => form == 0
         ? string.Create(CultureInfo.InvariantCulture, $"Play_KM_PV_{species:000}_{state}")
         : string.Create(CultureInfo.InvariantCulture, $"Play_KM_PV_{species:000}_{form:00}_{state}");
@@ -151,8 +157,7 @@ public static class SwShVoiceWriter
                     var action = New(prefix + suffix + "_action"); var actionBytes = donorGraph.Action.Payload.ToArray(); Write(actionBytes, 2, sound);
                     objects.Add(new(3, action, actionBytes)); actions.Add(action);
                 }
-                var eventName = variant >= 0 ? string.Create(CultureInfo.InvariantCulture, $"Play_PV_{family}{species:000}_{SwShVoiceRouting.EventForm(species, form):00}_{variant:00}")
-                    : ExtraEvent(species, form, state);
+                var eventName = EventName(species, form, family, state);
                 var eventBytes = new byte[1 + actions.Count * 4]; eventBytes[0] = checked((byte)actions.Count);
                 for (var layer = 0; layer < actions.Count; layer++) Write(eventBytes, 1 + layer * 4, actions[layer]);
                 objects.Add(new(4, Identity(eventName), eventBytes));

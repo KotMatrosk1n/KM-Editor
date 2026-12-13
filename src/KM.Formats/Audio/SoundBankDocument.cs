@@ -22,16 +22,64 @@ public sealed class SoundBankDocument
     {
         if (bytes.Length is < 16 or > MaximumBytes) throw new InvalidDataException("Sound bank size is unsupported.");
         source = bytes.ToArray();
+        var layout = ReadLayout(source);
+        Objects = layout.Objects;
+        Media = layout.Media.Select(pair => new SoundBankMedia(pair.Key, pair.Value.ToArray())).ToArray();
+        foreach (var chunk in layout.Chunks) chunks.Add((chunk.Key, chunk.Value.ToArray()));
+    }
+
+    // Borrow the bank for property-only repairs. Keep its large DATA chunk and
+    // shared media extents in place, even when several IDs point to one clip.
+    internal sealed record Layout(byte[] Source, Dictionary<string, ArraySegment<byte>> Chunks,
+        List<SoundBankObject> Objects, Dictionary<uint, ReadOnlyMemory<byte>> Media)
+    {
+        internal byte[] ReplaceObjects(IReadOnlyDictionary<SoundBankObject, byte[]> replacements)
+        {
+            var hirc = Chunks["HIRC"];
+            var delta = replacements.Sum(pair => pair.Value.Length - pair.Key.Payload.Length);
+            var length = checked(Source.Length + delta);
+            if (length > MaximumBytes || Chunks.TryGetValue("DATA", out var data) && data.Offset > hirc.Offset)
+                throw new InvalidDataException("The sound object update would exceed the bank limit or move embedded media.");
+            var result = new byte[length];
+            using var stream = new MemoryStream(result);
+            using var writer = new BinaryWriter(stream);
+            writer.Write(Source, 0, hirc.Offset - 4);
+            writer.Write(hirc.Count + delta);
+            WriteObjects(writer, Objects, replacements);
+            writer.Write(Source.AsSpan(hirc.Offset + hirc.Count));
+            return result;
+        }
+    }
+
+    private static void WriteObjects(BinaryWriter writer, IReadOnlyList<SoundBankObject> objects,
+        IReadOnlyDictionary<SoundBankObject, byte[]>? replacements = null)
+    {
+        writer.Write(objects.Count);
+        foreach (var item in objects)
+        {
+            var payload = replacements?.GetValueOrDefault(item) ?? item.Payload;
+            writer.Write(item.Type);
+            writer.Write(checked(payload.Length + 4));
+            writer.Write(item.Id);
+            writer.Write(payload);
+        }
+    }
+
+    internal static Layout ReadLayout(byte[] bytes)
+    {
+        if (bytes.Length is < 16 or > MaximumBytes) throw new InvalidDataException("Sound bank size is unsupported.");
+        var chunks = new Dictionary<string, ArraySegment<byte>>(StringComparer.Ordinal);
         for (var at = 0; at < bytes.Length;)
         {
             Check(bytes, at, 8);
             var tag = Encoding.ASCII.GetString(bytes, at, 4);
             var length = checked((int)U32(bytes, at + 4)); Check(bytes, at + 8, length);
-            if (chunks.Any(chunk => chunk.Tag == tag)) throw new InvalidDataException("Sound bank chunks are duplicated.");
-            chunks.Add((tag, bytes.AsSpan(at + 8, length).ToArray())); at = checked(at + 8 + length);
+            if (!chunks.TryAdd(tag, new(bytes, at + 8, length))) throw new InvalidDataException("Sound bank chunks are duplicated.");
+            at = checked(at + 8 + length);
         }
-        if (chunks[0].Tag != "BKHD") throw new InvalidDataException("Sound bank header is missing.");
-        var hirc = Chunk("HIRC");
+        if (!bytes.AsSpan(0, 4).SequenceEqual("BKHD"u8)) throw new InvalidDataException("Sound bank header is missing.");
+        if (!chunks.TryGetValue("HIRC", out var objectsChunk)) throw new InvalidDataException("Required sound bank chunk is missing.");
+        var hirc = objectsChunk.AsSpan();
         var count = checked((int)U32(hirc, 0));
         if (count > 200000) throw new InvalidDataException("Sound object count exceeds its limit.");
         var objects = new List<SoundBankObject>(); var position = 4;
@@ -40,23 +88,23 @@ public sealed class SoundBankDocument
             Check(hirc, position, 9); var size = checked((int)U32(hirc, position + 1));
             if (size < 4) throw new InvalidDataException("Sound object payload is invalid.");
             Check(hirc, position + 5, size);
-            objects.Add(new(hirc[position], U32(hirc, position + 5), hirc.AsSpan(position + 9, size - 4).ToArray()));
+            objects.Add(new(hirc[position], U32(hirc, position + 5), hirc.Slice(position + 9, size - 4).ToArray()));
             position = checked(position + 5 + size);
         }
         if (position != hirc.Length) throw new InvalidDataException("Sound object stream has trailing data.");
-        Objects = objects;
-        var hasIndex = chunks.Any(c => c.Tag == "DIDX"); var hasData = chunks.Any(c => c.Tag == "DATA");
+        var hasIndex = chunks.TryGetValue("DIDX", out var indexChunk);
+        var hasData = chunks.TryGetValue("DATA", out var dataChunk);
         if (hasIndex != hasData) throw new InvalidDataException("Sound bank embedded media chunks are incomplete.");
-        var index = hasIndex ? Chunk("DIDX") : []; var data = hasData ? Chunk("DATA") : [];
+        var index = indexChunk.AsSpan(); var data = dataChunk.AsMemory();
         if (index.Length % 12 != 0 || index.Length / 12 > 200000) throw new InvalidDataException("Sound media index is invalid.");
-        var media = new List<SoundBankMedia>(); var ids = new HashSet<uint>();
+        var media = new Dictionary<uint, ReadOnlyMemory<byte>>();
         for (var at = 0; at < index.Length; at += 12)
         {
             var id = U32(index, at); var offset = checked((int)U32(index, at + 4)); var size = checked((int)U32(index, at + 8));
-            if (!ids.Add(id)) throw new InvalidDataException("Sound media identity is duplicated.");
-            Check(data, offset, size); media.Add(new(id, data.AsSpan(offset, size).ToArray()));
+            Check(data.Span, offset, size);
+            if (!media.TryAdd(id, data.Slice(offset, size))) throw new InvalidDataException("Sound media identity is duplicated.");
         }
-        Media = media;
+        return new(bytes, chunks, objects, media);
     }
 
     public byte[] Compose(IReadOnlyList<SoundBankObject> addedObjects, IReadOnlyList<SoundBankMedia> addedMedia,
@@ -90,11 +138,7 @@ public sealed class SoundBankDocument
             if (!media.TryAdd(item.Id, item)) throw new InvalidDataException("A new sound media identifier collides with existing content.");
         if (objects.Count > 200000 || media.Count > 200000) throw new InvalidDataException("Sound bank entry limit exceeded.");
         using var hircStream = new MemoryStream(); using var hircWriter = new BinaryWriter(hircStream);
-        hircWriter.Write(objects.Count);
-        foreach (var item in objects)
-        {
-            hircWriter.Write(item.Type); hircWriter.Write(checked(item.Payload.Length + 4)); hircWriter.Write(item.Id); hircWriter.Write(item.Payload);
-        }
+        WriteObjects(hircWriter, objects);
         using var dataStream = new MemoryStream(); using var indexStream = new MemoryStream(); using var indexWriter = new BinaryWriter(indexStream);
         // Keep every media identity while storing identical immutable samples once.
         // DIDX addresses DATA by offset and length, independently of the media ID.
@@ -135,7 +179,7 @@ public sealed class SoundBankDocument
             if (output.Length + payload.Length + 8 > MaximumBytes) throw new InvalidDataException("Sound bank output exceeds its size limit.");
             writer.Write(Encoding.ASCII.GetBytes(chunk.Tag)); writer.Write(payload.Length); writer.Write(payload);
         }
-        var result = output.ToArray(); _ = new SoundBankDocument(result); return result;
+        var result = output.ToArray(); _ = ReadLayout(result); return result;
     }
 
     public static byte[] EncodePcm16(ReadOnlySpan<float> samples, int channels, int sampleRate)
@@ -158,8 +202,8 @@ public sealed class SoundBankDocument
     }
     private byte[] Chunk(string tag) => chunks.FirstOrDefault(chunk => chunk.Tag == tag).Bytes
         ?? throw new InvalidDataException("Required sound bank chunk is missing.");
-    private static uint U32(byte[] bytes, int at) { Check(bytes, at, 4); return BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(at)); }
-    private static void Check(byte[] bytes, int at, int size)
+    private static uint U32(ReadOnlySpan<byte> bytes, int at) { Check(bytes, at, 4); return BinaryPrimitives.ReadUInt32LittleEndian(bytes[at..]); }
+    private static void Check(ReadOnlySpan<byte> bytes, int at, int size)
     {
         if (at < 0 || size < 0 || at > bytes.Length - size) throw new InvalidDataException("Sound bank entry is outside its bounds.");
     }
