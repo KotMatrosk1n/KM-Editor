@@ -15,6 +15,11 @@ use winit::{
 };
 
 pub enum Event {
+    Bookmark {
+        session: String,
+        view: Option<super::CameraView>,
+        result: tokio::sync::oneshot::Sender<Result<super::CameraView, String>>,
+    },
     Inspect {
         session: String,
         part: usize,
@@ -22,6 +27,7 @@ pub enum Event {
     },
     Open {
         scene: Scene,
+        reference: bool,
         title: String,
         owner: isize,
         viewport: Viewport,
@@ -143,6 +149,19 @@ impl ApplicationHandler<Event> for Host {
     }
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         match event {
+            Event::Bookmark {
+                session,
+                view,
+                result,
+            } => {
+                let value = self
+                    .renderer
+                    .as_mut()
+                    .filter(|_| self.session.as_deref() == Some(&session))
+                    .ok_or_else(|| "KM-MODEL-CANCELLED".to_owned())
+                    .and_then(|r| r.bookmark(view));
+                let _ = result.send(value);
+            }
             Event::Inspect {
                 session,
                 part,
@@ -199,6 +218,7 @@ impl ApplicationHandler<Event> for Host {
             }
             Event::Open {
                 scene,
+                reference,
                 title,
                 owner,
                 viewport,
@@ -211,13 +231,17 @@ impl ApplicationHandler<Event> for Host {
                     return;
                 }
                 let replacing = self.session.as_deref() == Some(&session);
+                if reference && (!replacing || !self.renderer.as_ref().is_some_and(|r| r.compatible(&scene))) {
+                    let _ = result.send(Err("KM-MODEL-UNSUPPORTED".into()));
+                    return;
+                }
                 if !replacing {
                     self.close(None);
                 }
                 let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     if replacing {
                         if let Some(mut renderer) = self.renderer.take() {
-                            renderer.replace(scene);
+                            if reference { renderer.reference(scene); } else { renderer.replace(scene); }
                             return Ok(renderer);
                         }
                     }
@@ -274,6 +298,7 @@ impl ApplicationHandler<Event> for Host {
                             frame_rate: renderer.rig.clip.as_ref().map(|c| c.rate).unwrap_or(30),
                             frames: renderer.rig.clip.as_ref().map(|c| c.frames).unwrap_or(1),
                             parts: renderer.inspection.parts(&renderer.rig),
+                            bones: renderer.rig.bones.iter().map(|b| serde_json::json!({"name": b.name, "parent": b.parent})).collect(),
                             textures: renderer.inspection.textures.clone(),
                             texture_bytes: renderer.inspection.texture_bytes,
                         };
@@ -319,6 +344,10 @@ impl ApplicationHandler<Event> for Host {
                         (self.pressed.take(), self.cursor, &self.session)
                     {
                         if (sx - x).hypot(sy - y) < 4.0 {
+                            if let Some(bone) = renderer.pick_bone(x as f32, y as f32) {
+                                let _ = self.app.emit("model-preview-bone", serde_json::json!({"session": session, "bone": bone}));
+                                return;
+                            }
                             let part = renderer.pick(x as f32, y as f32);
                             let _ = self.app.emit(
                                 "model-preview-selection",

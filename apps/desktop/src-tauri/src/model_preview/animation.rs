@@ -5,9 +5,9 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bone {
-    name: String,
-    parent: i32,
-    joint: i32,
+    pub name: String,
+    pub parent: i32,
+    pub joint: i32,
     compensate_scale: bool,
     scale: [f32; 3],
     rotation: [f32; 4],
@@ -347,6 +347,9 @@ impl Rig {
         Ok(())
     }
     pub fn matrices(&self, frame: f32) -> Vec<[f32; 16]> {
+        self.posed(frame, &[]).0
+    }
+    pub fn posed(&self, frame: f32, pose: &[(usize, [f32; 3])]) -> (Vec<[f32; 16]>, Vec<Mat4>) {
         let mut scales: Vec<Vec3> = self
             .bones
             .iter()
@@ -373,6 +376,12 @@ impl Rig {
                 if let Some(v) = sample(&track.rotation, frame, true) {
                     rotations[track.bone] = Quat::from_array(v);
                 }
+            }
+        }
+        // Apply local offsets after sampling so playback and scrubbing retain the pose.
+        for &(index, [x, y, z]) in pose {
+            if let Some(rotation) = rotations.get_mut(index) {
+                *rotation *= Quat::from_euler(glam::EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians());
             }
         }
         let mut global = vec![Mat4::IDENTITY; self.bones.len()];
@@ -404,7 +413,7 @@ impl Rig {
                     (global[i] * Mat4::from_cols_array(&bone.inverse_bind)).to_cols_array();
             }
         }
-        joints
+        (joints, global)
     }
 }
 fn scalar(keys: &[Key], frame: f32) -> Option<f32> {

@@ -64,6 +64,29 @@ internal static class ModelPreviewBridge
         intent.Validate(); return intent;
     }
 
+    private static ModelTextureColorChange Layer(ModelTextureColorDto value) =>
+        new(value.From, value.To, value.Tolerance, value.Opacity, value.Enabled, value.Name, value.Seed, value.Image);
+
+    private sealed record TextureSample(int ThumbnailWidth, int ThumbnailHeight, string Pixels, string[] Colors);
+
+    private static TextureSample SampleTexture(byte[] pixels, int sourceWidth, int sourceHeight)
+    {
+        var width = Math.Min(256, sourceWidth); var height = Math.Max(1, sourceHeight * width / sourceWidth);
+        if (height > 256) { width = Math.Max(1, width * 256 / height); height = 256; }
+        var thumbnail = new byte[width * height * 4];
+        var colors = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var y = 0; y < height; y++) for (var x = 0; x < width; x++)
+        {
+            var source = ((y * sourceHeight / height) * sourceWidth + x * sourceWidth / width) * 4;
+            pixels.AsSpan(source, 4).CopyTo(thumbnail.AsSpan((y * width + x) * 4));
+            if (pixels[source + 3] == 0) continue;
+            var color = $"#{pixels[source]:X2}{pixels[source + 1]:X2}{pixels[source + 2]:X2}";
+            colors[color] = colors.GetValueOrDefault(color) + 1;
+        }
+        return new(width, height, Convert.ToBase64String(thumbnail),
+            colors.OrderByDescending(pair => pair.Value).Take(16).Select(pair => pair.Key).ToArray());
+    }
+
     internal static object Textures(ModelTexturesRequest request)
     {
         var project = Open(request.Paths);
@@ -80,7 +103,7 @@ internal static class ModelPreviewBridge
             try
             {
                 var document = new ModelTextureDocument(resource.Bytes);
-                pixels = document.Preview((request.Changes ?? []).Select(c => new ModelTextureColorChange(c.From, c.To, c.Tolerance)).ToArray());
+                pixels = document.Preview((request.Changes ?? []).Select(c => Layer(c)).ToArray());
             }
             catch (InvalidDataException) when (request.Changes is null or { Length: 0 })
             {
@@ -92,6 +115,7 @@ internal static class ModelPreviewBridge
                         0x2001 or 0x2006 => BCnEncoder.Shared.CompressionFormat.Bc7,
                         _ => throw new InvalidDataException("Texture layout is unsupported.") }));
             }
+            if (request.ThumbnailOnly) return SampleTexture(pixels, texture.Width, texture.Height);
             return new { texture.Width, texture.Height, SourceHash = hash, Pixels = Convert.ToBase64String(pixels) };
         }
         return resources.Select(resource => ModelDerivedCache<object>.Get(resource.Bytes,
@@ -108,22 +132,11 @@ internal static class ModelPreviewBridge
                     0x1c01 or 0x1c06 => BCnEncoder.Shared.CompressionFormat.Bc3,
                     0x2001 or 0x2006 => BCnEncoder.Shared.CompressionFormat.Bc7,
                     _ => throw new InvalidDataException("Texture layout is unsupported for color editing.") })));
-            var width = Math.Min(256, preview.Width); var height = Math.Max(1, preview.Height * width / preview.Width);
-            if (height > 256) { width = Math.Max(1, width * 256 / height); height = 256; }
-            var thumbnail = new byte[width * height * 4];
-            var colors = new Dictionary<string, int>(StringComparer.Ordinal);
-            for (var y = 0; y < height; y++) for (var x = 0; x < width; x++)
-            {
-                var source = ((y * preview.Height / height) * preview.Width + x * preview.Width / width) * 4;
-                pixels.AsSpan(source, 4).CopyTo(thumbnail.AsSpan((y * width + x) * 4));
-                if (pixels[source + 3] == 0) continue;
-                var color = $"#{pixels[source]:X2}{pixels[source + 1]:X2}{pixels[source + 2]:X2}";
-                colors[color] = colors.GetValueOrDefault(color) + 1;
-            }
+            var sample = SampleTexture(pixels, preview.Width, preview.Height);
             var info = checked((int)BitConverter.ToInt64(resource.Bytes, checked((int)BitConverter.ToInt64(resource.Bytes, 40))));
             return new { resource.Id, resource.Materials, SourceHash = ModelTextureIntent.Hash(resource.Bytes), preview.Width, preview.Height,
-                Editable = document is not null, MipCount = BitConverter.ToUInt16(resource.Bytes, info + 22), Format = BitConverter.ToUInt32(resource.Bytes, info + 28).ToString("X4"), ThumbnailWidth = width, ThumbnailHeight = height,
-                Pixels = Convert.ToBase64String(thumbnail), Colors = colors.OrderByDescending(pair => pair.Value).Take(16).Select(pair => pair.Key).ToArray() };
+                Editable = document is not null, MipCount = BitConverter.ToUInt16(resource.Bytes, info + 22), Format = BitConverter.ToUInt32(resource.Bytes, info + 28).ToString("X4"),
+                sample.ThumbnailWidth, sample.ThumbnailHeight, sample.Pixels, sample.Colors };
         }, value => System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(value).LongLength)).ToArray();
     }
 
@@ -154,7 +167,7 @@ internal static class ModelPreviewBridge
         if (change?.Changes is null || change.Changes.Length > 32 || change.Changes.Any(color => color is null))
             throw new InvalidDataException("Texture color edits are invalid.");
         var intent = new ModelTextureIntent(project.Paths.SelectedGame.ToString() ?? throw new InvalidDataException("Select a game."), id, change.Texture, change.SourceHash,
-            change.Changes.Select(color => new ModelTextureColorChange(color.From, color.To, color.Tolerance)).ToArray());
+            change.Changes.Select(color => Layer(color)).ToArray());
         intent.Validate(); return intent;
     }
 

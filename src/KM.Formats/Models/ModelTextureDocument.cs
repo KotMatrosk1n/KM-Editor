@@ -8,7 +8,8 @@ using BCnEncoder.Shared;
 
 namespace KM.Formats.Models;
 
-public sealed record ModelTextureColorChange(string From, string To, int Tolerance);
+public sealed record ModelTextureColorChange(string From, string To, int Tolerance, int Opacity = 100,
+    bool Enabled = true, string? Name = null, int? Seed = null, string? Image = null);
 public sealed record ModelTextureEncoding(byte[] Bytes, int ChangedPixels, double ColorError, int AlphaError);
 
 /// <summary>Preserves texture containers while replacing bounded color image payloads.</summary>
@@ -186,25 +187,49 @@ public sealed class ModelTextureDocument
     private ColorRgba32[] RecoloredPixels(IReadOnlyList<ModelTextureColorChange> changes, out int changed, CancellationToken cancellationToken)
     {
         if (changes.Count > 32) throw new InvalidDataException("Too many texture color changes.");
-        var rules = changes.Select(change => (From: Color(change.From), To: Color(change.To), change.Tolerance)).ToArray();
-        if (rules.Any(rule => rule.Tolerance is < 0 or > 100)) throw new InvalidDataException("Color tolerance is invalid.");
-        var pixels = Decode(levels[0], original);
-        changed = 0;
-        for (var i = 0; i < pixels.Length; i++)
+        var source = Decode(levels[0], original);
+        var pixels = source.ToArray();
+        var hasImage = false;
+        foreach (var layer in changes)
         {
-            if ((i & 4095) == 0) cancellationToken.ThrowIfCancellationRequested();
-            var before = pixels[i];
-            foreach (var rule in rules)
+            cancellationToken.ThrowIfCancellationRequested();
+            var from = Color(layer.From);
+            var to = Color(layer.To);
+            if (layer.Tolerance is < 0 or > 100 || layer.Opacity is < 0 or > 100 || layer.Name is { Length: > 80 }
+                || layer.Seed is int index && (uint)index >= pixels.Length)
+                throw new InvalidDataException("Texture layer is invalid.");
+            if (layer.Image is not null)
             {
-                if (pixels[i].a == 0 || rule.From == rule.To) continue;
-                var value = new Vector3(pixels[i].r, pixels[i].g, pixels[i].b) / 255f;
-                if (Vector3.Distance(value, rule.From) > rule.Tolerance / 100f * MathF.Sqrt(3) + 0.00001f) continue;
-                // Offset the chosen color while retaining local shading differences.
-                value = Vector3.Clamp(value + rule.To - rule.From, Vector3.Zero, Vector3.One);
-                pixels[i] = new(Byte(value.X), Byte(value.Y), Byte(value.Z), before.a);
+                if (hasImage || layer.Seed is not null) throw new InvalidDataException("Invalid image layer.");
+                hasImage = true;
+                var rgba = ModelLayerImage.Decode(layer.Image, Width, Height);
+                if (!layer.Enabled || layer.Opacity == 0) continue;
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    var p = pixels[i];
+                    byte Blend(byte value, int offset) => (byte)((value * (100 - layer.Opacity) + rgba[i * 4 + offset] * layer.Opacity + 50) / 100);
+                    pixels[i] = new(Blend(p.r, 0), Blend(p.g, 1), Blend(p.b, 2), Blend(p.a, 3));
+                }
+                continue;
             }
-            if (!pixels[i].Equals(before)) changed++;
+            if (!layer.Enabled || layer.Opacity == 0 || from == to) continue;
+            var radius = layer.Tolerance / 100f * MathF.Sqrt(3) + 0.00001f;
+            bool Apply(int i)
+            {
+                if ((i & 4095) == 0) cancellationToken.ThrowIfCancellationRequested();
+                var p = pixels[i];
+                var value = new Vector3(p.r, p.g, p.b) / 255f;
+                if (p.a == 0 || Vector3.Distance(value, from) > radius) return false;
+                var target = Vector3.Clamp(value + to - from, Vector3.Zero, Vector3.One);
+                value = layer.Opacity == 100 ? target : Vector3.Lerp(value, target, layer.Opacity / 100f);
+                pixels[i] = new(Byte(value.X), Byte(value.Y), Byte(value.Z), p.a);
+                return true;
+            }
+            if (layer.Seed is int seed) ModelLayerImage.Flood(Width, Height, seed, Apply);
+            else for (var i = 0; i < pixels.Length; i++) Apply(i);
         }
+        changed = 0;
+        for (var i = 0; i < pixels.Length; i++) if (!pixels[i].Equals(source[i])) changed++;
         return pixels;
     }
 
@@ -217,6 +242,7 @@ public sealed class ModelTextureDocument
         encoder.OutputOptions.Quality = CompressionQuality.BestQuality;
         encoder.OutputOptions.GenerateMipMaps = false;
         encoder.Options.IsParallel = false;
+        var imported = changes.Any(layer => layer.Enabled && layer.Opacity > 0 && layer.Image is not null);
         double squared = 0; long samples = 0; var alphaError = 0;
         for (var mip = 0; mip < levels.Length; mip++)
         {
@@ -225,11 +251,14 @@ public sealed class ModelTextureDocument
             if (mip > 0)
             {
                 var next = Downsample(pixels, levels[mip - 1], level);
-                var authored = Decode(level, original);
-                for (var i = 0; i < next.Length; i++) next[i].a = authored[i].a;
+                if (!imported)
+                {
+                    var authored = Decode(level, original);
+                    for (var i = 0; i < next.Length; i++) next[i].a = authored[i].a;
+                }
                 pixels = next;
             }
-            Encode(level, pixels, output, encoder, cancellationToken);
+            Encode(level, pixels, output, encoder, cancellationToken, preserveSourceAlpha: !imported);
             var decoded = Decode(level, output);
             for (var i = 0; i < pixels.Length; i++)
             {
@@ -383,8 +412,9 @@ public sealed class ModelTextureDocument
                 var w = (Math.Min(sx + 1, endX) - Math.Max(sx, startX)) * (Math.Min(sy + 1, endY) - Math.Max(sy, startY)) * pixel.a / 255f;
                 sum += new Vector3(LinearColor(pixel.r), LinearColor(pixel.g), LinearColor(pixel.b)) * w; weight += w;
             }
+            var coverage = weight / ((endX - startX) * (endY - startY));
             var color = weight == 0 ? Vector3.Zero : sum / weight;
-            result[y * target.Width + x] = new(EncodedColor(color.X), EncodedColor(color.Y), EncodedColor(color.Z), 255);
+            result[y * target.Width + x] = new(EncodedColor(color.X), EncodedColor(color.Y), EncodedColor(color.Z), Byte(coverage));
         }
         return result;
     }
