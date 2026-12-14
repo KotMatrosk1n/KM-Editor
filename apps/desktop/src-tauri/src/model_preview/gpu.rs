@@ -39,6 +39,14 @@ pub struct Renderer {
     pub inspection: super::inspection::Inspection,
     display: u32,
     wireframe: bool,
+    highlight: Vec<String>,
+    pose: Vec<(usize, [f32; 3])>,
+    bone: Option<usize>,
+    skeleton: Option<super::overlays::Skeleton>,
+    compare: u32,
+    divider: f32,
+    comparison: Option<super::overlays::Comparison>,
+    reference: Option<Vec<Mesh>>,
     hidden: Vec<usize>,
     selected: Option<usize>,
     orthographic: bool,
@@ -78,11 +86,43 @@ pub struct Renderer {
     pan: Vec3,
 }
 impl Renderer {
+    // Express pan and distance in model radii, independent of viewport resolution.
+    pub fn bookmark(
+        &mut self,
+        view: Option<super::CameraView>,
+    ) -> Result<super::CameraView, String> {
+        if let Some(view) = view {
+            let pan = Vec3::from_array(view.pan);
+            if !view.yaw.is_finite()
+                || !(-std::f32::consts::FRAC_PI_2..=std::f32::consts::FRAC_PI_2).contains(&view.pitch)
+                || !(0.19..=10000.0).contains(&view.distance)
+                || !pan.is_finite()
+                || pan.abs().max_element() > 10.01
+            {
+                return Err("KM-MODEL-CANCELLED".into());
+            }
+            self.yaw = view.yaw;
+            self.pitch = view.pitch;
+            self.distance = view.distance * self.radius;
+            self.pan = pan * self.radius;
+            self.orthographic = view.orthographic;
+            self.window.request_redraw();
+        }
+        Ok(super::CameraView {
+            yaw: self.yaw,
+            pitch: self.pitch,
+            distance: self.distance / self.radius,
+            pan: (self.pan / self.radius).to_array(),
+            orthographic: self.orthographic,
+        })
+    }
+
     pub fn retain_view(&mut self, previous: &Self) {
         self.yaw = previous.yaw;
         self.pitch = previous.pitch;
         self.distance = previous.distance;
         self.pan = previous.pan;
+        self.orthographic = previous.orthographic;
         self.position = previous.position.min(self.duration());
         self.playing = previous.playing;
         self.looping = previous.looping;
@@ -340,6 +380,14 @@ impl Renderer {
             inspection,
             display: 0,
             wireframe: false,
+            highlight: Vec::new(),
+            pose: Vec::new(),
+            bone: None,
+            skeleton: None,
+            compare: 0,
+            divider: 0.5,
+            comparison: None,
+            reference: None,
             hidden: vec![],
             selected: None,
             orthographic: false,
@@ -381,7 +429,21 @@ impl Renderer {
         result.reset();
         Ok(result)
     }
+    // Both draws use the same topology, joint palette, camera and animation clock.
+    pub fn compatible(&self, scene: &Scene) -> bool {
+        self.rig.bones.len() == scene.rig.bones.len()
+            && self.rig.bones.iter().zip(&scene.rig.bones).all(|(a, b)| (a.parent, a.joint, &a.name) == (b.parent, b.joint, &b.name))
+            && self.meshes.len() == scene.primitives.len()
+            && self.inspection.geometry.iter().zip(&scene.primitives).all(|(a, b)| a.indices == b.indices && a.vertices.len() == b.vertices.len())
+    }
+    pub fn reference(&mut self, scene: Scene) {
+        self.reference = Some(self.assets.meshes(&self.device, &self.queue, &scene));
+    }
     pub fn replace(&mut self, mut scene: Scene) {
+        if self.reference.is_some() && !self.compatible(&scene) {
+            self.reference = None;
+            self.comparison = None;
+        }
         let clip_changed =
             self.rig.clip.as_ref().map(|c| &c.id) != scene.rig.clip.as_ref().map(|c| &c.id);
         let meshes = self.assets.meshes(&self.device, &self.queue, &scene);
@@ -442,7 +504,8 @@ impl Renderer {
     }
     pub fn frame(&mut self) {
         self.pan = Vec3::ZERO;
-        let aspect = self.config.width as f32 / self.config.height.max(1) as f32;
+        let aspect = self.config.width as f32 / self.config.height.max(1) as f32
+            * if self.side_by_side() { 0.5 } else { 1.0 };
         self.distance = self.radius * 1.1 / (22.5_f32.to_radians().sin() * aspect.min(1.0));
         self.window.request_redraw();
     }
@@ -456,6 +519,21 @@ impl Renderer {
         self.display = viewport.display;
         self.wireframe = viewport.wireframe;
         self.hidden = viewport.hidden;
+        self.highlight = viewport.highlight;
+        self.pose = viewport.pose.into_iter().take(512)
+            .filter(|(_, v)| v.iter().all(|a| a.is_finite() && a.abs() <= 180.0)).collect();
+        self.bone = viewport.bone;
+        if viewport.skeleton && self.skeleton.is_none() {
+            self.skeleton = Some(super::overlays::Skeleton::new(&self.device, self.config.format));
+        } else if !viewport.skeleton {
+            self.skeleton = None;
+        }
+        self.compare = viewport.compare.min(5);
+        self.divider = viewport.divider.clamp(0.0, 1.0);
+        if self.compare == 0 {
+            self.comparison = None;
+            self.reference = None;
+        }
         self.selected = viewport.selected;
         self.statistics = viewport.statistics;
         let was_hidden = self.minimized;
@@ -623,30 +701,23 @@ impl Renderer {
             .rig
             .meshes
             .iter()
-            .map(|mesh| selected_material == Some(&mesh.material))
+            .map(|mesh| if self.highlight.is_empty() { selected_material == Some(&mesh.material) }
+                else { self.highlight.contains(&mesh.material) })
             .collect();
-        for (i, mesh) in self.meshes.iter_mut().enumerate() {
-            if (self.wireframe || selected_meshes[i])
-                && mesh.edges.is_none()
-                && !self.hidden.contains(&i)
-            {
-                mesh.edges = Some(
-                    self.assets
-                        .edges(&self.device, &self.inspection.geometry[i].indices),
-                );
+        let (joints, global) = self.rig.posed(frame_position, &self.pose);
+        self.queue.write_buffer(&self.joints, 0, bytemuck::cast_slice(&joints));
+        for meshes in std::iter::once(&mut self.meshes).chain(self.reference.iter_mut()) {
+            for (i, mesh) in meshes.iter_mut().enumerate() {
+                if (self.wireframe || selected_meshes[i]) && mesh.edges.is_none() && !self.hidden.contains(&i) {
+                    mesh.edges = Some(self.assets.edges(&self.device, &self.inspection.geometry[i].indices));
+                }
+                self.queue.write_buffer(&mesh.colors, 0,
+                    bytemuck::cast_slice(&self.rig.material(i, frame_position, &mesh.values)));
             }
         }
-        self.queue.write_buffer(
-            &self.joints,
-            0,
-            bytemuck::cast_slice(&self.rig.matrices(frame_position)),
-        );
-        for (i, mesh) in self.meshes.iter().enumerate() {
-            self.queue.write_buffer(
-                &mesh.colors,
-                0,
-                bytemuck::cast_slice(&self.rig.material(i, frame_position, &mesh.values)),
-            );
+        if self.compare != 0 && self.reference.is_some()
+            && self.comparison.as_ref().is_none_or(|c| c.size != (self.config.width, self.config.height)) {
+            self.comparison = Some(super::overlays::Comparison::new(&self.device, &self.config));
         }
         let frame = match self.surface.get_current_texture() {
             Ok(frame) => frame,
@@ -689,11 +760,14 @@ impl Renderer {
         );
         let color = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        {
+        let comparison = self.comparison.as_ref().zip(self.reference.as_ref());
+        let before = comparison.map(|(targets, meshes)| (meshes, &targets.views[0]));
+        let after = comparison.map_or(&color, |(targets, _)| &targets.views[1]);
+        for (meshes, target) in before.into_iter().chain(std::iter::once((&self.meshes, after))) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Static model preview"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &color,
+                    view: target,
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
@@ -721,8 +795,7 @@ impl Renderer {
             pass.set_bind_group(0, &self.camera_group, &[]);
             for blend_mode in 0..3 {
 
-                for (i, mesh) in self
-                    .meshes
+                for (i, mesh) in meshes
                     .iter()
                     .enumerate()
                     .filter(|(_, mesh)| (if mesh.additive { 2 } else if mesh.blend { 1 } else { 0 }) == blend_mode)
@@ -749,7 +822,7 @@ impl Renderer {
                 for effect in [2, 1] {
                     pass.set_pipeline(if effect == 2 { &self.mask_pipeline } else if masked { &self.fire_pipeline } else { &self.blend_pipeline });
                     pass.set_stencil_reference(link + 1);
-                    for (i, mesh) in self.meshes.iter().enumerate() {
+                    for (i, mesh) in meshes.iter().enumerate() {
                         if !self.rig.meshes[i].surface.as_ref().is_some_and(|s| s.effect == effect && s.effect_link == link)
                             || self.hidden.contains(&i) || !self.rig.visible(i, frame_position) { continue; }
                         pass.set_bind_group(1, &mesh.material, &[]);
@@ -760,7 +833,7 @@ impl Renderer {
                 }
             }
 
-            for (i, mesh) in self.meshes.iter().enumerate() {
+            for (i, mesh) in meshes.iter().enumerate() {
                 if (self.wireframe || selected_meshes[i])
                     && !self.hidden.contains(&i)
                     && self.rig.visible(i, frame_position)
@@ -777,6 +850,15 @@ impl Renderer {
                     pass.draw_indexed(0..mesh.count * 2, 0, selected..selected + 1);
                 }
             }
+        }
+        if let Some((targets, _)) = comparison {
+            targets.draw(&self.queue, &mut encoder, &color, self.compare, self.divider);
+        }
+        if let Some(skeleton) = &self.skeleton {
+            let size = glam::Vec2::new(self.config.width as f32, self.config.height as f32);
+            let side = self.side_by_side();
+            let points = super::overlays::project(view_projection, &global, size, side);
+            skeleton.draw(&self.device, &mut encoder, &color, &self.rig.bones, &points, self.bone, size, side);
         }
         self.queue.submit(Some(encoder.finish()));
         frame.present();
@@ -798,7 +880,8 @@ impl Renderer {
             Vec3::Y
         };
         let view = Mat4::look_at_rh(eye, target, up);
-        let aspect = self.config.width as f32 / self.config.height.max(1) as f32;
+        let aspect = self.config.width as f32 / self.config.height.max(1) as f32
+            * if self.side_by_side() { 0.5 } else { 1.0 };
         let size = self.distance * 22.5_f32.to_radians().tan();
         let projection = if self.orthographic {
             Mat4::orthographic_rh(
@@ -859,7 +942,22 @@ impl Renderer {
         }
         self.window.request_redraw();
     }
+    fn side_by_side(&self) -> bool {
+        self.compare == 2 && self.reference.is_some()
+    }
+    pub fn pick_bone(&self, x: f32, y: f32) -> Option<usize> {
+        self.skeleton.as_ref()?;
+        let size = glam::Vec2::new(self.config.width as f32, self.config.height as f32);
+        let side = self.side_by_side();
+        let cursor = glam::Vec2::new(if side { x % (size.x * 0.5) } else { x }, y);
+        let frame = self.position * self.rig.clip.as_ref().map(|c| c.rate).unwrap_or(1) as f32;
+        let global = self.rig.posed(frame, &self.pose).1;
+        super::overlays::project(self.view_projection().0, &global, size, side).into_iter()
+            .map(|(i, p)| (i, p.distance(cursor))).filter(|(_, d)| *d <= 10.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
+    }
     pub fn pick(&mut self, x: f32, y: f32) -> Option<usize> {
+        let x = if self.side_by_side() { (x * 2.0) % self.config.width as f32 } else { x };
         let inverse = self.view_projection().0.inverse();
         let screen = glam::Vec2::new(
             x / self.config.width as f32 * 2.0 - 1.0,
@@ -871,6 +969,7 @@ impl Renderer {
         self.selected = self.inspection.pick(
             &self.rig,
             frame,
+            &self.pose,
             near,
             (far - near).normalize(),
             &self.hidden,

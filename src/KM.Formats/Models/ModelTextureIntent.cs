@@ -13,7 +13,7 @@ public sealed record ModelTextureIntent(string Game, string Model, string Textur
     public string Serialize() => JsonSerializer.Serialize(this);
     public static ModelTextureIntent Parse(string? text)
     {
-        if (text is not { Length: > 0 and <= 262144 }) throw new InvalidDataException("Model edit is invalid.");
+        if (text is not { Length: > 0 and <= 26 * 1024 * 1024 }) throw new InvalidDataException("Model edit is invalid.");
         var intent = JsonSerializer.Deserialize<ModelTextureIntent>(text) ?? throw new InvalidDataException("Texture edit is missing.");
         intent.Validate(); return intent;
     }
@@ -25,7 +25,8 @@ public sealed record ModelTextureIntent(string Game, string Model, string Textur
             || (Kind == "material" && Path.GetExtension(Texture) is not (".trmtr" or ".gfbmdl"))
             || TrinityPreviewReader.Resolve("catalog", Texture) != Texture || !Fingerprint(SourceHash)
             || (EncodedHash != "" && !Fingerprint(EncodedHash)) || Changes is null || Changes.Length > 32
-            || Changes.Any(change => change is null) || (Kind != "texture" && Changes.Length != 0)
+            || Changes.Any(change => change is null || change.Name is { Length: > 80 } || change.Image is { Length: > 23000000 })
+            || Changes.Count(change => change.Image is not null) > 1 || (Kind != "texture" && Changes.Length != 0)
             || MaterialChanges is { Length: > 512 } || MaterialChanges?.Any(c => c is null) == true
             || (Kind != "material" && MaterialChanges is { Length: > 0 })) throw new InvalidDataException("Model edit identity is invalid.");
     }

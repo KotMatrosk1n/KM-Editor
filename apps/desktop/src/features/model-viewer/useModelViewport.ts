@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { ProjectPaths } from '../../bridge/contracts';
 import { ProjectBridgeError } from '../../bridge/projectBridgeError';
@@ -9,11 +9,17 @@ import type { AssetChange, TextureChange } from './modelTextureBridge';
 import { useModelResolution } from './ModelResolutionSettings';
 import { defaultModelLight, type ModelLight } from './ModelLightControls';
 
+const cameraSchema = z.object({
+  yaw: z.number(), pitch: z.number(), distance: z.number(), pan: z.tuple([z.number(), z.number(), z.number()]), orthographic: z.boolean()
+});
+export type CameraView = z.infer<typeof cameraSchema>;
+
 const infoSchema = z.object({
   adapter: z.string(), backend: z.literal('DX12'), selection: z.literal('Auto'),
   clips: z.array(z.string()).max(2048), clip: z.string().nullable(), duration: z.number().nonnegative(),
   looped: z.boolean(), warnings: z.array(z.string())
   ,frameRate: z.number().int().positive().default(30), frames: z.number().int().positive().default(1),
+  bones: z.array(z.object({ name: z.string(), parent: z.number().int() })).max(512).default([]),
   parts: z.array(z.object({ id: z.number().int(), name: z.string(), material: z.string(), triangles: z.number().int() })).default([]),
   textures: z.array(z.tuple([z.number(), z.number()])).default([]), textureBytes: z.number().default(0)
 });
@@ -24,8 +30,10 @@ export function modelError(cause: unknown): string {
   return 'KM-MODEL-UNSUPPORTED';
 }
 export type ModelBackground = { color: string; grid: boolean };
-export type ModelViewOptions = { display: number; wireframe: boolean; hidden: number[]; selected: number | null; statistics?: boolean; inGame?: boolean };
-export function useModelViewport(paths: ProjectPaths, id: string, animation: string | null, revision: number, covered: boolean, background: ModelBackground, textures: TextureChange[] = [], assets: AssetChange[] = [], light: ModelLight = defaultModelLight, options: ModelViewOptions = { display: 0, wireframe: false, hidden: [], selected: null }, onSelect?: (part: number | null) => void, onHistory?: (redo: boolean) => void) {
+export type ModelReference = { textures: TextureChange[]; assets: AssetChange[] };
+export type ModelPose = [number, [number, number, number]][];
+export type ModelViewOptions = { highlight?: string[]; skeleton?: boolean; bone?: number; pose?: ModelPose; compare?: number; divider?: number; display: number; wireframe: boolean; hidden: number[]; selected: number | null; statistics?: boolean; inGame?: boolean };
+export function useModelViewport(paths: ProjectPaths, id: string, animation: string | null, revision: number, covered: boolean, background: ModelBackground, textures: TextureChange[] = [], assets: AssetChange[] = [], light: ModelLight = defaultModelLight, options: ModelViewOptions = { display: 0, wireframe: false, hidden: [], selected: null }, onSelect?: (part: number | null) => void, onHistory?: (redo: boolean) => void, reference?: ModelReference, onBone?: (bone: number) => void) {
   const viewport = useRef<HTMLDivElement>(null);
   const session = useRef<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -35,9 +43,11 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [frameMs, setFrameMs] = useState(0);
+  const [projection, setProjection] = useState(false);
   const [stats, setStats] = useState({ fps: 0, yaw: .35, pitch: .15 });
   const optionsRef = useRef(options); optionsRef.current = options;
   const selectRef = useRef(onSelect); selectRef.current = onSelect;
+  const boneRef = useRef(onBone); boneRef.current = onBone;
   const historyRef = useRef(onHistory); historyRef.current = onHistory;
   const coveredRef = useRef(covered); coveredRef.current = covered;
   const backgroundRef = useRef(background); backgroundRef.current = background;
@@ -45,11 +55,11 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
   const sync = useRef<() => void>(() => {});
   const pathKey = JSON.stringify(paths);
   const resolution = useModelResolution();
-  const textureKey = JSON.stringify({ textures, assets, animation, resolution });
+  const textureKey = useMemo(() => JSON.stringify({ textures, assets, animation, resolution }), [textures, assets, animation, resolution]);
   const textureRef = useRef(textureKey); textureRef.current = textureKey;
   const loadedTextures = useRef('');
   useEffect(() => {
-    setInfo(null); setError(null); setPosition(0); setPlaying(false);
+    setProjection(false); setInfo(null); setError(null); setPosition(0); setPlaying(false);
     if (!id) { setLoading(false); return; }
     const active = crypto.randomUUID(); session.current = active;
     setLoading(true);
@@ -137,6 +147,9 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
     const selection = listen<{ session: string; part: number | null }>('model-preview-selection', event => {
       if (live && event.payload.session === active) selectRef.current?.(event.payload.part);
     });
+    const bones = listen<{ session: string; bone: number }>('model-preview-bone', event => {
+      if (live && event.payload.session === active) boneRef.current?.(event.payload.bone);
+    });
     const history = listen<{ session: string; redo: boolean }>('model-preview-history', event => {
       if (live && event.payload.session === active) historyRef.current?.(event.payload.redo);
     });
@@ -174,6 +187,7 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
       document.removeEventListener('visibilitychange', update);
       void playback.then(unlisten => unlisten()).catch(() => {}); void status.then(unlisten => unlisten()).catch(() => {});
       void focus.then(unlisten => unlisten()).catch(() => {});
+      void bones.then(unlisten => unlisten()).catch(() => {});
       void selection.then(unlisten => unlisten()).catch(() => {}); void history.then(unlisten => unlisten()).catch(() => {});
       if (session.current === active) session.current = null;
       void invoke('model_preview_close', { session: active }).catch(() => {});
@@ -188,20 +202,57 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
       await previous.catch(() => {});
       if (!live || session.current !== active) return;
       try {
+        loadedTextures.current = '';
+        const source = JSON.parse(textureKey);
         const result = infoSchema.parse(await invoke('model_preview_open', { paths: JSON.parse(pathKey), id, animation, resolution,
-          title: '3D Model Editor', session: active, textureChanges: JSON.parse(textureKey).textures, assetChanges: JSON.parse(textureKey).assets }));
+          title: '3D Model Editor', session: active, textureChanges: source.textures, assetChanges: source.assets }));
         if (live) { loadedTextures.current = textureKey; setInfo(result); setError(null); if (info.clip !== result.clip) { setPosition(0); setPlaying(false); } }
       } catch (cause) { if (live) setError(modelError(cause)); }
     })();
     return () => { live = false; };
   }, [textureKey, info, pathKey, id, animation, resolution]);
+  const [referenceState, setReferenceState] = useState<'loading' | 'ready' | 'error'>('ready');
+  const referenceKey = useMemo(() => JSON.stringify(reference), [reference]);
+  const ready = !!info;
+  useEffect(() => {
+    const active = session.current;
+    if (!active || !ready || !referenceKey) { setReferenceState('ready'); return; }
+    let live = true;
+    setReferenceState('loading');
+    const previous = queue.current;
+    queue.current = (async () => {
+      await previous.catch(() => {});
+      if (!live || session.current !== active) return;
+      try {
+        const source: ModelReference = JSON.parse(referenceKey);
+        await invoke('model_preview_open', { paths: JSON.parse(pathKey), id, animation, resolution, reference: true,
+          title: '3D Model Editor', session: active, textureChanges: source.textures, assetChanges: source.assets });
+        if (live) setReferenceState('ready');
+      } catch { if (live) setReferenceState('error'); }
+    })();
+    return () => { live = false; };
+  }, [referenceKey, ready, pathKey, id, animation, resolution, revision]);
   const optionsKey = JSON.stringify(options);
   useEffect(() => { sync.current(); }, [covered, background.color, background.grid, light, optionsKey]);
   async function inspect(part: number) {
     return z.object({ vertices: z.array(z.tuple([z.number(), z.number()])), indices: z.array(z.number().int()) })
       .parse(await invoke('model_preview_inspect', { session: session.current, part }));
   }
-  async function camera(action: string) { if (session.current) await invoke('model_preview_camera', { session: session.current, action }); }
+  async function camera(action: string) {
+    const active = session.current;
+    if (!active) return;
+    await invoke('model_preview_camera', { session: active, action });
+    if (active === session.current && (action === 'orthographic' || action === 'perspective')) setProjection(action === 'orthographic');
+  }
+  async function bookmark(view: CameraView | null = null) {
+    const active = session.current;
+    if (!active) throw Error('KM-MODEL-CANCELLED');
+    const result = cameraSchema.parse(await invoke('model_preview_bookmark', { session: active, view }));
+    if (session.current !== active) throw Error('KM-MODEL-CANCELLED');
+    setProjection(result.orthographic);
+    setStats(previous => ({ ...previous, yaw: result.yaw, pitch: result.pitch }));
+    return result;
+  }
   async function playback(action: string, value = 0) {
     if (!session.current) return;
     await invoke('model_preview_playback', { session: session.current, action, value });
@@ -209,5 +260,5 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
     if (action === 'play' || action === 'restart') setPlaying(true);
     if (action === 'pause') setPlaying(false);
   }
-  return { viewport, info, loading, error, position, playing, frameMs, stats, camera, playback, inspect };
+  return { viewport, referenceState, info, loading, error, position, playing, frameMs, stats, camera, bookmark, projection, playback, inspect };
 }

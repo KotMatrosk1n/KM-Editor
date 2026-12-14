@@ -5,7 +5,9 @@ import { editSessionSchema, kmCommandNames, type EditSession, type ProjectPaths 
 import { sendProjectBridgeRequest } from '../../bridge/projectBridgeRequest';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
-export const textureRuleSchema = z.object({ from: hex, to: hex, tolerance: z.number().int().min(0).max(100) });
+export const textureRuleSchema = z.object({ from: hex, to: hex, tolerance: z.number().int().min(0).max(100),
+  opacity: z.number().int().min(0).max(100).optional(), enabled: z.boolean().optional(),
+  name: z.string().max(80).optional(), seed: z.number().int().nonnegative().optional(), image: z.string().max(23_000_000).optional() });
 export type TextureRule = z.infer<typeof textureRuleSchema>;
 export type TextureChange = { texture: string; sourceHash: string; changes: TextureRule[] };
 export type MaterialChange = { key: string; values: number[]; text?: string | null };
@@ -22,17 +24,24 @@ export const modelPropertiesSchema = z.object({
 });
 export type ModelProperties = z.infer<typeof modelPropertiesSchema>;
 export type MaterialField = z.infer<typeof materialFieldSchema>;
+const textureSampleSchema = z.object({
+  thumbnailWidth: z.number().int().min(1).max(256), thumbnailHeight: z.number().int().min(1).max(256),
+  pixels: z.string().max(350000), colors: z.array(hex).max(16)
+});
 export const modelTexturesSchema = z.array(z.object({
   editable: z.boolean().default(true),
   id: z.string().max(1024), materials: z.array(z.string()).max(256), sourceHash: z.string().regex(/^[0-9a-f]{64}$/i),
   width: z.number().int().min(1).max(4096), height: z.number().int().min(1).max(4096), mipCount: z.number().int().min(1).max(32), format: z.string(),
-  thumbnailWidth: z.number().int().min(1).max(256), thumbnailHeight: z.number().int().min(1).max(256),
-  pixels: z.string().max(350000), colors: z.array(hex).max(16)
+  ...textureSampleSchema.shape
 })).max(128);
 export type ModelTexture = z.infer<typeof modelTexturesSchema>[number];
 const transport = (requestJson: string) => invoke<string>('project_bridge', { requestJson });
 export function loadModelTextures(paths: ProjectPaths, id: string) {
   return sendProjectBridgeRequest(transport, kmCommandNames.modelTextures, { paths, id }, modelTexturesSchema);
+}
+export function loadTextureSample(paths: ProjectPaths, id: string, texture: ModelTexture, changes: TextureRule[]) {
+  return sendProjectBridgeRequest(transport, kmCommandNames.modelTextures,
+    { paths, id, texture: texture.id, sourceHash: texture.sourceHash, changes, thumbnailOnly: true }, textureSampleSchema);
 }
 export function loadTextureImage(paths: ProjectPaths, id: string, texture: ModelTexture, changes: TextureRule[]) {
   return sendProjectBridgeRequest(transport, kmCommandNames.modelTextures,
@@ -69,9 +78,34 @@ export function stagedTextureChanges(session: EditSession | null, ids: string[])
     try {
       const value = JSON.parse(edit.newValue ?? '');
       if (value.Kind && value.Kind !== 'texture') return [];
-      const changes = z.array(z.object({ From: hex, To: hex, Tolerance: z.number().int().min(0).max(100) })).max(32).parse(value.Changes);
+      const changes = z.array(textureRuleSchema).max(32).parse(value.Changes.map((rule: Record<string, unknown>) => ({
+        from: rule.From, to: rule.To, tolerance: rule.Tolerance, opacity: rule.Opacity ?? undefined,
+        enabled: rule.Enabled ?? undefined, name: rule.Name ?? undefined, seed: rule.Seed ?? undefined, image: rule.Image ?? undefined
+      })));
       return [{ texture: edit.recordId, sourceHash: z.string().regex(/^[0-9a-f]{64}$/i).parse(value.SourceHash),
-        changes: changes.map(rule => ({ from: rule.From, to: rule.To, tolerance: rule.Tolerance })) }];
+        changes }];
     } catch { return []; }
   });
+}
+
+export async function importTexturePng(texture: ModelTexture, file: File): Promise<TextureRule> {
+  if (!texture.editable || file.size > 24 * 1024 * 1024) throw Error('texture');
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.readAsDataURL(file);
+  });
+  const image = await invoke<string>('model_texture_png', { data, width: texture.width, height: texture.height, import: true });
+  return textureRuleSchema.parse({ from: '#ffffff', to: '#ffffff', tolerance: 0, name: file.name.slice(0, 80), image });
+}
+
+export async function exportTexturePng(texture: ModelTexture, data: string) {
+  const png = await invoke<string>('model_texture_png', { data, width: texture.width, height: texture.height, import: false });
+  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = (texture.id.split('/').at(-1) ?? 'texture').replace(/\.[^.]+$/, '') + '.png';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

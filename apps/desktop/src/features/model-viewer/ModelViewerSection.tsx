@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { Box } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { z } from 'zod';
 import { kmCommandNames, projectPathsSchema, type EditSession, type ProjectPaths } from '../../bridge/contracts';
 import { sendProjectBridgeRequest } from '../../bridge/projectBridgeRequest';
@@ -16,14 +16,19 @@ import { useLocalization } from '../../localization';
 import { HeaderMemoryUsage } from '../settings/ProcessMemoryPanel';
 import { modelError, useModelViewport, type ModelBackground, type ModelViewOptions } from './useModelViewport';
 import { ModelEditHistory, ModelHistoryContext } from './ModelEditHistory';
-import { ModelWorkspaceTools, ModelParts, ModelFrameInput, ModelHistoryPanel } from './ModelWorkspaceTools';
+import { ModelWorkspaceTools, ModelParts, ModelHistoryPanel } from './ModelWorkspaceTools';
+import { ModelInspectorDivider } from './ModelInspectorDivider';
+import { ModelTimeline } from './ModelTimeline';
 import { ModelTextureInspector, type ModelUv } from './ModelTextureInspector';
 import { ViewerColorPicker } from './ViewerColorPicker';
 import { ModelLightControls, useModelLight } from './ModelLightControls';
+import { ModelPoseControls } from './ModelPoseControls';
+import type { ModelReference } from './useModelViewport';
 import { ModelTextureEditor } from './ModelTextureEditor';
 import { ModelMaterialEditor } from './ModelMaterialEditor';
-import { loadModelProperties, stagedAssetChanges, type AssetChange, type TextureChange, type ModelProperties, type ModelTexture, type TextureRule } from './modelTextureBridge';
+import { loadModelProperties, stagedAssetChanges, type AssetChange, type TextureChange, type ModelProperties, type ModelTexture } from './modelTextureBridge';
 import './ModelViewerSection.css';
+import './ModelWorkspace.css';
 
 const catalogSchema = z.array(z.object({
   id: z.string().max(1024), species: z.number().int(), form: z.number().int(), gender: z.number().int(), name: z.string(),
@@ -33,6 +38,21 @@ const catalogSchema = z.array(z.object({
 type Entry = z.infer<typeof catalogSchema>[number];
 function modelFamily(entry: Entry) {
   return entry.species > 0 ? `${entry.category}:${entry.species}` : entry.id;
+}
+
+// Only defer mesh rebuilds. References, file export and animation changes use the live state.
+function useModelPreviewDraft(workspace: string, textures: TextureChange[], assets: AssetChange[]) {
+  const [preview, setPreview] = useState({ workspace, textures, assets });
+  useEffect(() => {
+    if (preview.workspace !== workspace) {
+      setPreview({ workspace, textures, assets });
+      return;
+    }
+    if (preview.textures === textures && preview.assets === assets) return;
+    const timer = setTimeout(() => setPreview({ workspace, textures, assets }), 300);
+    return () => clearTimeout(timer);
+  }, [workspace, textures, assets, preview]);
+  return preview.workspace === workspace ? preview : { textures, assets };
 }
 
 const backgroundKey = 'km-editor.model-viewer.background';
@@ -58,8 +78,6 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   const [revision, setRevision] = useState(0);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
-  const [loop, setLoop] = useState(false);
-  const [speed, setSpeed] = useState('1');
   const [background, setBackground] = useState(readBackground);
   const [light, setLight] = useModelLight();
   const [textureChanges, setTextureChanges] = useState<TextureChange[]>([]);
@@ -74,6 +92,10 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   const [restoreError, setRestoreError] = useState(false);
   const [history] = useState(() => new ModelEditHistory());
   const [tab, setTab] = useState('materials');
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorWidth, setInspectorWidth] = useState<number | null>(null);
+  const inspector = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { inspector.current?.scrollTo(0, 0); }, [tab, editing]);
   const [original, setOriginal] = useState(false);
   const [properties, setProperties] = useState<ModelProperties | null>(null);
   const [options, setOptions] = useState<ModelViewOptions>({ display: 0, wireframe: false, hidden: [], selected: null });
@@ -84,14 +106,29 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   };
   const [statistics, setStatistics] = useState(false);
   const [inGame, setInGame] = useState(true);
-  const [image, setImage] = useState<{ texture: ModelTexture; changes: TextureRule[] } | null>(null);
+  const [compare, setCompare] = useState(0);
+  const [divider, setDivider] = useState(0.5);
+  const [blink, setBlink] = useState(false);
+  const [reference, setReference] = useState<ModelReference>();
+  const [highlight, setHighlight] = useState(false);
+  const [usage, setUsage] = useState<string[]>([]);
+  const picker = useRef<((color: string, pixel: number) => void) | null>(null);
+  useEffect(() => {
+    if (compare !== 4) return;
+    const timer = window.setInterval(() => setBlink(old => !old), 850);
+    return () => window.clearInterval(timer);
+  }, [compare]);
+  const [image, setImage] = useState<ModelTexture | null>(null);
   const [uv, setUv] = useState<ModelUv[]>([]);
-  const uvRequest = useRef(0);
-  const [range, setRange] = useState([0, 0]);
-  useEffect(() => { history.clear(); if (!editing) { setOriginal(false); setImage(null); uvRequest.current++; } }, [editing, history]);
-  useEffect(() => { setImage(current => current ? { ...current, changes: textureChanges.find(c => c.texture === current.texture.id)?.changes ?? [] } : null); }, [textureChanges]);
+  const [split, setSplit] = useState(true);
+  const followTexture = useCallback((texture: ModelTexture) => {
+    setUsage(texture.materials);
+    setImage(current => current ? texture : null);
+  }, []);
+  useEffect(() => { history.clear(); if (!editing) { setOriginal(false); setImage(null); } }, [editing, history]);
   const dirty = textureDirty || materialDirty;
-  const pendingRestore = stagedAssetChanges(session, selected).some(change => change.restore);
+  const stagedAssets = useMemo(() => stagedAssetChanges(session, selected), [session, selected]);
+  const pendingRestore = stagedAssets.some(change => change.restore);
   const dirtyChange = useCallback((value: boolean) => setTextureDirty(value), []);
   const materialDirtyChange = useCallback((value: boolean) => setMaterialDirty(value), []);
   const closeEditor = () => {
@@ -116,12 +153,22 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   const pathKey = JSON.stringify(paths);
   const supported = ['sword', 'shield', 'scarlet', 'violet', 'za', 'pla'].some(game => game === paths.selectedGame);
   const vanillaAssets = useMemo(() => (properties?.vanillaAssets ?? properties?.assets ?? []).map(a => ({ asset: a.id, sourceHash: a.sourceHash, changes: [], restore: true })), [properties]);
-  const viewer = useModelViewport(paths, selected, animation, revision, !!image, background, original ? [] : textureChanges,
-    original ? vanillaAssets : assetChanges ?? stagedAssetChanges(session, selected), light,
-    editing ? { ...options, statistics, inGame } : { display: 0, wireframe: false, hidden: [], selected: null, statistics: false, inGame: true },
-    selectPart, redo => { if (!original && !disabled && !restoring) { if (redo) history.redo(); else history.undo(); } });
+  const workspaceKey = JSON.stringify([pathKey, selected, restoreRevision]);
+  const currentAssets = assetChanges ?? stagedAssets;
   useEffect(() => {
-    history.clear(); setOriginal(false); setProperties(null); setImage(null); setUv([]); uvRequest.current++;
+    setCompare(0); setReference(undefined); setHighlight(false);
+    setOptions(old => ({ ...old, pose: [], skeleton: false, bone: 0 }));
+  }, [workspaceKey, editing]);
+  const preview = useModelPreviewDraft(workspaceKey, textureChanges, currentAssets);
+  const viewer = useModelViewport(paths, selected, animation, revision, !!image && !split, background, original ? [] : preview.textures,
+    original ? vanillaAssets : preview.assets, light,
+    editing ? { ...options, statistics, inGame, divider, compare: compare === 4 && blink ? 5 : compare,
+      highlight: highlight && tab === 'textures' ? usage : [] } : { display: 0, wireframe: false, hidden: [], selected: null, statistics: false, inGame: true },
+    selectPart, redo => { if (!original && !disabled && !restoring) { if (redo) history.redo(); else history.undo(); } },
+    compare ? reference ?? { textures: [], assets: vanillaAssets } : undefined,
+    bone => { setOptions(old => ({ ...old, bone })); setTab('parts'); setInspectorOpen(true); });
+  useEffect(() => {
+    history.clear(); setOriginal(false); setProperties(null); setImage(null); setUv([]);
     setOptions({ display: 0, wireframe: false, hidden: [], selected: null });
   }, [selected, pathKey, restoreRevision, history]);
   useEffect(() => {
@@ -140,16 +187,24 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, [editing, history, disabled, restoring, original]);
-  const inspectTexture = async (texture: ModelTexture, changes: TextureRule[]) => {
-    const request = ++uvRequest.current;
-    setImage({ texture, changes }); setUv([]);
-    try {
-      const parts = viewer.info?.parts.filter(p => texture.materials.includes(p.material)) ?? [];
+  useEffect(() => {
+    setUv([]);
+    if (!image || !viewer.info) return;
+    let live = true;
+    const parts = viewer.info.parts.filter(part => image.materials.includes(part.material));
+    void (async () => {
       const values: ModelUv[] = [];
-      for (const part of parts) { if (request !== uvRequest.current) return; values.push(await viewer.inspect(part.id)); }
-      if (request === uvRequest.current) setUv(values);
-    } catch { if (request === uvRequest.current) setUv([]); }
-  };
+      for (const part of parts) {
+        if (!live) return;
+        try {
+          const mesh = await viewer.inspect(part.id);
+          if (mesh.indices.length >= 3 && mesh.vertices.length) values.push(mesh);
+        } catch { /* Some parts have no inspectable UV data. */ }
+      }
+      if (live) setUv(values);
+    })();
+    return () => { live = false; };
+  }, [image, viewer.info]);
   const error = catalogError ?? viewer.error;
   const speciesRevision = restorationRevision(session);
   useEffect(() => { setCatalog([]); setSelected(''); setAnimation(null); }, [pathKey]);
@@ -170,7 +225,6 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     return () => { active = false; };
   }, [pathKey, supported, revision, speciesRevision, catalogRevision]);
   useEffect(() => { setQuery(''); setCategory('all'); }, [pathKey]);
-  useEffect(() => { setLoop(viewer.info?.looped ?? false); setSpeed('1'); setRange([0, viewer.info?.frames ? viewer.info.frames - 1 : 0]); }, [viewer.info?.clip]);
   const categories = useMemo(() => [...new Set(catalog.map(entry => entry.category))], [catalog]);
   const groups = useMemo(() => {
     const results = new Map<string, Entry[]>();
@@ -221,9 +275,9 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
       <div className="model-viewer__header-status"><Box aria-hidden="true" size={22} />{editing ? <HeaderMemoryUsage /> : null}</div>
       <div className="model-viewer__heading">
         <h2 id="model-viewer-title">{t(editing ? 'modelEditor.title' : 'modelViewer.title')}</h2>
-        {editing && modelName ? <p data-localization-ignore="true">{modelName}</p> : null}
+        {editing && modelName ? <p data-localization-ignore="true" title={modelName}>{modelName}</p> : null}
       </div>
-      {editing ? <button type="button" onClick={requestClose}>{t('modelEditor.close')}</button> : null}
+      {editing ? <button type="button" className="model-workspace__close" onClick={requestClose}><X size={16} aria-hidden="true" />{t('modelEditor.close')}</button> : null}
       {editing ? <div className="model-workspace__actions" ref={setActionsTarget} /> : null}
       <ContextHelp label={t('modelViewer.title')}>
         <p>{t('modelViewer.description')}</p>
@@ -258,17 +312,33 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
                 onSelect={group => select(group.find(item => item.id === selected)?.id ?? group[0].id)} />}
           </div>
         </aside>
-        <div className="model-viewer__stage">
-          {editing ? <div className="model-workspace__top"><ModelWorkspaceTools ready={!!viewer.info && !!properties} disabled={disabled || restoring}
-            original={original} onCompare={() => { void viewer.playback('pause'); setOriginal(!original); }} options={options} onOptions={setOptions}
-            camera={viewer.camera} stats={statistics} onStats={setStatistics} inGame={inGame} onLighting={setInGame} orientation={viewer.stats} historyOpen={tab === 'history'} onHistory={() => setTab(tab === 'history' ? 'materials' : 'history')} />
+        <div className="model-viewer__stage" data-inspector={editing && inspectorOpen}
+          style={inspectorWidth === null ? undefined : { '--inspector-width': `${inspectorWidth}px` } as CSSProperties}>
+          {editing ? <div className="model-workspace__top"><ModelWorkspaceTools key={workspaceKey} ready={!!viewer.info && !!properties} disabled={disabled || restoring}
+            original={original} comparing={!!compare} onModes={() => { setCompare(compare ? 0 : 1); if (image) setSplit(true); }}
+            onCompare={() => { setCompare(0); void viewer.playback('pause'); setOriginal(!original); }} options={options} onOptions={setOptions}
+            camera={viewer.camera} bookmark={viewer.bookmark} projection={viewer.projection} stats={statistics} onStats={setStatistics} inGame={inGame} onLighting={setInGame} orientation={viewer.stats}
+            inspectorOpen={inspectorOpen} onInspector={() => setInspectorOpen(!inspectorOpen)}
+            historyOpen={inspectorOpen && tab === 'history'} onHistory={() => {
+              setTab(inspectorOpen && tab === 'history' ? 'materials' : 'history');
+              setInspectorOpen(true);
+            }} />
+            {!!compare && <div className="model-compact-row model-comparison">
+              {['wipe', 'side', 'difference', 'blink'].map((mode, i) => <button type="button" key={mode} aria-pressed={i+1 === compare}
+                onClick={() => setCompare(i+1)}>{t('modelWorkspace.' + mode)}</button>)}
+              {compare === 1 && <input type="range" aria-label={t('modelWorkspace.wipe')} min={0} max={1} step={.01} value={divider} onChange={e => setDivider(Number(e.target.value))} />}
+              <button type="button" aria-pressed={!!reference} onClick={() => setReference(reference ? undefined : { textures: textureChanges, assets: currentAssets })}>
+                {t(reference ? 'modelWorkspace.clearReference' : 'modelWorkspace.setReference')}</button>
+              <small role="status">{viewer.referenceState === 'loading' ? t('modelViewer.loading') : viewer.referenceState === 'error' ? t('modelWorkspace.referenceError') :
+                t(reference ? 'modelWorkspace.pinnedReference' : 'modelWorkspace.originalReference')}</small>
+            </div>}
             {original ? <p className="model-workspace__comparison" role="status">{t('modelWorkspace.comparing')}</p> : null}
             {viewer.loading ? <LoadingProgress className="is-compact" operationKey={selected} label={t('modelViewer.opening')} /> : null}
           </div> : null}
           <div className="model-viewer__properties model-viewer__properties--primary">
           <div className="model-viewer__toolbar">
             <strong data-localization-ignore="true">{modelName ?? t('modelViewer.selectModel')}</strong>
-            {!editing ? <button type="button" className="primary-button model-viewer__edit" disabled={!selected || disabled} onClick={() => setEditing(true)}>{t('modelEditor.edit')}</button> : null}
+            {!editing ? <button type="button" className="primary-button model-viewer__edit" disabled={!selected || disabled} onClick={() => { setInspectorOpen(true); setEditing(true); }}>{t('modelEditor.edit')}</button> : null}
             <button type="button" disabled={!viewer.info} onClick={() => void viewer.camera('reset')}>{t('modelViewer.resetCamera')}</button>
           </div>
           {!editing && variants.length > 1 ? <div className="model-viewer__variant">
@@ -296,13 +366,17 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
             label={t('modelViewer.opening')} onCancel={!editing && !dirty ? () => select('') : undefined}
             cancelLabel={t('modelViewer.cancel')} /> : null}
           </div>
-          {editing && image ? <ModelTextureInspector paths={paths} model={selected} texture={image.texture} changes={image.changes} uv={uv} onClose={() => setImage(null)} /> : null}
-          <div ref={viewer.viewport} className="model-viewer__viewport" tabIndex={0} role="region" aria-label={t('modelViewer.viewport')}
-            style={{ backgroundColor: background.color }}
-            onFocus={() => { if (viewer.info) void viewer.camera('focus'); }} onContextMenu={event => event.preventDefault()}>
-            <p role="status">{!selected ? t('modelViewer.selectModel') : error ? t(message) : ''}</p>
+          <div className="model-workspace__surface" data-mode={editing && image ? split ? 'split' : 'image' : 'model'}>
+            <div ref={viewer.viewport} className="model-viewer__viewport" tabIndex={0} role="region" aria-label={t('modelViewer.viewport')}
+              style={{ backgroundColor: background.color }}
+              onFocus={() => { if (viewer.info) void viewer.camera('focus'); }} onContextMenu={event => event.preventDefault()}>
+              <p role="status">{!selected ? t('modelViewer.selectModel') : error ? t(message) : ''}</p>
+            </div>
+            {editing && image ? <ModelTextureInspector onPick={(color, pixel) => picker.current?.(color, pixel)} paths={paths} model={selected} texture={image}
+              changes={original ? [] : textureChanges.find(change => change.texture === image.id)?.changes ?? []} original={original} uv={uv} split={split} onSplit={() => setSplit(!split)}
+              onClose={() => setImage(null)} /> : null}
           </div>
-          <div className="model-viewer__controls"><ContextHelp label={t('modelViewer.viewport')}>{t('modelViewer.controls')}</ContextHelp></div>
+          {!editing ? <div className="model-viewer__controls"><ContextHelp label={t('modelViewer.viewport')}>{t('modelViewer.controls')}</ContextHelp></div> : null}
           {editing && statistics && viewer.info ? <div className="model-workspace__statistics">
             <span>{viewer.stats.fps.toFixed(0)} FPS</span>
             <span>{t('modelWorkspace.triangles', { count: viewer.info.parts.reduce((sum, part) => sum + part.triangles, 0) })}</span>
@@ -312,40 +386,18 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
           </div> : null}
           <span role="status">{viewer.info ? t('modelViewer.adapter', { adapter: viewer.info.adapter }) : ''}</span>
           {entry ? <small className="model-viewer__identifier" data-localization-ignore="true">{entry.id}</small> : null}
-          {viewer.info ? <details className="model-viewer__animation-group" open={!editing || !!viewer.info.clip}>
-            <summary>{t('modelViewer.animation')}</summary>
-            <div className="model-viewer__animation">
-            <label htmlFor="model-animation">{t('modelViewer.animation')}</label>
-            <SearchableOptionInput id="model-animation" ariaLabel={t('modelViewer.animation')} disabled={false} isFiniteCatalog localizeOptions={false} portalMenu={!editing}
-              value={viewer.info.clip ?? 'rest'} onChange={setAnimation} options={[{ value: 'rest', label: t('modelViewer.rest') }, ...viewer.info.clips.map(id => ({ value: id, label: id }))]} />
-            {viewer.info.clips.length === 0 ? <p>{t('modelViewer.noAnimations')}</p> : null}
-            <div className="model-viewer__toolbar">
-              <button type="button" disabled={!viewer.info.clip} onClick={() => void viewer.playback(viewer.playing ? 'pause' : 'play')}>{t(viewer.playing ? 'modelViewer.pause' : 'modelViewer.play')}</button>
-              <button type="button" disabled={!viewer.info.clip} onClick={() => void viewer.playback('restart')}>{t('modelViewer.restart')}</button>
-              <label><input type="checkbox" checked={loop} disabled={!viewer.info.clip} onChange={event => { setLoop(event.target.checked); void viewer.playback('loop', event.target.checked ? 1 : 0); }} />{t('modelViewer.loop')}</label>
-              <span>{!loop ? t('modelViewer.once') : ''}</span>
-              <label htmlFor="model-speed">{t('modelViewer.speed')}</label>
-              <SearchableOptionInput id="model-speed" ariaLabel={t('modelViewer.speed')} disabled={false} isFiniteCatalog localizeOptions={false} portalMenu={!editing}
-                value={speed} onChange={value => { setSpeed(value); void viewer.playback('speed', Number(value)); }} options={['0.25', '0.5', '1', '1.5', '2', '4'].map(value => ({ value, label: `${value}x` }))} />
-            </div>
-            <label htmlFor="model-seek">{t('modelViewer.position')} {viewer.position.toFixed(2)} / {viewer.info.duration.toFixed(2)} s</label>
-            <input id="model-seek" type="range" min="0" max={viewer.info.duration || 1} step="0.01" value={viewer.position} disabled={!viewer.info.clip} onChange={event => void viewer.playback('seek', Number(event.target.value))} />
-            {editing && viewer.info.clip ? <div className="model-workspace__bar model-workspace__frames">
-              <button type="button" onClick={() => void viewer.playback('previousFrame')}>{t('modelWorkspace.previousFrame')}</button>
-              <ModelFrameInput label={t('modelWorkspace.frame')} min={0} max={viewer.info.frames-1} value={Math.round(viewer.position*viewer.info.frameRate)}
-                onCommit={value => { void viewer.playback('pause'); void viewer.playback('seek', value/viewer.info!.frameRate); }} />
-              <button type="button" onClick={() => void viewer.playback('nextFrame')}>{t('modelWorkspace.nextFrame')}</button>
-              {['rangeStart','rangeEnd'].map((key, i) => <ModelFrameInput key={key} label={t(`modelWorkspace.${key}`)} min={i ? range[0] : 0} max={i ? viewer.info!.frames-1 : range[1]} value={range[i]}
-                onCommit={value => { setRange(old => old.map((v,index) => index === i ? value : v)); void viewer.playback(key, value/viewer.info!.frameRate); }} />)}
-            </div> : null}
-            {viewer.info.warnings.map(warning => <p key={warning} role="status">{t(`modelViewer.warning.${warning}`)}</p>)}
-          </div></details> : null}
-          <div className="model-viewer__properties model-viewer__properties--secondary" hidden={!editing}>
+          <ModelTimeline key={workspaceKey} viewer={viewer} editing={editing} onAnimation={setAnimation} />
+          {editing && inspectorOpen ? <ModelInspectorDivider inspector={inspector} onResize={setInspectorWidth} /> : null}
+          <div ref={inspector} id="model-inspector" className="model-viewer__properties model-viewer__properties--secondary" hidden={!editing || !inspectorOpen}>
           {editing ? <nav className="model-workspace__tabs" aria-label={t('modelWorkspace.inspector')}>
-            {['parts','materials','textures','scene'].map(value => <button className="editor-section-choice" type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{t(`modelWorkspace.${value}`)}</button>)}
+            {['parts','materials','textures','scene'].map(value => <button className="editor-section-choice" type="button" key={value}
+              data-dirty={(value === 'materials' && materialDirty) || (value === 'textures' && textureDirty) || undefined}
+              aria-pressed={tab === value} onClick={() => setTab(value)}>{t(`modelWorkspace.${value}`)}</button>)}
           </nav> : null}
           {editing && tab === 'history' ? <ModelHistoryPanel /> : null}
-          <div hidden={editing && tab !== 'parts'}>{editing ? <ModelParts parts={viewer.info?.parts ?? []} options={options} onOptions={setOptions} onSelect={selectPart}
+          <div hidden={editing && tab !== 'parts'}>
+            {editing && <ModelPoseControls key={"pose-" + workspaceKey} bones={viewer.info?.bones ?? []} options={options} onOptions={setOptions} />}
+            {editing ? <ModelParts key={workspaceKey} parts={viewer.info?.parts ?? []} options={options} onOptions={setOptions} onSelect={selectPart}
             onMaterial={() => { setSelectionRevision(value => value + 1); setTab('materials'); }} /> : null}</div>
           <div hidden={editing && tab !== 'scene'}>
             {editing && !inGame ? <ModelLightControls light={light} onChange={setLight} /> : editing ? <p className="model-workspace__lighting-help">{t('modelWorkspace.inGameHelp')}</p> : null}
@@ -364,16 +416,18 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
               {restoreError ? <p role="alert">{t('modelEditor.error')}</p> : null}
               {dirty ? <p role="status">{t('modelEditor.dirty')}</p> : null}
               {pendingRestore ? <p role="status">{t('modelEditor.pendingRestore')}</p> : null}
-              <div hidden={tab !== 'materials'}><ModelMaterialEditor key={`${selected}/${restoreRevision}`} paths={paths} model={selected} session={session} disabled={disabled || restoring || pendingRestore || original}
+              <div hidden={tab !== 'materials'}><ModelMaterialEditor key={workspaceKey} paths={paths} model={selected} session={session} disabled={disabled || restoring || pendingRestore || original}
                 actionsTarget={actionsTarget} actionsVisible={tab === 'materials'}
                 selectedMaterial={viewer.info?.parts.find(p => p.id === options.selected)?.material}
                 selectionRevision={selectionRevision}
                 onSelectMaterial={material => selectPart(viewer.info?.parts.find(p => p.material === material)?.id ?? null)}
                 onDirtyChange={materialDirtyChange} onStage={onStageAsset} onPreview={setAssetChanges} /></div>
             </> : null}
-            <div hidden={editing && tab !== 'textures'}><ModelTextureEditor key={`${selected}/${restoreRevision}`} paths={paths} model={selected} session={session} disabled={disabled || restoring || pendingRestore || original}
+            <div hidden={editing && tab !== 'textures'}><ModelTextureEditor key={workspaceKey} paths={paths} model={selected} session={session} disabled={disabled || restoring || pendingRestore || original}
               actionsTarget={editing ? actionsTarget : undefined} actionsVisible={!editing || tab === 'textures'}
-              selectedMaterial={viewer.info?.parts.find(p => p.id === options.selected)?.material} onInspect={(texture, changes) => void inspectTexture(texture, changes)}
+              selectedMaterial={viewer.info?.parts.find(p => p.id === options.selected)?.material} picker={picker} highlight={highlight} onHighlight={() => setHighlight(old => !old)}
+              onMaterial={name => { selectPart(viewer.info?.parts.find(p => p.material === name)?.id ?? null); setTab('materials'); }}
+              onTextureChange={followTexture} onInspect={image ? undefined : setImage}
               selectionRevision={selectionRevision}
               onPreview={setTextureChanges} onStage={onStage} onDirtyChange={dirtyChange} /></div>
           </div> : null}

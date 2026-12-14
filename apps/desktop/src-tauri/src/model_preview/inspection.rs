@@ -36,12 +36,13 @@ impl Inspection {
         &self,
         rig: &Rig,
         frame: f32,
+        pose: &[(usize, [f32; 3])],
         origin: Vec3,
         direction: Vec3,
         hidden: &[usize],
     ) -> Option<usize> {
         let matrices: Vec<Mat4> = rig
-            .matrices(frame)
+            .posed(frame, pose).0
             .iter()
             .map(Mat4::from_cols_array)
             .collect();

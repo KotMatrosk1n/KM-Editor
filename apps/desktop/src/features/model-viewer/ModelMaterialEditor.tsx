@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { ModelToolButton } from './ModelToolButton';
+import { Copy, ListFilter, Pin, PinOff } from 'lucide-react';
 import { EditorFieldGroup } from '../../components/EditorRecordDetails';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,6 +14,8 @@ import { useModelDraft, useModelHistory } from './ModelEditHistory';
 import { loadModelProperties, stagedAssetChanges, type AssetChange, type MaterialField, type ModelProperties } from './modelTextureBridge';
 
 type Draft = { values: string[]; text: string | null };
+const originalValue = (field: MaterialField): Draft => ({ values: field.values.map(String), text: field.text });
+const changedFromOriginal = (value: Draft, field: MaterialField) => JSON.stringify(value) !== JSON.stringify(originalValue(field));
 type Props = {
   paths: ProjectPaths; model: string; session: EditSession | null; disabled: boolean;
   onDirtyChange: (dirty: boolean) => void; onPreview: (changes: AssetChange[]) => void;
@@ -25,7 +29,9 @@ type Props = {
 export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyChange, onPreview, onStage, selectedMaterial, selectionRevision, onSelectMaterial, actionsTarget, actionsVisible = true }: Props) {
   const { t } = useLocalization();
   const [properties, setProperties] = useState<ModelProperties | null>(null);
+  const [pinned, setPinned] = useState(new Set<string>());
   const [selection, setSelection] = useState(''); const [search, setSearch] = useState('');
+  const [changedOnly, setChangedOnly] = useState(false);
   const [drafts, editDrafts, setDrafts] = useModelDraft<Record<string, Draft>>({}, 'material');
   const history = useModelHistory();
   const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
@@ -52,7 +58,7 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
   };
   const current = (id: string, field: MaterialField) => drafts[key(id, field)] ?? baseline(id, field);
   const valid = (field: MaterialField, value: Draft) => value.values.every(v => v.trim() !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 1_000_000 && (field.kind !== 'int' || Number.isInteger(Number(v))));
-  const invalid = properties?.materials.some(a => a.fields.some(f => drafts[key(a.id, f)] && !valid(f, current(a.id, f)))) ?? false;
+  const invalidValue = properties?.materials.some(a => a.fields.some(f => drafts[key(a.id, f)] && !valid(f, current(a.id, f)))) ?? false;
   const dirty = Object.keys(drafts).length > 0;
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
@@ -60,22 +66,53 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
     const edits = a.fields.flatMap(field => {
       const value = current(a.id, field);
       if (!field.editable || !valid(field, value)) return [];
-      if (JSON.stringify(value) === JSON.stringify({ values: field.values.map(String), text: field.text })) return [];
+      if (!changedFromOriginal(value, field)) return [];
       return [{ key: field.key, values: ['texture', 'textureIndex', 'text'].includes(field.kind) ? [] : value.values.map(Number),
         text: ['texture', 'textureIndex', 'text'].includes(field.kind) ? value.text : null }];
     });
     return edits.length ? [{ asset: a.id, sourceHash: a.sourceHash, changes: edits }] : [];
   }) ?? [];
+  const tooMany = changes.some(c => c.changes.length > 512);
+  const invalid = invalidValue || tooMany;
   const previewKey = JSON.stringify([...staged.filter(a => a.restore), ...changes.filter(c => !staged.some(a => a.asset === c.asset && a.restore))]);
-  useEffect(() => { const timer = setTimeout(() => onPreview(JSON.parse(previewKey) as AssetChange[]), 700); return () => clearTimeout(timer); }, [previewKey, onPreview]);
+  useEffect(() => { if (!tooMany) onPreview(JSON.parse(previewKey) as AssetChange[]); }, [previewKey, tooMany, onPreview]);
   usePublishCommonEditorDiagnostics(error ? [{ code: 'KM-MODEL-ASSET-EDIT-INVALID', domain: 'workflow.modelTextures', severity: 'error', message: t('modelEditor.error') }] : []);
-  const edit = (field: MaterialField, value: Draft) => {
+  const [targets, setTargets] = useState<string[]>([]);
+  const [copied, setCopied] = useState<{ field: MaterialField; value: Draft }[]>([]);
+  useEffect(() => setTargets([]), [selection]);
+  const siblings = [...new Set(asset?.fields.filter(f => f.editable && f.values.length && f.material !== material).map(f => f.material))];
+  const numeric = (f: MaterialField) => f.editable && f.values.length > 0 && !['texture', 'textureIndex', 'text'].includes(f.kind);
+  const compatible = (field: MaterialField, source: MaterialField, value: Draft) =>
+    numeric(field) && field.kind === source.kind && field.name === source.name && field.group === source.group
+    && field.values.length === value.values.length && (!field.options.length || field.options.includes(value.values[0]));
+  const batch = (updates: { field: MaterialField; value: Draft }[], label: string, group: string) => {
     if (!asset) return;
-    editDrafts(previous => { const result = { ...previous }; const id = key(asset.id, field);
-      if (JSON.stringify(value) === JSON.stringify(baseline(asset.id, field))) delete result[id]; else result[id] = value;
+    editDrafts(previous => {
+      const result = { ...previous };
+      for (const { field, value } of updates) {
+        const id = key(asset.id, field);
+        if (JSON.stringify(value) === JSON.stringify(baseline(asset.id, field))) delete result[id]; else result[id] = value;
+      }
       return result;
-    }, field.name, `${asset.id}|${field.key}`);
+    }, label, selection + group + JSON.stringify(targets));
   };
+  const others = asset?.fields.filter(f => targets.includes(f.material)) ?? [];
+  const edit = (field: MaterialField, value: Draft, channel?: number | 'reset' | 'rgb') => {
+    if (!asset) return;
+    const updates = [{ field, value }];
+    for (const target of others) {
+      if (!compatible(target, field, value)) continue;
+      const previous = current(asset.id, target);
+      const values = previous.values.map((v, i) => channel === undefined || channel === i || (channel === 'rgb' && i < 3) ? value.values[i] : v);
+      updates.push({ field: target, value: channel === 'reset' ? originalValue(target) : { values, text: null } });
+    }
+    batch(updates, field.name, field.key + channel);
+  };
+  const paste = (asset?.fields ?? []).flatMap(field => {
+    if (field.material !== material && !targets.includes(field.material)) return [];
+    const source = copied.find(item => compatible(field, item.field, item.value));
+    return source ? [{ field, value: source.value }] : [];
+  });
   const save = async () => {
     if (!asset || invalid) return; setBusy(true); setError(false); history?.lock(true);
     try {
@@ -85,19 +122,28 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
       else setError(true);
     } catch { setError(true); } finally { setBusy(false); history?.lock(false); }
   };
-  const fields = asset?.fields.filter(f => f.material === material && `${f.name} ${f.group}`.toLowerCase().includes(search.toLowerCase())) ?? [];
+  const query = search.trim().toLowerCase();
+  const fields = asset?.fields.filter(field => field.material === material && (!changedOnly || changedFromOriginal(current(asset.id, field), field))
+    && `${field.name} ${field.group}`.toLowerCase().includes(query)) ?? [];
+  const pinKey = (field: MaterialField) => JSON.stringify([selection, field.key, field.kind, field.values.length]);
+  const groups = new Map<string, MaterialField[]>([['pinned', []]]);
+  for (const field of fields) {
+    const group = pinned.has(pinKey(field)) ? 'pinned' : field.group;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(field);
+  }
   const selectMaterial = (value: string) => {
     setSelection(value); setSearch('');
     const selectedAsset = properties?.materials.find(a => value.startsWith(a.id + '|'));
     if (selectedAsset) onSelectMaterial(value.slice(selectedAsset.id.length + 1));
   };
   const actions = <div className="model-viewer__toolbar">
-    <button type="button" disabled={locked || invalid || !asset || !Object.keys(drafts).some(k => k.startsWith(asset.id + '|'))} onClick={() => void save()}>{t('modelEditor.stageMaterial')}</button>
+    <button type="button" className="primary-button" disabled={locked || invalid || !asset || !Object.keys(drafts).some(k => k.startsWith(asset.id + '|'))} onClick={() => void save()}>{t('modelEditor.stageMaterial')}</button>
     <button type="button" disabled={locked || !dirty} onClick={() => editDrafts({}, t('modelViewer.texture.discard'), 'discard-materials')}>{t('modelViewer.texture.discard')}</button>
   </div>;
   return <section className="model-materials" aria-labelledby="model-materials-title" aria-busy={busy || !properties}>
-    <h3 id="model-materials-title">{t('modelEditor.materials')}</h3>
-    <details className="model-workspace__help"><summary>{t('modelWorkspace.help')}</summary><p>{t('modelEditor.materialHelp')}</p><p>{t('modelEditor.studioPreview')}</p></details>
+    <h3 className="model-sr" id="model-materials-title">{t('modelEditor.materials')}</h3>
+    <details className="model-workspace__help"><summary>{t('modelWorkspace.help')}</summary><p>{t('modelEditor.materialHelp')}</p><p>{t('modelEditor.studioPreview')}</p><p>{t('modelEditor.colorHelp')}</p></details>
     {error ? <p role="alert">{t('modelEditor.error')}</p> : null}
     {!properties && !error ? <LoadingProgress className="is-compact" operationKey={model} label={t('modelViewer.loading')} /> : null}
     {busy ? <LoadingProgress className="is-compact" label={t('modelEditor.stageMaterial')} /> : null}
@@ -106,19 +152,49 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
       <SearchableOptionInput id="model-material-select" ariaLabel={t('modelEditor.material')} value={selection} disabled={locked}
         isFiniteCatalog localizeOptions={false} onChange={selectMaterial} onReselect={selectMaterial}
         options={properties.materials.flatMap(a => [...new Set(a.fields.map(f => f.material))].map(name => ({ value: `${a.id}|${name}`, label: `${name} (${a.id.split('/').at(-1)})` })))} />
-      <label htmlFor="model-property-search">{t('modelEditor.search')}</label>
-      <input id="model-property-search" type="search" value={search} onChange={event => setSearch(event.target.value)} />
+      {asset && <details className="model-batch">
+        <summary>{t('modelWorkspace.batch')} · {targets.length + 1}</summary>
+        <small>{t('modelWorkspace.batchHelp')}</small>
+        <div className="model-compact-row">
+          <button type="button" disabled={locked || !siblings.length} onClick={() => setTargets(targets.length ? [] : siblings)}>{t(targets.length ? 'modelWorkspace.clearTargets' : 'modelWorkspace.allTargets')}</button>
+          <button type="button" disabled={invalid || locked || !fields.some(numeric)} onClick={() => setCopied(fields.filter(numeric).map(field => ({ field, value: current(asset.id, field) })))}>{t('modelWorkspace.copyFields')}</button>
+          <button type="button" disabled={!paste.length || locked || staged.some(a => a.asset === asset.id && a.restore)}
+            onClick={() => batch(paste, t('modelWorkspace.paste'), 'paste')}>{t('modelWorkspace.paste')} ({paste.length})</button>
+        </div>
+        <div className="model-choices">{siblings.map(name => <label key={name} data-localization-ignore="true"><input type="checkbox" checked={targets.includes(name)} disabled={locked}
+          onChange={e => setTargets(e.target.checked ? [...targets, name] : targets.filter(item => item !== name))} />{name}</label>)}</div>
+      </details>}
+      <div className="model-materials__filters">
+        <input id="model-property-search" type="search" placeholder={t('modelEditor.search')} aria-label={t('modelEditor.search')}
+          value={search} onChange={event => setSearch(event.target.value)} />
+        <button type="button" aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>
+          <ListFilter size={15} aria-hidden="true" />{t('modelWorkspace.changedOnly')}
+        </button>
+      </div>
+      {!fields.length && (query || changedOnly) ? <p role="status">{t('modelWorkspace.noMatches')}</p> : null}
       <fieldset disabled={locked}>
-        {[...new Set(fields.map(f => f.group))].map(group => <details key={group} open={group === 'colors' || !!search}>
-          <summary>{t(`modelEditor.group.${group}`)} ({fields.filter(f => f.group === group).length})</summary>
-          {group === 'colors' ? <p>{t('modelEditor.colorHelp')}</p> : null}
-          {fields.filter(f => f.group === group).map(field => {
+        {[...groups].filter(([, items]) => items.length).map(([group, items]) =>
+          <details key={group} open={group === 'pinned' || group === 'colors' || !!query || changedOnly}>
+          <summary>{group === 'pinned' ? t('modelWorkspace.pinned') : t(`modelEditor.group.${group}`)} ({items.length})</summary>
+          {items.map(field => {
+            const isPinned = group === 'pinned';
             const value = current(asset!.id, field);
             const selectedRestore = staged.some(a => a.asset === asset?.id && a.restore);
-            const original = { values: field.values.map(String), text: field.text };
-            const changed = JSON.stringify(value) !== JSON.stringify(original);
-            return <EditorFieldGroup key={field.key} className={`model-materials__field${changed ? ' model-materials__field--changed' : ''}`} disabled={!field.editable || selectedRestore} label={<span data-localization-ignore="true">{field.name}</span>}>
-              <div className="model-materials__body">
+            const mixed = others.some(f => compatible(f, field, value) && JSON.stringify(current(asset!.id, f)) !== JSON.stringify(value));
+            const changed = changedFromOriginal(value, field);
+            return <EditorFieldGroup key={field.key} className={`model-materials__field${changed ? ' model-materials__field--changed' : ''}`}
+              label={<span data-localization-ignore="true">{field.name}</span>}
+              headingValue={<div className="model-compact-row">{mixed && <small>{t('modelWorkspace.mixed')}</small>}
+                <ModelToolButton icon={isPinned ? PinOff : Pin} aria-pressed={isPinned}
+                label={t(isPinned ? 'modelWorkspace.unpinProperty' : 'modelWorkspace.pinProperty', { name: field.name })}
+                onClick={() => setPinned(previous => {
+                  const next = new Set(previous);
+                  if (isPinned) next.delete(pinKey(field)); else next.add(pinKey(field));
+                  return next;
+                })} />
+                {numeric(field) && <ModelToolButton icon={Copy} label={t('modelWorkspace.copyField', { name: field.name })} disabled={locked || invalid} onClick={() => setCopied([{ field, value }])} />}
+              </div>}>
+              <fieldset disabled={!field.editable || selectedRestore} className="model-materials__body">
                 {field.options.length ? <SearchableOptionInput id={`model-property-${field.key}`} ariaLabel={field.name}
                   disabled={!field.editable || selectedRestore || locked} isFiniteCatalog localizeOptions={false}
                   value={field.kind === 'int' ? value.values[0] : value.text ?? ''}
@@ -127,21 +203,21 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
                   : field.kind === 'text' ? <span data-localization-ignore="true">{field.text}</span> : <>
                   {field.kind === 'vector' && field.name.toLowerCase().includes('color') ? <ViewerColorPicker id={`material-color-${field.key}`} label={field.name}
                     color={'#' + value.values.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 255).toString(16).padStart(2, '0')).join('')}
-                    onChange={color => edit(field, { values: [...[1, 3, 5].map(i => String(parseInt(color.slice(i, i + 2), 16) / 255)), ...value.values.slice(3)], text: null })} /> : null}
+                    onChange={color => edit(field, { values: [...[1, 3, 5].map(i => String(parseInt(color.slice(i, i + 2), 16) / 255)), ...value.values.slice(3)], text: null }, 'rgb')} /> : null}
                   <div className="model-materials__vector">{value.values.map((v, index) => <label key={index} data-localization-ignore="true">{value.values.length > 1 ? (field.name.toLowerCase().includes('color') ? 'RGBA' : 'XYZW')[index] : null}
                     <input type="number" step={field.kind === 'int' ? '1' : 'any'} aria-label={`${field.name} ${index + 1}`} value={v} onChange={event => edit(field,
-                      { values: value.values.map((old, at) => at === index ? event.target.value : old), text: null })} />
+                      { values: value.values.map((old, at) => at === index ? event.target.value : old), text: null }, index)} />
                   </label>)}</div>
                 </>}
                 {field.editable ? <div className="model-materials__reset"><small>{t('modelWorkspace.originalValue')} <span data-localization-ignore="true">{field.text ?? field.values.join(', ')}</span></small>
-                  <button type="button" disabled={!changed} onClick={() => edit(field, original)}>{t('modelWorkspace.resetProperty')}</button></div> : null}
+                  <button type="button" disabled={!changed && !mixed} onClick={() => edit(field, originalValue(field), 'reset')}>{t('modelWorkspace.resetProperty')}</button></div> : null}
                 {!field.editable ? <small>{t('modelEditor.readOnly')}</small> : !field.previewed ? <small>{t('modelEditor.gameOnly')}</small> : null}
-              </div>
+              </fieldset>
             </EditorFieldGroup>;
           })}
         </details>)}
       </fieldset>
-      {invalid ? <p role="alert">{t('modelEditor.invalid')}</p> : null}
+      {invalid ? <p role="alert">{t(tooMany ? 'modelWorkspace.materialLimit' : 'modelEditor.invalid')}</p> : null}
       {actionsVisible ? actionsTarget ? createPortal(actions, actionsTarget) : actionsTarget === undefined ? actions : null : null}
       <details><summary>{t('modelEditor.assets', { count: properties.assets.length })}</summary>
         <ul className="model-materials__assets">{properties.assets.map(a => <li key={a.id} data-localization-ignore="true" title={a.id}>{a.id.split('/').at(-1)} ({a.size.toLocaleString()} B)</li>)}</ul>

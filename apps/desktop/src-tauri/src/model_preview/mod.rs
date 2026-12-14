@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #[cfg(windows)]
 mod animation;
+mod image;
+pub use image::model_texture_png;
 #[cfg(windows)]
 mod background;
 #[cfg(windows)]
 mod gpu;
+#[cfg(windows)]
+mod overlays;
 #[cfg(windows)]
 mod gpu_assets;
 #[cfg(windows)]
@@ -50,6 +54,18 @@ pub struct Viewport {
     pub hidden: Vec<usize>,
     #[serde(default)]
     pub selected: Option<usize>,
+    #[serde(default)]
+    pub highlight: Vec<String>,
+    #[serde(default)]
+    pub pose: Vec<(usize, [f32; 3])>,
+    #[serde(default)]
+    pub skeleton: bool,
+    #[serde(default)]
+    pub bone: Option<usize>,
+    #[serde(default)]
+    pub compare: u32,
+    #[serde(default)]
+    pub divider: f32,
     #[serde(default)]
     pub statistics: bool,
     #[serde(default, rename = "inGame")]
@@ -234,8 +250,44 @@ pub struct PreviewInfo {
     frame_rate: u32,
     frames: u32,
     parts: Vec<serde_json::Value>,
+    bones: Vec<serde_json::Value>,
     textures: Vec<[u32; 2]>,
     texture_bytes: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct CameraView {
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+    pan: [f32; 3],
+    orthographic: bool,
+}
+
+#[tauri::command]
+pub async fn model_preview_bookmark(
+    state: tauri::State<'_, PreviewState>,
+    session: String,
+    view: Option<CameraView>,
+) -> Result<CameraView, String> {
+    if !state.current(&session) {
+        return Err("KM-MODEL-CANCELLED".into());
+    }
+    #[cfg(windows)]
+    if let Some(Ok(proxy)) = state.proxy.get() {
+        let (result, response) = tokio::sync::oneshot::channel();
+        proxy
+            .send_event(window::Event::Bookmark {
+                session,
+                view,
+                result,
+            })
+            .map_err(|_| "KM-MODEL-CANCELLED")?;
+        return response
+            .await
+            .map_err(|_| "KM-MODEL-CANCELLED".to_string())?;
+    }
+    Err("KM-MODEL-CANCELLED".into())
 }
 
 #[tauri::command]
@@ -278,6 +330,7 @@ pub async fn model_preview_open(
     texture_changes: Option<serde_json::Value>,
     asset_changes: Option<serde_json::Value>,
     resolution: Option<u32>,
+    reference: Option<bool>,
 ) -> Result<PreviewInfo, String> {
     #[cfg(not(windows))]
     {
@@ -294,6 +347,7 @@ pub async fn model_preview_open(
             texture_changes,
             asset_changes,
             resolution,
+            reference,
         );
         Err("KM-MODEL-GPU-UNAVAILABLE".into())
     }
@@ -389,6 +443,7 @@ pub async fn model_preview_open(
         proxy
             .send_event(window::Event::Open {
                 scene,
+                reference: reference.unwrap_or(false),
                 title,
                 owner,
                 viewport: state

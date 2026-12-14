@@ -35,7 +35,7 @@ mod process_gpu_memory;
 mod process_memory;
 mod system_fonts;
 use model_preview::{
-    model_preview_activate, model_preview_camera, model_preview_close, model_preview_inspect,
+    model_preview_activate, model_preview_bookmark, model_preview_camera, model_preview_close, model_preview_inspect, model_texture_png,
     model_preview_open, model_preview_playback, model_preview_viewport,
 };
 
@@ -4039,8 +4039,9 @@ pub fn run() {
             model_preview_open,
             model_preview_close,
             model_preview_viewport,
+            model_preview_bookmark,
             model_preview_camera,
-            model_preview_inspect,
+            model_preview_inspect, model_texture_png,
             model_preview_playback,
             project_bridge,
             recycle_project_bridge,
