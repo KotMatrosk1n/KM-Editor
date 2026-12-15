@@ -117,13 +117,35 @@ fn unit_uv() -> [f32; 4] {
 }
 #[derive(Deserialize)]
 pub struct Rig {
+    #[serde(skip)]
+    pub transition: Option<Transition>,
     pub bones: Vec<Bone>,
     pub clips: Vec<ClipReference>,
     pub clip: Option<Clip>,
     pub warnings: Vec<String>,
     pub meshes: Vec<MeshInfo>,
 }
+type Locals = (Vec<Vec3>, Vec<Quat>, Vec<Vec3>);
+
+pub struct Transition {
+    start: Locals,
+    frames: f32,
+}
+
 impl Rig {
+    // Blend local transforms before parent scale compensation and manual pose offsets.
+    // The outgoing clip can be released as soon as its last pose has been sampled.
+    pub fn blend_from(&mut self, source: &Rig, seconds: f32, position: f32) {
+        let (Some(previous), Some(next)) = (&source.clip, &self.clip) else { return };
+        let frames = (seconds * next.rate as f32).min(next.frames.saturating_sub(1) as f32);
+        if frames > 0.0 {
+            self.transition = Some(Transition {
+                start: source.blended_pose((position * previous.rate as f32).min(previous.frames.saturating_sub(1) as f32)),
+                frames,
+            });
+        }
+    }
+
     pub fn visible(&self, index: usize, frame: f32) -> bool {
         let Some(clip) = &self.clip else {
             return true;
@@ -349,7 +371,7 @@ impl Rig {
     pub fn matrices(&self, frame: f32) -> Vec<[f32; 16]> {
         self.posed(frame, &[]).0
     }
-    pub fn posed(&self, frame: f32, pose: &[(usize, [f32; 3])]) -> (Vec<[f32; 16]>, Vec<Mat4>) {
+    fn local_pose(&self, frame: f32) -> Locals {
         let mut scales: Vec<Vec3> = self
             .bones
             .iter()
@@ -378,6 +400,25 @@ impl Rig {
                 }
             }
         }
+        (scales, rotations, translations)
+    }
+
+    fn blended_pose(&self, frame: f32) -> Locals {
+        let (mut scales, mut rotations, mut translations) = self.local_pose(frame);
+        if let Some(blend) = self.transition.as_ref().filter(|b| frame < b.frames) {
+            let t = (frame / blend.frames).clamp(0.0, 1.0);
+            let t = t * t * (3.0 - 2.0 * t);
+            let (s, r, p) = &blend.start;
+            for i in 0..self.bones.len() {
+                scales[i] = s[i].lerp(scales[i], t);
+                rotations[i] = r[i].normalize().slerp(rotations[i].normalize(), t);
+                translations[i] = p[i].lerp(translations[i], t);
+            }
+        }
+        (scales, rotations, translations)
+    }
+    pub fn posed(&self, frame: f32, pose: &[(usize, [f32; 3])]) -> (Vec<[f32; 16]>, Vec<Mat4>) {
+        let (scales, mut rotations, translations) = self.blended_pose(frame);
         // Apply local offsets after sampling so playback and scrubbing retain the pose.
         for &(index, [x, y, z]) in pose {
             if let Some(rotation) = rotations.get_mut(index) {

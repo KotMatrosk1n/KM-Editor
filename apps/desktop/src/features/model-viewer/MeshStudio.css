@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.model-viewer--editing .model-viewer__stage[data-mesh="true"],
+.model-workspace__actions[hidden], .mesh-studio[hidden] { display:none; }
+.model-viewer--editing:has(.mesh-studio:not([hidden])) .model-workspace__close { margin-left:auto; }
+.model-viewer--editing .mesh-mode { width: auto; min-width: 8rem; max-width: 13rem; font-weight:600; }
+.mesh-studio {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(17rem,23vw,23rem);
+  grid-template-rows:auto minmax(0,1fr) auto;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  background:var(--color-surface);
+  gap:1px;
+}
+.mesh-toolbar,.mesh-footer,.mesh-row,.mesh-numbers,.mesh-panel h3,.mesh-panel h4,.mesh-panel label {
+  display:flex;
+  align-items:center;
+  gap:.4rem;
+  min-width:0;
+}
+.mesh-toolbar,.mesh-footer { grid-column:1/-1; padding:.3rem .5rem; overflow:auto; }
+.mesh-toolbar { border-bottom:1px solid var(--color-border); }
+.mesh-toolbar i {height:1.2rem;border-left:1px solid var(--color-border)}
+.mesh-space {flex:1}
+.mesh-studio :is(button,select,input,.mesh-input),.model-viewer--editing .mesh-mode {
+  min-height:1.8rem;
+  padding-block:.22rem;
+  border-radius:4px;
+  font-size:.8rem;
+}
+.mesh-studio :is(button,.mesh-input) {
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:.32rem; padding-inline:.52rem; white-space:nowrap;
+}
+.mesh-studio button[aria-pressed="true"] {border-color:#c8913c;background:#b5782029;color:var(--color-text)}
+.mesh-studio .mesh-toolbar select {width:auto;max-width:25%;min-width:4rem}
+.mesh-view {position:relative; min-width:0; min-height:0; overflow:hidden; background:radial-gradient(ellipse at 50% 35%,#404a56,#262c34 78%);}
+.mesh-view canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.mesh-caption,.mesh-frame,.mesh-heat { position:absolute;top:.75rem;right:.75rem; }
+.mesh-caption,.mesh-heat { right:auto;left:1rem;pointer-events:none;color:#f1f2f3;text-shadow:0 1px 3px #10151b;font-weight:550; }
+.mesh-heat {top:auto;bottom:1rem;display:flex;align-items:center;gap:.5rem}
+.mesh-heat i {display:block;width:10rem;height:.55rem;background:linear-gradient(90deg,#172459,#126ee8,#25d3c6,#e9db39,#f05630);border-radius:.2rem;}
+.mesh-panel {min-width:0;overflow:auto;margin:0;padding:.7rem;border:0;border-left:1px solid var(--color-border);display:flex;flex-direction:column;gap:.5rem}
+.mesh-panel>* {flex-shrink:0;min-width:0;max-width:100%}
+.mesh-panel :is(h3,h4,p){margin:0}
+.mesh-panel h3 { font-size:.96rem; padding-bottom:.35rem; }
+.mesh-panel h3 svg:last-child {margin-left:auto}
+.mesh-panel h4,.mesh-panel summary {font-size:.82rem;border-top:1px solid var(--color-border);padding:.6rem 0 .1rem;margin-top:.25rem}
+.mesh-panel label {justify-content:space-between}
+.mesh-panel select {max-width:100%}
+.mesh-panel label :is(input,select) {width:52%;min-width:0}
+.mesh-panel label input[type="range"]{flex:1}
+.mesh-panel label output {min-width:2rem;text-align:right;font-variant-numeric:tabular-nums}
+.mesh-panel :is(p,.mesh-numbers),.mesh-footer {font-size:.75rem;color:var(--color-text-muted);line-height:1.5;overflow-wrap:anywhere}
+.mesh-numbers,.mesh-footer {justify-content:space-between}
+.mesh-panel .mesh-warning,.mesh-panel p[role="status"] {color:#ebb752}
+.mesh-panel details[open]>* {margin-bottom:.45rem}
+.mesh-pairs {max-height:14rem;overflow:auto}
+.mesh-pairs label {margin:.2rem 0;font-size:.76rem}
+.mesh-pairs label span {flex:1;min-width:0;overflow-wrap:anywhere}
+.mesh-pairs button {width:52%}
+.mesh-panel .mesh-row {flex-wrap:wrap;gap:.25rem}
+.mesh-panel .mesh-row>* {flex:1 0 auto;min-width:2.25rem;max-width:100%}
+.mesh-panel :is(button,.mesh-input) {white-space:normal;overflow-wrap:anywhere}
+.mesh-panel .mesh-input {position:relative;cursor:pointer;border:1px solid var(--color-border)}
+.mesh-panel .mesh-input:focus-within {outline:1px solid currentColor}
+.mesh-panel .mesh-input input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.mesh-panel input[type="color"] {height:2rem;width:45%;padding:.1rem}
+.mesh-footer {border-top:1px solid var(--color-border);padding:.22rem .6rem}
+@container model-workspace (max-width: 72rem) {
+  .model-viewer--editing .model-viewer__heading h2 {display:none}
+  .mesh-toolbar {flex-wrap:wrap}
+}
+@container model-workspace (max-width: 62rem) {
+  .model-viewer--editing .model-viewer__header-status,.mesh-footer span:last-child {display:none}
+}
+@container model-workspace (max-width: 36rem) {
+  .mesh-studio {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,3fr) minmax(0,2fr)}
+  .mesh-panel {grid-column:1;grid-row:3}
+  .mesh-footer {display:none}
+}

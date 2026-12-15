@@ -32,6 +32,29 @@ impl Inspection {
             serde_json::json!({"vertices": p.vertices.chunks_exact(16).map(|v| [v[6], 1.0-v[7]]).collect::<Vec<_>>(), "indices": p.indices}),
         )
     }
+    // Sample the deformed surface so overlapping translucent parts change
+    // order with the camera and the current animation, even in orthographic view.
+    pub fn depth(&self, index: usize, joints: &[[f32; 16]], view: Mat4) -> f32 {
+        let p = &self.geometry[index];
+        let mut center = Vec3::ZERO;
+        let mut count = 0;
+        for &i in p.indices.iter().step_by(p.indices.len().div_ceil(64).max(1)) {
+            let v = &p.vertices[i as usize * 16..];
+            let point = Vec3::new(v[0], v[1], v[2]);
+            if v[12..16].iter().sum::<f32>() <= 0.0 {
+                center += point;
+            } else {
+                for j in 0..4 {
+                    if v[12 + j] > 0.0 {
+                        let bone = Mat4::from_cols_array(&joints[v[8 + j] as usize]);
+                        center += bone.transform_point3(point) * v[12 + j];
+                    }
+                }
+            }
+            count += 1;
+        }
+        view.project_point3(center / count.max(1) as f32).z
+    }
     pub fn pick(
         &self,
         rig: &Rig,

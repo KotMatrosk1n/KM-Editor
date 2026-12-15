@@ -20,7 +20,7 @@ public static class PreviewMaterialAnimation
                 var kindAt = data.Field(info, 0); var kind = kindAt == 0 ? 0 : data.U8(kindAt);
                 var values = data.Table(info, 1);
                 if (kind == 1)
-                    visibility.Add(new(name, [new(0, [data.Field(values, 0) is var v && v != 0 && data.U8(v) != 0 ? 1 : 0])]));
+                    visibility.Add(new(name, [new(0, [data.Field(values, 0) is var v && v != 0 && data.U8(v) != 0 ? 1 : 0]) { ValueOffset = data.Field(values, 0), ValueMask = 255 }]));
                 else if (kind is >= 2 and <= 4)
                 {
                     var sourceFrames = checked((int)data.Value(config, 1, (uint)clip.Frames));
@@ -37,7 +37,8 @@ public static class PreviewMaterialAnimation
                         var frame = (kind == 2 ? i : kind == 3 ? data.U16(frames + i * 2) : data.U8(frames + i)) * ratio;
                         if (frame >= sourceFrames * ratio || (i > 0 && frame < keys[i - 1].Frame))
                             throw new InvalidDataException("Visibility keys are out of order.");
-                        keys[i] = new(frame, [(data.U8(start + i / 8) >> (i % 8)) & 1]);
+                        keys[i] = new(frame, [(data.U8(start + i / 8) >> (i % 8)) & 1])
+                        { ValueOffset = start + i / 8, ValueMask = (byte)(1 << (i % 8)) };
                     }
                     visibility.Add(new(name, keys));
                 }
@@ -63,7 +64,7 @@ public static class PreviewMaterialAnimation
                         result[c] = list == 0 ? [] : data.Tables(list, 0, 18000).Select(key =>
                         {
                             float Scalar(int field) => data.Field(key, field) is var at && at != 0 ? data.Float(at) : 0;
-                            return new PreviewKey(Scalar(0) * ratio, [Scalar(1)]);
+                            return new PreviewKey(Scalar(0) * ratio, [Scalar(1)]) { ValueOffset = data.Field(key, 1) };
                         }).ToArray();
                     }
                     materials.Add(new(materialName, parameterName, result));

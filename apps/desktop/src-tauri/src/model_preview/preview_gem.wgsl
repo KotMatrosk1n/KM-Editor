@@ -21,7 +21,7 @@ fn gem_sample(image: texture_2d<f32>, wrap: vec2<f32>, uv: vec2<f32>, bias: f32)
 
 struct GemUvs { base: vec2<f32>, normal0: vec2<f32>, normal1: vec2<f32>, ao: vec2<f32>, layer: vec2<f32> };
 
-struct GemSurface { diffuse: vec3<f32>, emission: vec3<f32>, probe: vec3<f32>, normal: vec3<f32>, ao: f32 };
+struct GemSurface { texel: vec3<f32>, diffuse: vec3<f32>, emission: vec3<f32>, probe: vec3<f32>, normal: vec3<f32>, ao: f32 };
 
 fn gem_uv_m1_m1(input: VertexOutput, front: bool) -> GemUvs {
     let g0: f32 = input.normal.x;
@@ -1141,7 +1141,7 @@ fn gem_surface(input: VertexOutput, front: bool) -> GemSurface {
     let g269: f32 = (g268 * material.restoration[1].x);
     let g270: f32 = (g265 * g216);
     let g271: f32 = (g270 * material.restoration[1].x);
-    return GemSurface(vec3<f32>(g174, g175, g176), vec3<f32>(g157, g158, g159), vec3<f32>(g267, g269, g271), vec3<f32>(g112, g113, g114), g10);
+    return GemSurface(t1.rgb, vec3<f32>(g174, g175, g176), vec3<f32>(g157, g158, g159), vec3<f32>(g267, g269, g271), vec3<f32>(g112, g113, g114), g10);
 }
 
 @fragment fn fs_gem(input: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -1209,6 +1209,8 @@ fn gem_surface(input: VertexOutput, front: bool) -> GemSurface {
         case 4u: { inspected = vec3<f32>(metallic); }
         case 5u: { inspected = vec3<f32>(occlusion); }
         case 6u: { inspected = vec3<f32>(0.0); }
+        case 7u: { inspected = gem.texel; }
+        case 8u: { inspected = material.color.rgb; }
         default: {}
     }
     return vec4<f32>(inspected, alpha);

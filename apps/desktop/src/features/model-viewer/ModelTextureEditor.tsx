@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { LinkedPreview } from './LinkedPreview';
 import { ModelLayers } from './ModelLayers';
 import { Palette, RotateCcw, Download, Upload, ScanEye } from 'lucide-react';
 import { ModelToolButton } from './ModelToolButton';
@@ -15,7 +16,7 @@ import { exportTexturePng, importTexturePng, loadTextureImage, loadTextureSample
 
 type Props = {
   paths: ProjectPaths; model: string; session: EditSession | null; disabled: boolean;
-  onPreview: (changes: TextureChange[]) => void; onStage: (model: string, change: TextureChange) => Promise<boolean>;
+  onPreview: (changes: TextureChange[]) => void; onStage: (model: string, change: TextureChange | TextureChange[]) => Promise<boolean>;
   onDirtyChange: (dirty: boolean) => void;
   highlight?: boolean; onHighlight?: () => void; onMaterial?: (material: string) => void;
   picker?: { current: ((color: string, pixel: number) => void) | null };
@@ -48,7 +49,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   const { t } = useLocalization();
   const [textures, setTextures] = useState<ModelTexture[]>([]);
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
-  const [state, editState, applyState] = useModelDraft({ drafts: {} as Record<string, TextureRule[]>, selected: '', from: '#ffffff', to: '#ffffff', tolerance: 15, connected: false, seed: null as number | null }, 'texture');
+  const [state, editState, applyState] = useModelDraft({ drafts: {} as Record<string, TextureRule[]>, selected: '', from: '#ffffff', to: '#ffffff', tolerance: 15, connected: false, links: [] as string[], seed: null as number | null }, 'texture');
   const [fileError, setFileError] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const { drafts, selected, from, to, tolerance, seed, connected } = state;
@@ -67,26 +68,40 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   const texture = textures.find(item => item.id === selected);
   useEffect(() => { if (texture) onTextureChange?.(texture); }, [texture, onTextureChange]);
   const staged = useMemo(() => stagedTextureChanges(session, textures.map(item => item.id)), [session, textures]);
+  const colorMaps = textures.filter(item => item.editable && /_(?:col|alb|lyc)\.bntx$/i.test(item.id));
+  const linked = !connected && state.links.includes(selected) && state.links.length > 1;
+  const targets = useMemo(() => linked ? state.links : [selected], [linked, state.links, selected]);
+  const baseRules = (id: string) => drafts[id] ?? staged.find(c => c.texture === id)?.changes ?? [];
+  const full = targets.some(id => baseRules(id).length >= 32);
   const setSelected = (value: string) => {
     if (value === selected) return;
     const color = textures.find(item => item.id === value)?.colors[0] ?? '#ffffff';
     if (from.toLowerCase() === to.toLowerCase()) { applyState({ ...state, selected: value, seed: null, from: color, to: color }); return; }
     editState(old => ({ ...old, selected: value, seed: null, from: color, to: color,
-      drafts: from.toLowerCase() !== to.toLowerCase() ? { ...old.drafts, [selected]: pending.find(c => c.texture === selected)?.changes ?? [] } : old.drafts }), t('modelViewer.texture.select'), 'texture-selection');
+      drafts: kept() }), t('modelViewer.texture.select'), 'texture-selection');
   };
   const pending = useMemo(() => textures.flatMap(item => {
     const previous = staged.find(change => change.texture === item.id);
     const rules = drafts[item.id] ?? previous?.changes ?? [];
-    const current = item.id === selected && rules.length < 32 && from.toLowerCase() !== to.toLowerCase() ? [...rules, { from, to, tolerance, seed: seed ?? undefined }] : rules;
+    const current = targets.includes(item.id) && !full && from.toLowerCase() !== to.toLowerCase() ? [...rules, { from, to, tolerance, seed: seed ?? undefined }] : rules;
     return current.length ? [{ texture: item.id, sourceHash: item.sourceHash, changes: current }] : [];
-  }), [textures, drafts, staged, selected, from, to, tolerance, seed]);
+  }), [textures, drafts, staged, targets, full, from, to, tolerance, seed]);
+  // Only the active color adjustment is shared. Each map retains its own layer stack.
+  const kept = () => from.toLowerCase() === to.toLowerCase() ? drafts : {
+    ...drafts, ...Object.fromEntries(pending.filter(c => targets.includes(c.texture)).map(c => [c.texture, c.changes]))
+  };
   useEffect(() => {
     const match = textures.find(item => item.materials.includes(selectedMaterial ?? ''));
     if (match) setSelected(match.id);
   }, [selectedMaterial, selectionRevision, textures]);
   const signature = (items: TextureChange[]) => JSON.stringify([...items].sort((a, b) => a.texture.localeCompare(b.texture)));
   const dirty = useMemo(() => signature(pending) !== signature(staged), [pending, staged]);
-  const selectedDirty = useMemo(() => dirty && signature(pending.filter(item => item.texture === selected)) !== signature(staged.filter(item => item.texture === selected)), [dirty, pending, staged, selected]);
+  const changes = useMemo(() => targets.flatMap(id => {
+    const item = textures.find(c => c.id === id);
+    const next = pending.find(c => c.texture === id);
+    if (!item || JSON.stringify(next) === JSON.stringify(staged.find(c => c.texture === id))) return [];
+    return [next ?? { texture: id, sourceHash: item.sourceHash, changes: [] }];
+  }), [targets, textures, pending, staged]);
   const locked = busy || disabled || history?.locked === true;
   const rules = drafts[selected] ?? staged.find(item => item.texture === selected)?.changes;
   const layers = rules ?? [];
@@ -107,7 +122,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   const sampling = !!rules?.length && (sample?.source !== texture || sample?.rules !== rules);
   const current = pending.find(item => item.texture === selected)?.changes ?? [];
   const editable = !locked && !!texture?.editable;
-  const colorLocked = !editable || layers.length >= 32;
+  const colorLocked = !editable || full;
   const update = (next: TextureRule[], action: string) => {
     editState(old => ({ ...old, drafts: { ...old.drafts, [selected]: next } }),
       t('modelWorkspace.layers'), selected + action);
@@ -122,7 +137,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
         const next = current.some(item => item.image)
           ? current.map(item => item.image ? { ...item, image: layer.image, name: layer.name } : item)
           : [...current, layer];
-        editState(old => ({ ...old, drafts: { ...old.drafts, [selected]: next }, from: to, seed: null }),
+        editState(old => ({ ...old, drafts: { ...kept(), [selected]: next }, from: to, seed: null }),
           t('modelWorkspace.importPng'), selected + '-png');
       } else {
         const image = await loadTextureImage(paths, model, texture, current);
@@ -138,7 +153,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   usePublishCommonEditorDiagnostics(error ? [{ code: 'KM-MODEL-TEXTURE-EDIT-INVALID', domain: 'workflow.modelTextures', severity: 'error', message: t('modelViewer.texture.error') }] : []);
   const pick = (color: string, pixel?: number) => {
     if (colorLocked || current.length >= 32 || (connected && pixel == null)) return;
-    editState(old => ({ ...old, drafts: texture && from.toLowerCase() !== to.toLowerCase() ? { ...old.drafts, [selected]: pending.find(c => c.texture === selected)?.changes ?? [] } : old.drafts,
+    editState(old => ({ ...old, drafts: kept(),
       from: color, to: color, seed: connected ? pixel ?? null : null }), t('modelViewer.texture.keep'), 'texture-pick');
   };
   useEffect(() => {
@@ -148,13 +163,17 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   });
   const keep = () => {
     if (!texture || from.toLowerCase() === to.toLowerCase()) return;
-    editState(old => ({ ...old, drafts: { ...old.drafts, [selected]: pending.find(change => change.texture === selected)?.changes ?? [] }, from: to, seed: null }), t('modelViewer.texture.keep'), 'texture-keep');
+    editState(old => ({ ...old, drafts: kept(), from: to, seed: null }), t('modelViewer.texture.keep'), 'texture-keep');
   };
   const stage = async () => {
-    if (!texture) return; setBusy(true); setError(false); history?.lock(true);
-    const change = pending.find(item => item.texture === texture.id) ?? { texture: texture.id, sourceHash: texture.sourceHash, changes: [] };
+    if (!texture || !changes.length) return; setBusy(true); setError(false); history?.lock(true);
     try {
-      if (await onStage(model, change)) { const next = { ...drafts }; delete next[texture.id]; applyState({ ...state, drafts: next, from: to, seed: null }); history?.clear(); }
+      if (await onStage(model, changes.length === 1 ? changes[0] : changes)) {
+        const next = { ...drafts };
+        for (const id of targets) delete next[id];
+        applyState({ ...state, drafts: next, from: to, seed: null });
+        history?.clear();
+      }
       else setError(true);
     } catch { setError(true); }
     finally { setBusy(false); history?.lock(false); }
@@ -164,7 +183,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
       disabled={colorLocked || from.toLowerCase() === to.toLowerCase()} onClick={keep} />
     <ModelToolButton icon={RotateCcw} label={t('modelViewer.texture.reset')} showLabel disabled={!editable}
       onClick={() => editState(old => ({ ...old, drafts: { ...old.drafts, [selected]: [] }, to: from, seed: null }), t('modelViewer.texture.reset'), 'texture-reset')} />
-    <button type="button" className="primary-button" disabled={locked || !selectedDirty} onClick={() => void stage()}>{t(busy ? 'modelViewer.texture.encoding' : 'modelViewer.texture.stage')}</button>
+    <button type="button" className="primary-button" disabled={locked || !changes.length} onClick={() => void stage()}>{t(busy ? 'modelViewer.texture.encoding' : linked ? 'modelWorkspace.stageLinked' : 'modelViewer.texture.stage')}</button>
     <button type="button" disabled={locked || !dirty} onClick={() => editState(old => ({ ...old, drafts: {}, to: from, seed: null }), t('modelViewer.texture.discard'), 'texture-discard')}>{t('modelViewer.texture.discard')}</button>
   </div>;
   return <section className="model-textures" aria-labelledby="model-textures-title" aria-busy={loading || busy}>
@@ -195,12 +214,28 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
           {onInspect ? <button type="button" disabled={locked} onClick={() => onInspect(texture)}>{t('modelWorkspace.inspectTexture')}</button> : null}
         </div>
         {fileError && <p role="alert">{t('modelWorkspace.pngError', { width: texture.width, height: texture.height })}</p>}
+        {colorMaps.length > 1 && colorMaps.some(c => c.id === selected) && <details className="model-map-links">
+          <summary>{t('modelWorkspace.linked')} · {targets.length}</summary>
+          <small>{t('modelWorkspace.linkHint')}</small>
+          {colorMaps.filter(item => item.id !== selected).map(item => <label className="model-compact-row" key={item.id}>
+            <input type="checkbox" checked={linked && targets.includes(item.id)}
+              disabled={!!locked || connected || (!targets.includes(item.id) && (full || baseRules(item.id).length >= 32))}
+              onChange={e => {
+                const links = e.target.checked ? [...targets, item.id] : targets.filter(id => id !== item.id);
+                editState(old => ({ ...old, links }), t('modelWorkspace.linked'));
+              }} />
+            <span data-localization-ignore="true">{item.id.split('/').at(-1)}</span>
+          </label>)}
+          {linked && <LinkedPreview paths={paths} model={model} targets={targets} textures={textures} changes={pending}/>}
+          {linked && <button type="button" disabled={locked} onClick={() =>
+            editState(old => ({ ...old, links: [] }), t('modelWorkspace.unlink'))}>{t('modelWorkspace.unlink')}</button>}
+        </details>}
         {texture.editable && <label className="model-compact-row"><input type="checkbox" disabled={colorLocked} checked={connected}
           onChange={e => {
               const checked = e.target.checked;
               editState(old => ({
                 ...old, connected: checked, seed: null, from: to,
-                drafts: from.toLowerCase() !== to.toLowerCase() ? { ...old.drafts, [selected]: current } : old.drafts
+                drafts: kept()
               }), t('modelWorkspace.connected'), 'texture-connected');
             }} />
           {t('modelWorkspace.connected')}{seed != null ? ' · ' + seed % texture.width + ', ' + Math.floor(seed / texture.width) : null}</label>}

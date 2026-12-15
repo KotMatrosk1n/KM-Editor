@@ -182,6 +182,7 @@ impl Skeleton {
         active: Option<usize>,
         size: Vec2,
         side: bool,
+        ghost: Option<Vec3>,
     ) {
         if points.is_empty() {
             return;
@@ -201,14 +202,14 @@ impl Skeleton {
             positions[i] = Some(p);
         }
         let gold = Vec3::new(1., 0.55, 0.03);
-        let cyan = Vec3::new(0.12, 0.85, 1.);
+        let cyan = ghost.unwrap_or(Vec3::new(0.12, 0.85, 1.));
         for &(i, p) in points {
             let Some(Some(parent)) = positions.get(bones[i].parent as usize) else {
                 continue;
             };
             let normal = (p - *parent).normalize_or_zero().perp();
             for (radius, rgb) in [
-                (1.8, Vec3::ZERO),
+                (if ghost.is_some() { 0.8 } else { 1.8 }, ghost.unwrap_or(Vec3::ZERO)),
                 (0.9, if active == Some(i) { gold } else { cyan }),
             ] {
                 let w = normal * radius;
@@ -221,7 +222,7 @@ impl Skeleton {
             .chain(points.iter().filter(|(i, _)| Some(*i) == active))
         {
             let chosen = Some(i) == active;
-            let r = if chosen { 7. } else { 3. };
+            let r = if chosen { 7. } else if ghost.is_some() { 1. } else { 3. };
             for (radius, rgb) in [(r + 1., Vec3::ZERO), (r, if chosen { gold } else { cyan })] {
                 let x = Vec2::X * radius;
                 let y = Vec2::Y * radius;

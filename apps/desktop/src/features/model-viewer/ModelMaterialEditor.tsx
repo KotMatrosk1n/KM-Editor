@@ -26,6 +26,16 @@ type Props = {
   actionsTarget?: HTMLElement | null;
   actionsVisible?: boolean;
 };
+// The picker uses sRGB bytes. Material vectors and the GPU use linear light.
+function displayChannel(value: number) {
+  const v = Math.max(0, Math.min(1, value || 0));
+  return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055));
+}
+
+function linearChannel(v: number) {
+  return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+}
+
 export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyChange, onPreview, onStage, selectedMaterial, selectionRevision, onSelectMaterial, actionsTarget, actionsVisible = true }: Props) {
   const { t } = useLocalization();
   const [properties, setProperties] = useState<ModelProperties | null>(null);
@@ -202,8 +212,8 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
                   options={field.options.map(option => ({ value: option, label: option }))} />
                   : field.kind === 'text' ? <span data-localization-ignore="true">{field.text}</span> : <>
                   {field.kind === 'vector' && field.name.toLowerCase().includes('color') ? <ViewerColorPicker id={`material-color-${field.key}`} label={field.name}
-                    color={'#' + value.values.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 255).toString(16).padStart(2, '0')).join('')}
-                    onChange={color => edit(field, { values: [...[1, 3, 5].map(i => String(parseInt(color.slice(i, i + 2), 16) / 255)), ...value.values.slice(3)], text: null }, 'rgb')} /> : null}
+                    color={'#' + value.values.slice(0, 3).map(v => displayChannel(Number(v)).toString(16).padStart(2, '0')).join('')}
+                    onChange={color => edit(field, { values: [...[1, 3, 5].map(i => String(linearChannel(parseInt(color.slice(i, i + 2), 16) / 255))), ...value.values.slice(3)], text: null }, 'rgb')} /> : null}
                   <div className="model-materials__vector">{value.values.map((v, index) => <label key={index} data-localization-ignore="true">{value.values.length > 1 ? (field.name.toLowerCase().includes('color') ? 'RGBA' : 'XYZW')[index] : null}
                     <input type="number" step={field.kind === 'int' ? '1' : 'any'} aria-label={`${field.name} ${index + 1}`} value={v} onChange={event => edit(field,
                       { values: value.values.map((old, at) => at === index ? event.target.value : old), text: null }, index)} />

@@ -291,7 +291,7 @@ fieldset.model-materials__field { margin-block: .35rem; }
 .model-materials__reset small { min-width: 0; overflow-wrap: anywhere; }
 .model-workspace__tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
   position: sticky;
   top: 0;
@@ -524,3 +524,6 @@ fieldset.model-materials__field { margin-block: .35rem; }
 .model-viewer .model-layer .model-tool { min-width: 1.6rem; min-height: 1.6rem; padding: .15rem; }
 .model-viewer .model-layer input:not([type="color"]) { min-height: 1.75rem; padding-block: .15rem; }
 .model-viewer .model-layers { margin: .4rem 0; }
+.model-map-links .model-compact-row { display: flex; gap: .45rem; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.model-map-links small, .motion-ground small { display: block; line-height: 1.4; margin: .35rem 0; color: var(--color-text-muted); }
+.motion-ground .motion-controls strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }

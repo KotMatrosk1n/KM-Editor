@@ -8,7 +8,8 @@ import { ModelBookmarks, useModelBookmarks } from './ModelBookmarks';
 import { ModelFrameInput } from './ModelWorkspaceTools';
 import type { useModelViewport } from './useModelViewport';
 
-export function ModelTimeline({ viewer, editing, onAnimation }: {
+export function ModelTimeline({ viewer, editing, onAnimation, sheetTarget }: {
+  sheetTarget?: (node: HTMLDivElement | null) => void;
   viewer: ReturnType<typeof useModelViewport>; editing: boolean; onAnimation: (clip: string) => void;
 }) {
   const { t } = useLocalization();
@@ -22,9 +23,11 @@ export function ModelTimeline({ viewer, editing, onAnimation }: {
   const [speed, setSpeed] = useState('1');
   const [range, setRange] = useState([0, 0]);
   useEffect(() => {
-    setLoop(info?.looped ?? false);
-    setSpeed('1');
-    setRange([0, (info?.frames ?? 1) - 1]);
+    const saved = viewer.settings;
+    setLoop(Boolean(saved?.loop ?? info?.looped));
+    setSpeed(String(saved?.speed ?? 1));
+    const rate = info?.frameRate ?? 1;
+    setRange([Math.round((saved?.rangeStart ?? 0)*rate), saved?.rangeEnd === undefined ? (info?.frames ?? 1)-1 : Math.round(saved.rangeEnd*rate)]);
   }, [info?.clip, info?.frames, info?.looped]);
   if (!info) return null;
 
@@ -87,6 +90,7 @@ export function ModelTimeline({ viewer, editing, onAnimation }: {
       <ModelBookmarks key={clipKey} {...markers} label={t('modelWorkspace.markers')} capture={() => frame}
         disabled={!inRange(frame)} available={inRange} apply={seekFrame} describe={String} />
     </div> : null}
+    {editing && expanded && <div ref={sheetTarget} />}
     {info.warnings.map(warning => <p key={warning} role="status">{t(`modelViewer.warning.${warning}`)}</p>)}
   </section>;
 }

@@ -37,7 +37,7 @@ export function ModelWorkspaceTools({ ready, disabled, original, onCompare, onMo
   const modeButton = useRef<HTMLButtonElement>(null);
   const modeList = useRef<HTMLDivElement>(null);
   useEffect(() => { if (modesOpen) modeList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }, [modesOpen]);
-  const modes = ['lit', 'baseColor', 'normals', 'roughness', 'metallic', 'occlusion', 'masks'];
+  const modes = ['lit', 'baseColor', 'normals', 'roughness', 'metallic', 'occlusion', 'masks', 'rawColor', 'tint'];
   const displayLabel = t(options.display === 0 ? 'modelWorkspace.displayMode' : `modelWorkspace.${modes[options.display]}`);
   return <><div className="model-workspace__bar" role="group" aria-label={t('modelWorkspace.toolbar')}>
     <div className="model-workspace__tool-group">
