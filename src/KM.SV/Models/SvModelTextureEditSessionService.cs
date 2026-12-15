@@ -42,15 +42,16 @@ public sealed class SvModelTextureEditSessionService
         if (intent.Game != paths.SelectedGame.ToString()) throw new InvalidDataException("Model asset edit belongs to another game.");
         if (intent.Kind == "restore") throw new InvalidDataException("Use Restore Vanilla for complete model restoration.");
         var service = new SvModelPreviewService();
-        var resource = (intent.Kind == "texture" ? service.Textures(project, intent.Model) : service.Assets(project, intent.Model)).SingleOrDefault(t => t.Id == intent.Texture)
+        var sources = intent.Kind == "texture" ? service.Textures(project, intent.Model) : service.Assets(project, intent.Model);
+        var resource = sources.SingleOrDefault(t => t.Id == intent.Texture)
             ?? throw new InvalidDataException("Select an asset belonging to this model.");
-        var encoded = ModelTextureEncodingCache.Encode(resource.Bytes, intent);
+        var encoded = ModelTextureEncodingCache.Encode(resource.Bytes, intent, assets: sources);
         var current = session ?? EditSession.Start();
         var remaining = current.PendingEdits.Where(e => e.Domain != ModelTextureIntent.Domain || e.RecordId != intent.Texture).ToList();
         if (encoded.ChangedPixels > 0)
         {
             var bound = intent with { EncodedHash = ModelTextureIntent.Hash(encoded.Bytes) };
-            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + intent.Texture)],
+            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + intent.Texture)],
                 intent.Texture, "recolor", bound.Serialize(), ModelTextureIntent.Domain));
         }
         if (remaining.Count(e => e.Domain == ModelTextureIntent.Domain) > 2048) throw new InvalidDataException("Too many staged model edits.");
@@ -137,7 +138,7 @@ public sealed class SvModelTextureEditSessionService
                 if (!vanilla.TryGetValue(intent.Model, out var bases)) vanilla.Add(intent.Model, bases = new SvModelPreviewService().Assets(project, intent.Model, true));
                 baseBytes = bases.Single(a => a.Id == intent.Texture).Bytes;
             }
-            var result = ModelTextureEncodingCache.Encode(resource.Bytes, intent, baseBytes);
+            var result = ModelTextureEncodingCache.Encode(resource.Bytes, intent, baseBytes, models);
             if (result.ChangedPixels == 0 || !outputs.TryAdd(intent.Texture, result.Bytes)) throw new InvalidDataException("Model asset edits conflict or have no changes.");
             bytes += result.Bytes.Length;
             if (bytes > 64L * 1024 * 1024) throw new InvalidDataException("Model asset output exceeds the editing budget.");

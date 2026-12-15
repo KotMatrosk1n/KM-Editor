@@ -40,13 +40,17 @@ pub struct Renderer {
     display: u32,
     wireframe: bool,
     highlight: Vec<String>,
+    blend_seconds: f32,
     pose: Vec<(usize, [f32; 3])>,
     bone: Option<usize>,
     skeleton: Option<super::overlays::Skeleton>,
     compare: u32,
     divider: f32,
     comparison: Option<super::overlays::Comparison>,
-    reference: Option<Vec<Mesh>>,
+    reference: Option<(Vec<Mesh>, super::animation::Rig)>,
+    reference_joints: wgpu::Buffer,
+    reference_camera: wgpu::BindGroup,
+    onion: u32,
     hidden: Vec<usize>,
     selected: Option<usize>,
     orthographic: bool,
@@ -224,25 +228,30 @@ impl Renderer {
                 },
             ],
         });
-        let joints = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Skeleton transforms"),
-            contents: bytemuck::cast_slice(&scene.rig.matrices(0.0)),
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        });
-        let camera_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Camera"),
-            layout: &camera_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: camera.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: joints.as_entire_binding(),
-                },
-            ],
-        });
+        let camera_buffers = || {
+            let joints = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Skeleton transforms"),
+                contents: bytemuck::cast_slice(&scene.rig.matrices(0.0)),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            });
+            let camera_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Camera"),
+                layout: &camera_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: camera.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: joints.as_entire_binding(),
+                    },
+                ],
+            });
+            (joints, camera_group)
+        };
+        let (joints, camera_group) = camera_buffers();
+        let (reference_joints, reference_camera) = camera_buffers();
         let mut material_entries = vec![
             wgpu::BindGroupLayoutEntry {
                 binding: 18,
@@ -381,6 +390,7 @@ impl Renderer {
             display: 0,
             wireframe: false,
             highlight: Vec::new(),
+            blend_seconds: 0.0,
             pose: Vec::new(),
             bone: None,
             skeleton: None,
@@ -388,6 +398,9 @@ impl Renderer {
             divider: 0.5,
             comparison: None,
             reference: None,
+            reference_joints,
+            reference_camera,
+            onion: 0,
             hidden: vec![],
             selected: None,
             orthographic: false,
@@ -437,7 +450,7 @@ impl Renderer {
             && self.inspection.geometry.iter().zip(&scene.primitives).all(|(a, b)| a.indices == b.indices && a.vertices.len() == b.vertices.len())
     }
     pub fn reference(&mut self, scene: Scene) {
-        self.reference = Some(self.assets.meshes(&self.device, &self.queue, &scene));
+        self.reference = Some((self.assets.meshes(&self.device, &self.queue, &scene), scene.rig));
     }
     pub fn replace(&mut self, mut scene: Scene) {
         if self.reference.is_some() && !self.compatible(&scene) {
@@ -446,6 +459,13 @@ impl Renderer {
         }
         let clip_changed =
             self.rig.clip.as_ref().map(|c| &c.id) != scene.rig.clip.as_ref().map(|c| &c.id);
+        if self.compatible(&scene) {
+            if clip_changed {
+                scene.rig.blend_from(&self.rig, self.blend_seconds, self.position);
+            } else {
+                scene.rig.transition = self.rig.transition.take();
+            }
+        }
         let meshes = self.assets.meshes(&self.device, &self.queue, &scene);
         self.meshes = meshes;
         self.inspection = super::inspection::Inspection::take(&mut scene);
@@ -454,6 +474,7 @@ impl Renderer {
         self.radius = scene.radius;
         self.floor = scene.floor;
         if clip_changed {
+            self.speed = 1.0;
             self.range_start = 0.0;
             self.range_end = f32::MAX;
             self.position = 0.0;
@@ -523,6 +544,7 @@ impl Renderer {
         self.pose = viewport.pose.into_iter().take(512)
             .filter(|(_, v)| v.iter().all(|a| a.is_finite() && a.abs() <= 180.0)).collect();
         self.bone = viewport.bone;
+        self.onion = viewport.onion.min(120);
         if viewport.skeleton && self.skeleton.is_none() {
             self.skeleton = Some(super::overlays::Skeleton::new(&self.device, self.config.format));
         } else if !viewport.skeleton {
@@ -633,6 +655,12 @@ impl Renderer {
                 }
                 self.playing = self.rig.clip.is_some();
             }
+            "blend" => {
+                self.blend_seconds = value.clamp(0.0, 1.0);
+                if self.blend_seconds == 0.0 {
+                    self.rig.transition = None;
+                }
+            }
             "pause" => self.playing = false,
             "restart" => {
                 self.position = self.range_start;
@@ -706,13 +734,20 @@ impl Renderer {
             .collect();
         let (joints, global) = self.rig.posed(frame_position, &self.pose);
         self.queue.write_buffer(&self.joints, 0, bytemuck::cast_slice(&joints));
-        for meshes in std::iter::once(&mut self.meshes).chain(self.reference.iter_mut()) {
+        let mut reference_joints = Vec::new();
+        let reference = self.reference.as_mut().map(|(meshes, rig)| {
+            let frame = self.position * rig.clip.as_ref().map_or(1, |c| c.rate) as f32;
+            reference_joints = rig.matrices(frame);
+            self.queue.write_buffer(&self.reference_joints, 0, bytemuck::cast_slice(&reference_joints));
+            (meshes, &*rig, frame)
+        });
+        for (meshes, rig, sample) in std::iter::once((&mut self.meshes, &self.rig, frame_position)).chain(reference) {
             for (i, mesh) in meshes.iter_mut().enumerate() {
                 if (self.wireframe || selected_meshes[i]) && mesh.edges.is_none() && !self.hidden.contains(&i) {
                     mesh.edges = Some(self.assets.edges(&self.device, &self.inspection.geometry[i].indices));
                 }
                 self.queue.write_buffer(&mesh.colors, 0,
-                    bytemuck::cast_slice(&self.rig.material(i, frame_position, &mesh.values)));
+                    bytemuck::cast_slice(&rig.material(i, sample, &mesh.values)));
             }
         }
         if self.compare != 0 && self.reference.is_some()
@@ -761,9 +796,13 @@ impl Renderer {
         let color = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let comparison = self.comparison.as_ref().zip(self.reference.as_ref());
-        let before = comparison.map(|(targets, meshes)| (meshes, &targets.views[0]));
+        let before = comparison.map(|(targets, (meshes, rig))| {
+            let frame = self.position * rig.clip.as_ref().map_or(1, |c| c.rate) as f32;
+            (meshes, &targets.views[0], rig, &self.reference_camera, frame, &reference_joints)
+        });
         let after = comparison.map_or(&color, |(targets, _)| &targets.views[1]);
-        for (meshes, target) in before.into_iter().chain(std::iter::once((&self.meshes, after))) {
+        let current = (&self.meshes, after, &self.rig, &self.camera_group, frame_position, &joints);
+        for (meshes, target, rig, camera_group, sample, matrices) in before.into_iter().chain(std::iter::once(current)) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Static model preview"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -792,18 +831,26 @@ impl Renderer {
                 occlusion_query_set: None,
             });
             self.background.draw(&mut pass);
-            pass.set_bind_group(0, &self.camera_group, &[]);
-            for blend_mode in 0..3 {
-
-                for (i, mesh) in meshes
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, mesh)| (if mesh.additive { 2 } else if mesh.blend { 1 } else { 0 }) == blend_mode)
-                {
-                    if self.rig.meshes[i].surface.as_ref().is_some_and(|s| s.effect > 0) { continue; }
-                    if self.hidden.contains(&i) || !self.rig.visible(i, frame_position) {
-                        continue;
-                    }
+            pass.set_bind_group(0, camera_group, &[]);
+            let mut batches = [Vec::new(), Vec::new(), Vec::new()];
+            for (i, mesh) in meshes.iter().enumerate() {
+                if rig.meshes[i].surface.as_ref().is_some_and(|s| s.effect > 0)
+                    || self.hidden.contains(&i) || !rig.visible(i, sample) {
+                    continue;
+                }
+                let mode = if mesh.additive { 2 } else if mesh.blend { 1 } else { 0 };
+                batches[mode].push(i);
+            }
+            if batches[1].len() > 1 {
+                let mut ordered: Vec<_> = batches[1].iter().map(|&i| {
+                    (i, self.inspection.depth(i, matrices, view_projection))
+                }).collect();
+                ordered.sort_by(|a, b| b.1.total_cmp(&a.1));
+                batches[1] = ordered.into_iter().map(|(i, _)| i).collect();
+            }
+            for (blend_mode, batch) in batches.into_iter().enumerate() {
+                for i in batch {
+                    let mesh = &meshes[i];
                     pass.set_pipeline(if mesh.gem {
                         if mesh.blend { &self.gem_blend_pipeline } else { &self.gem_pipeline }
                     } else { match blend_mode { 2 => &self.additive_pipeline, 1 => &self.blend_pipeline, _ => &self.pipeline } });
@@ -815,16 +862,19 @@ impl Renderer {
             }
             // Each mask group is immediately followed by its linked cores, so
             // overlapping effects cannot replace another group's coverage.
-            let links: std::collections::BTreeSet<_> = self.rig.meshes.iter()
+            let links: std::collections::BTreeSet<_> = rig.meshes.iter()
                 .filter_map(|m| m.surface.as_ref().filter(|s| s.effect == 1).map(|s| s.effect_link)).collect();
             for link in links {
-                let masked = self.rig.meshes.iter().any(|m| m.surface.as_ref().is_some_and(|s| s.effect == 2 && s.effect_link == link));
+                let masked = rig.meshes.iter().enumerate().any(|(i, m)| {
+                    !self.hidden.contains(&i) && rig.visible(i, sample)
+                        && m.surface.as_ref().is_some_and(|s| s.effect == 2 && s.effect_link == link)
+                });
                 for effect in [2, 1] {
                     pass.set_pipeline(if effect == 2 { &self.mask_pipeline } else if masked { &self.fire_pipeline } else { &self.blend_pipeline });
                     pass.set_stencil_reference(link + 1);
                     for (i, mesh) in meshes.iter().enumerate() {
-                        if !self.rig.meshes[i].surface.as_ref().is_some_and(|s| s.effect == effect && s.effect_link == link)
-                            || self.hidden.contains(&i) || !self.rig.visible(i, frame_position) { continue; }
+                        if !rig.meshes[i].surface.as_ref().is_some_and(|s| s.effect == effect && s.effect_link == link)
+                            || self.hidden.contains(&i) || !rig.visible(i, sample) { continue; }
                         pass.set_bind_group(1, &mesh.material, &[]);
                         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                         pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -836,7 +886,7 @@ impl Renderer {
             for (i, mesh) in meshes.iter().enumerate() {
                 if (self.wireframe || selected_meshes[i])
                     && !self.hidden.contains(&i)
-                    && self.rig.visible(i, frame_position)
+                    && rig.visible(i, sample)
                 {
                     pass.set_pipeline(if mesh.gem { &self.gem_wire_pipeline } else { &self.wire_pipeline });
                     pass.set_bind_group(1, &mesh.material, &[]);
@@ -857,8 +907,22 @@ impl Renderer {
         if let Some(skeleton) = &self.skeleton {
             let size = glam::Vec2::new(self.config.width as f32, self.config.height as f32);
             let side = self.side_by_side();
+            if let Some(clip) = self.rig.clip.as_ref().filter(|_| self.onion > 0) {
+                let step = self.onion as f32;
+                for (sample, tint) in [
+                    (frame_position - step, glam::Vec3::new(0.75, 0.18, 0.25)),
+                    (frame_position + step, glam::Vec3::new(0.17, 0.65, 0.32)),
+                ] {
+                    if sample < 0.0 || sample >= clip.frames as f32 {
+                        continue;
+                    }
+                    let ghost = self.rig.posed(sample, &self.pose).1;
+                    let points = super::overlays::project(view_projection, &ghost, size, side);
+                    skeleton.draw(&self.device, &mut encoder, &color, &self.rig.bones, &points, None, size, side, Some(tint));
+                }
+            }
             let points = super::overlays::project(view_projection, &global, size, side);
-            skeleton.draw(&self.device, &mut encoder, &color, &self.rig.bones, &points, self.bone, size, side);
+            skeleton.draw(&self.device, &mut encoder, &color, &self.rig.bones, &points, self.bone, size, side, None);
         }
         self.queue.submit(Some(encoder.finish()));
         frame.present();

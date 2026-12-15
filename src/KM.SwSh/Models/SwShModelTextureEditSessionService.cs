@@ -41,16 +41,29 @@ public sealed class SwShModelTextureEditSessionService
         if (intent.Game != paths.SelectedGame.ToString()) throw new InvalidDataException("Model asset edit belongs to another game.");
         if (intent.Kind == "restore") throw new InvalidDataException("Use Restore Vanilla for complete model restoration.");
         var service = new SwShModelPreviewService();
-        var resource = (intent.Kind == "texture" ? service.Textures(project, intent.Model) : service.Assets(project, intent.Model)).SingleOrDefault(t => t.Id == intent.Texture)
+        var sources = intent.Kind == "texture" ? service.Textures(project, intent.Model) : service.Assets(project, intent.Model);
+        var resource = sources.SingleOrDefault(t => t.Id == intent.Texture)
             ?? throw new InvalidDataException("Select an asset belonging to this model.");
-        var encoded = ModelTextureEncodingCache.Encode(resource.Bytes, intent);
+        if (intent.Kind is "material" or "geometry" && session?.PendingEdits.SingleOrDefault(e =>
+                e.Domain == ModelTextureIntent.Domain && e.RecordId == intent.Texture) is { } prior)
+        {
+            var other = ModelTextureIntent.Parse(prior.NewValue);
+            if (other.Kind is "material" or "geometry")
+            {
+                if (other.SourceHash != intent.SourceHash) throw new InvalidDataException("Reload the model before combining edits.");
+                if (intent.Kind == "material" && other.Geometry is not null)
+                    intent = intent with { Kind = "geometry", Geometry = other.Geometry };
+                else if (intent.Kind == "geometry") intent = intent with { MaterialChanges = other.MaterialChanges };
+            }
+        }
+        var encoded = ModelTextureEncodingCache.Encode(resource.Bytes, intent, assets: sources);
         var current = session ?? EditSession.Start();
         var remaining = current.PendingEdits.Where(e => e.Domain != ModelTextureIntent.Domain || e.RecordId != intent.Texture).ToList();
         if (encoded.ChangedPixels > 0)
         {
             var target = Target(paths, resource);
             var bound = intent with { EncodedHash = ModelTextureIntent.Hash(encoded.Bytes) };
-            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + target)],
+            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + target)],
                 intent.Texture, "recolor", bound.Serialize(), ModelTextureIntent.Domain));
         }
         if (remaining.Count(e => e.Domain == ModelTextureIntent.Domain) > 2048) throw new InvalidDataException("Too many staged model edits.");
@@ -161,7 +174,7 @@ public sealed class SwShModelTextureEditSessionService
                 if (!vanilla.TryGetValue(intent.Model, out var bases)) vanilla.Add(intent.Model, bases = new SwShModelPreviewService().Assets(project, intent.Model, true));
                 baseBytes = bases.Single(a => a.Id == intent.Texture).Bytes;
             }
-            var result = ModelTextureEncodingCache.Encode(resource.Bytes, intent, baseBytes);
+            var result = ModelTextureEncodingCache.Encode(resource.Bytes, intent, baseBytes, models);
             if (result.ChangedPixels == 0) throw new InvalidDataException("Model asset edit has no changes.");
             var target = Target(paths, resource);
             if (target == resource.Id) outputs.Add("romfs/" + target, result.Bytes);

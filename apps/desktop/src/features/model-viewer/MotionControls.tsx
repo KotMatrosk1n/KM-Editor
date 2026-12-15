@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useLocalization } from '../../localization';
+import type { MotionProps } from './MotionEditor';
+import { MotionSheet } from './MotionSheet';
+import { bake, editableBone, blankLayer, curve, evaluator, keyId, loopErrors, mirror, modes, paths, upsert,
+  type Key, type Layer, type Path, type Rig, type Sheet, type XYZ } from './motion';
+import { offset, pin } from './motionRig';
+import { MotionNumber } from './MotionNumber';
+import { MotionTracks } from './MotionTracks';
+
+export function MotionControls({ rig, sheet, update, preview, timeline, disabled, options, onOptions, viewer, paths: projectPaths }: MotionProps & {
+  preview: (change?: ReturnType<typeof bake>) => void;
+  rig: Rig; sheet: Sheet; update: (s: Sheet, group?: string) => void;
+}) {
+  const { t } = useLocalization();
+  const [level, setLevel] = useState(0);
+  const [selected, select] = useState<string[]>([]);
+  const [path, setPath] = useState<Path>('rotation');
+  const [mode, setMode] = useState<Key['mode']>('bezier');
+  const [auto, setAuto] = useState(false);
+  const [factor, setFactor] = useState(1);
+  const [follow, setFollow] = useState(-1);
+  const [residual, setResidual] = useState<number>();
+  const [end, setEnd] = useState(rig.clip.frames - 1);
+  const axes = useRef<(HTMLInputElement | null)[]>([]);
+  const [pending, setPending] = useState<{ id: string; value: XYZ }>();
+  const last = rig.clip.frames - 1;
+  const frame = Math.max(0, Math.min(last, Math.round(viewer.position * rig.clip.rate)));
+  const index = Math.min(sheet.layers.length - 1, level);
+  const layer = sheet.layers[index];
+  const targets = useMemo(() => rig.clip.tracks.map(track => track.bone).filter(i => editableBone(rig, i)), [rig]);
+  const bone = targets.includes(options.bone ?? -1) ? options.bone! : targets[0];
+  const name = rig.bones[bone]?.name;
+  const channel = useMemo(() => layer.keys.filter(k => k.bone === name && k.path === path), [layer.keys, name, path]);
+  const current = channel.find(k => k.frame === frame);
+  const id = JSON.stringify([level, name, frame, path]);
+  const trying = !!pending && pending.id === id;
+  const value = trying ? pending.value : curve(channel, frame);
+  useEffect(() => {
+    if (pending && !trying) setPending(undefined);
+  }, [pending, trying]);
+  useEffect(() => {
+    if (!trying || !name) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const key = { bone: name, path, frame, value: pending.value, mode };
+        const layers = sheet.layers.map((l, i) => i !== index ? l : { ...l, keys: upsert(l.keys, [key]) });
+        preview(bake(rig, { ...sheet, layers, signals: rig.id === rig.signals?.id ? sheet.signals : undefined }));
+      } catch { preview(); }
+    }, 120);
+    return () => { window.clearTimeout(timer); preview(); };
+  }, [trying, pending, rig, name, path, frame, mode, index, sheet.layers, sheet.signals, preview]);
+  const chosen = useMemo(() => new Set(selected), [selected]);
+  const picked = useMemo(() => layer.keys.filter(k => chosen.has(keyId(k))), [layer.keys, chosen]);
+  const setBone = (i: number) => onOptions({ ...options, bone: i, skeleton: true });
+  const seek = async (n: number) => {
+    if (viewer.playing) await viewer.playback('pause');
+    await viewer.playback('seek', n / rig.clip.rate);
+  };
+  const revise = (changes: Partial<Layer>, group?: string) => {
+    update({ ...sheet, layers: sheet.layers.map((l, i) => i === index ? { ...layer, ...changes } : l) }, group);
+    setPending(undefined);
+  };
+  const add = (keys: Key[], group?: string) => {
+    revise({ keys: upsert(layer.keys, keys) }, group);
+    select(keys.map(keyId));
+  };
+  const insert = (v = value, p = path, group?: string) => {
+    if (name) add([{ ...(p === path ? current : undefined), bone: name, frame, value: v, path: p, mode: p === path && current ? current.mode : mode }], group);
+  };
+  const changeValue = (axis: number, number: number) => {
+    if (!Number.isFinite(number)) return;
+    const next: XYZ = [...value]; next[axis] = number;
+    if (auto || current) insert(next, path, id + axis);
+    else setPending({ id, value: next });
+  };
+  const editSelection = (operation: string) => {
+    if (!picked.length) return;
+    const first = picked[0].frame, final = picked[picked.length - 1].frame;
+    const rest = layer.keys.filter(k => !chosen.has(keyId(k)));
+    const keys = operation === 'delete' ? [] : operation === 'mirror' ? mirror(picked, targets.map(i => rig.bones[i].name)) :
+      picked.map(k => ({ ...k, frame: operation === 'duplicate' ? k.frame + (frame === first ? 1 : frame - first) :
+        operation === 'reverse' ? final + first - k.frame : Math.round(first + (k.frame - first) * factor) }));
+    if (keys.some(k => k.frame < 0 || k.frame > last) || new Set(keys.map(keyId)).size !== keys.length) return;
+    revise({ keys: upsert(operation === 'duplicate' ? layer.keys : rest, keys) });
+    select(keys.map(keyId));
+  };
+  const closeLoop = () => {
+    const start = evaluator(rig, sheet)(bone, path, 0);
+    const final = evaluator(rig, { ...sheet, layers: sheet.layers.map((l, i) => i === index ? { ...l, muted: true } : l) })(bone, path, last);
+    add([{ bone: name, frame: 0, path, mode, value: curve(channel, 0) },
+      { bone: name, frame: last, path, mode, value: offset(path, final, start) }]);
+  };
+  const solve = (contact: NonNullable<Layer['contact']>, refresh = false) => {
+    try {
+      const { tip, start, end, follow } = contact;
+      const input = refresh ? { ...sheet, layers: sheet.layers.slice(0, index) } : sheet;
+      const result = pin(rig, input, tip, start, end, follow);
+      if (refresh) revise({ keys: result.keys });
+      else append({ ...blankLayer((t('motion.pin') + ' · ' + name).slice(0, 64)), contact, keys: result.keys });
+      setResidual(result.residual);
+    } catch { setResidual(-1); }
+  };
+  const errors = useMemo(() => name ? loopErrors(rig, sheet, bone, path) : [], [rig, sheet.layers, bone, path, name]);
+
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if (disabled || e.ctrlKey || e.metaKey || e.defaultPrevented || e.repeat ||
+        (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable=true], [role=dialog]'))) return;
+      const key = e.key.toLowerCase();
+      if (key === 'i') insert();
+      else if (key === 'd' && e.shiftKey) editSelection('duplicate');
+      else if (key === 'delete') editSelection('delete');
+      else if (key === 'r' && e.altKey) insert([0, 0, 0], 'rotation');
+      else if (key === 'g' || key === 'r' || key === 's') setPath(key === 'g' ? 'translation' : key === 'r' ? 'rotation' : 'scale');
+      else if (['x','y','z'].includes(key)) axes.current['xyz'.indexOf(key)]?.select();
+      else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) void viewer.playback(viewer.playing ? 'pause' : 'play');
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  });
+  if (!name) return <small>{t('motion.choose')}</small>;
+  const append = (l: Layer) => { setLevel(sheet.layers.length); select([]); update({ ...sheet, layers: [...sheet.layers, l] }); };
+  return <>
+    {timeline && createPortal(<MotionSheet keys={layer.keys} channel={channel} frame={frame} last={last} selected={selected}
+      markers={sheet.markers} disabled={disabled} select={select} change={keys => revise({ keys })} seek={seek}
+      focus={k => { setPath(k.path); setBone(rig.bones.findIndex(b => b.name === k.bone)); }} />, timeline)}
+    <div className="motion-controls">
+      <select aria-label={t('modelWorkspace.findBone')} value={bone} onChange={e => { setBone(+e.target.value); select([]); }}>
+        {targets.map(i => <option key={i} value={i}>{rig.bones[i].name}</option>)}
+      </select>
+      <label><input type="checkbox" checked={!!options.skeleton} onChange={e => onOptions({ ...options, skeleton: e.target.checked, bone })} />{t('modelWorkspace.showBones')}</label>
+    </div>
+    <label className="motion-controls">{t('motion.onion')}
+      <input type="range" min={0} max={Math.min(120, last)} value={options.onion ?? 0}
+        onChange={e => onOptions({ ...options, bone, skeleton: true, onion: +e.target.value })} />
+      <output>{options.onion ?? 0}</output>
+    </label>
+    <div className="motion-controls">{paths.map(p => <button key={p} type="button" aria-pressed={path === p}
+      title={['R','G','S'][paths.indexOf(p)]} onClick={() => { setPath(p); select([]); }}>{t('motion.' + p)}</button>)}</div>
+    <div className="motion-axes" key={id}>
+      {value.map((v, i) => <label key={i}>{'XYZ'[i]}<MotionNumber step={path === 'rotation' ? 1 : .01}
+        inputRef={node => { axes.current[i] = node; }} value={v} onChange={number => changeValue(i, number)} /></label>)}
+    </div>
+    <div className="motion-controls">
+      <button type="button" title="I" aria-pressed={!!current} onClick={() => insert()}>{t('motion.key')} · {frame}</button>
+      <label><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />{t('motion.auto')}</label>
+      <select aria-label={t('motion.curve')} value={picked[0]?.mode ?? current?.mode ?? mode} onChange={e => {
+        const interpolation = e.target.value as Key['mode']; setMode(interpolation);
+        if (picked.length || current) revise({ keys: layer.keys.map(k => (picked.length ? chosen.has(keyId(k)) : k === current) ? { ...k, mode: interpolation } : k) });
+      }}>{modes.map(m => <option key={m} value={m}>{t('motion.' + m)}</option>)}</select>
+    </div>
+    {picked[0]?.mode === 'bezier' && <div className="motion-controls">{(['in','out'] as const).map(side =>
+      <label key={side}>{t('motion.' + side)}<input type="number" step={.1} value={picked[0][side] ?? (side === 'in' ? 1 : 0)}
+        onChange={e => { const v = +e.target.value; revise({ keys: layer.keys.map(k => chosen.has(keyId(k)) ? { ...k, [side]: v } : k) }, id + side); }} /></label>)}</div>}
+    <small role={trying ? 'status' : undefined}>{t(trying ? 'motion.trial' : 'motion.offsets')}</small>
+    {!!options.pose?.length && <button type="button" onClick={() => {
+      const keys = (options.pose ?? []).filter(([i]) => targets.includes(i)).map(([i, v]) => ({ bone: rig.bones[i].name, frame, mode, value: v, path: 'rotation' as const }));
+      if (keys.length) { add(keys); onOptions({ ...options, pose: options.pose?.filter(([i]) => !targets.includes(i)) }); }
+    }}>{t('motion.pose')}</button>}
+    <details open={!!picked.length}><summary>{t('motion.selection')} · {picked.length}</summary>
+      <div className="motion-controls">
+        <button type="button" onClick={() => select(channel.map(keyId))}>{t('motion.channel')}</button>
+        {['duplicate','mirror','reverse','delete'].map(op => <button type="button" key={op} disabled={!picked.length} onClick={() => editSelection(op)}>{t('motion.' + op)}</button>)}
+        <input type="number" min={.01} max={100} step={.1} aria-label={t('motion.retime')} value={factor} onChange={e => setFactor(+e.target.value)} />
+        <button type="button" disabled={picked.length < 2 || factor <= 0} onClick={() => editSelection('retime')}>{t('motion.retime')}</button>
+      </div>
+    </details>
+    <details><summary>{t('motion.layer')} · {layer.name}</summary>
+      <div className="motion-controls">
+        <select aria-label={t('motion.layer')} value={index} onChange={e => { setLevel(+e.target.value); select([]); }}>
+          {sheet.layers.map((l, i) => <option key={i} value={i}>{l.name} ({l.keys.length})</option>)}
+        </select>
+        <button type="button" disabled={sheet.layers.length >= 64} onClick={() => append(blankLayer(t('motion.layer') + ' ' + (sheet.layers.length + 1)))}>+ {t('motion.layer')}</button>
+        <button type="button" disabled={sheet.layers.length === 1} onClick={() => { update({ ...sheet, layers: sheet.layers.filter((_, i) => i !== index) }); select([]); }}>{t('modelWorkspace.deleteLayer')}</button>
+        <input aria-label={t('motion.layer')} value={layer.name} maxLength={64} onChange={e => revise({ name: e.target.value }, 'name' + index)} />
+        <label><input type="checkbox" checked={layer.muted} onChange={e => revise({ muted: e.target.checked })} />{t('motion.mute')}</label>
+        <label>{t('motion.weight')}<input type="range" min={0} max={1} step={.01} value={layer.weight} onChange={e => revise({ weight: +e.target.value }, 'weight' + index)} /></label>
+      </div>
+    </details>
+    <details><summary>{t('modelViewer.loop')} · {t('motion.gap')} {errors[0]}</summary>
+      <small>{t('motion.speed')} {errors[1]}</small>
+      <button type="button" disabled={!last || layer.muted || layer.weight !== 1 || index !== sheet.layers.length - 1} onClick={closeLoop}>{t('motion.close')}</button>
+    </details>
+    <details><summary>{t('motion.pin')}</summary><div className="motion-controls">
+      <select aria-label={t('motion.follow')} value={follow} onChange={e => setFollow(+e.target.value)}>
+        <option value={-1}>{t('motion.world')}</option>
+        {rig.bones.map((b, i) => <option key={i} value={i}>{b.name}</option>)}
+      </select>
+      <label>{t('modelWorkspace.rangeEnd')}<input type="number" min={frame} max={last} value={end} onChange={e => setEnd(+e.target.value)} /></label>
+      <button type="button" disabled={end < frame || end > last || sheet.layers.length >= 64} onClick={() => {
+        solve({ tip: bone, start: frame, end, follow: follow < 0 ? undefined : follow });
+      }}>{t('motion.pin')} · {frame}</button>
+      {layer.contact && <button type="button" onClick={() => solve(layer.contact!, true)}>
+        {t('motion.repin')} · {rig.bones[layer.contact.tip]?.name} · {layer.contact.start} / {layer.contact.end}
+      </button>}
+      {residual !== undefined && <small role="status">{residual < 0 ? t('motion.chain') : t('motion.gap') + ' ' + residual.toFixed(5)}</small>}
+    </div></details>
+    <MotionTracks paths={projectPaths} playing={viewer.playing} timeline={timeline} parts={viewer.info?.parts} rig={rig} sheet={sheet} update={update} frame={frame} seek={seek} />
+  </>;
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.IO.Compression;
 using KM.Api.Models;
 using KM.Core.Projects;
 using KM.Formats.Models;
@@ -13,13 +14,65 @@ internal static class ModelPreviewBridge
     internal static object Properties(ModelTexturesRequest request)
     {
         var project = Open(request.Paths);
+        if (request.Animation is not null) return Animation(project, request);
         var assets = Assets(project, request.Id);
+        if (request.Geometry) return Geometry(project, request, assets);
         return new {
             Assets = assets.Select(a => new { a.Id, Size = a.Bytes.Length, SourceHash = ModelTextureIntent.Hash(a.Bytes), a.Archive }),
             VanillaAssets = RestorationAssets(project, request.Id).Select(a => new { a.Id, Size = a.Bytes.Length, SourceHash = ModelTextureIntent.Hash(a.Bytes), a.Archive }),
             Materials = assets.Where(a => Path.GetExtension(a.Id) is ".trmtr" or ".gfbmdl")
                 .Select(a => new { a.Id, SourceHash = ModelTextureIntent.Hash(a.Bytes), Fields = new ModelMaterialDocument(a.Bytes, a.Id.EndsWith(".gfbmdl", StringComparison.Ordinal)).Fields })
         };
+    }
+
+    private static object Geometry(OpenedProject project, ModelTexturesRequest request, ModelTextureResource[] assets)
+    {
+        if (request.Texture is null) return ModelGeometryDocument.Read(assets);
+        const int limit = 64 * 1024 * 1024;
+        var target = assets.SingleOrDefault(r => r.Id == request.Texture && Path.GetExtension(r.Id) is ".trmbf" or ".gfbmdl")
+            ?? throw new InvalidDataException("Select a mesh from this model.");
+        if (request.Import is { } upload)
+        {
+            if (upload.Length > (limit + 2) / 3 * 4) throw new InvalidDataException("Model file is too large.");
+            var bytes = Convert.FromBase64String(upload);
+            if (request.Bundle)
+            {
+                // Read only the declared member into bounded memory. No path from an archive goes to disk.
+                using var zip = new ZipArchive(new MemoryStream(bytes, false), ZipArchiveMode.Read);
+                var entry = zip.Entries.SingleOrDefault(e => e.FullName == target.Id && e.Length == target.Bytes.Length)
+                    ?? throw new InvalidDataException("The package has no matching mesh.");
+                bytes = new byte[target.Bytes.Length];
+                using var stream = entry.Open();
+                stream.ReadExactly(bytes);
+                if (stream.ReadByte() >= 0) throw new InvalidDataException("Invalid mesh size.");
+            }
+            if (bytes.Length != target.Bytes.Length) throw new InvalidDataException("Mesh size changed.");
+            return ModelGeometryDocument.Read(assets.Select(a => a == target ? a with { Bytes = bytes } : a).ToArray());
+        }
+        var edits = (request.AssetChanges ?? []).Select(c => AssetIntent(project, request.Id, c))
+            .Concat((request.TextureChanges ?? []).Select(c => Intent(project, request.Id, c)))
+            .Where(c => request.Bundle || c.Texture == target.Id).ToDictionary(c => c.Texture, StringComparer.Ordinal);
+        if (edits.Values.Any(e => e.Kind == "restore" || !assets.Any(a => a.Id == e.Texture)))
+            throw new InvalidDataException("Check the selected model assets.");
+        byte[] Encode(ModelTextureResource a) => edits.TryGetValue(a.Id, out var edit)
+            ? ModelTextureEncodingCache.Encode(a.Bytes, edit, assets: assets).Bytes : a.Bytes;
+        if (!request.Bundle) return new { Bytes = Convert.ToBase64String(Encode(target)) };
+        if (assets.Sum(a => (long)a.Bytes.Length) > limit) throw new InvalidDataException("Model package is too large.");
+        using var output = new MemoryStream();
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
+        {
+            long total = 0;
+            foreach (var asset in assets)
+            {
+                if (asset.Id.Contains(':') || asset.Id.Contains((char)92) || asset.Id.Split('/').Any(p => p is "" or "." or ".."))
+                    throw new InvalidDataException("Invalid model asset name.");
+                var encoded = Encode(asset);
+                if ((total += encoded.Length) > limit) throw new InvalidDataException("Model package is too large.");
+                using var writer = zip.CreateEntry(asset.Id, CompressionLevel.Fastest).Open();
+                writer.Write(encoded);
+            }
+        }
+        return new { Bytes = Convert.ToBase64String(output.ToArray()) };
     }
 
     internal static object StageAsset(ModelAssetStageRequest request)
@@ -56,11 +109,65 @@ internal static class ModelPreviewBridge
         ProjectGame.PLA => new PlaModelPreviewService().RestorationAssets(project, id),
         _ => new SvModelPreviewService().RestorationAssets(project, id)
     };
+    private static object Animation(OpenedProject project, ModelTexturesRequest request)
+    {
+        var scene = project.Paths.SelectedGame switch
+        {
+            ProjectGame.Sword or ProjectGame.Shield => new SwShModelPreviewService().Prepare(project, request.Id, request.Animation),
+            ProjectGame.ZA => new ZaModelPreviewService().Prepare(project, request.Id, request.Animation),
+            ProjectGame.PLA => new PlaModelPreviewService().Prepare(project, request.Id, request.Animation),
+            _ => new SvModelPreviewService().Prepare(project, request.Id, request.Animation)
+        };
+        var rig = scene.Rig;
+        var clip = rig?.Clip;
+        var reference = rig?.Clips.SingleOrDefault(c => c.Id == request.Animation);
+        if (rig is null || clip is null || clip.Id != request.Animation || reference?.Skeleton is null)
+            throw new InvalidDataException("Select a skeletal animation.");
+        var resources = Assets(project, request.Id);
+        var asset = resources.Single(a => a.Id == reference.Skeleton);
+        var hash = ModelTextureIntent.Hash(asset.Bytes);
+        var embedded = asset.Id.EndsWith(".gfbanm", StringComparison.Ordinal);
+        var companion = embedded ? asset : resources.SingleOrDefault(a => a.Id == reference.Material
+            && a.Id.EndsWith(".tracm", StringComparison.Ordinal));
+        if (request.Export is { } change)
+        {
+            var target = change.Asset == asset.Id ? asset : companion;
+            if (target is null || change.Asset != target.Id || change.SourceHash != ModelTextureIntent.Hash(target.Bytes)
+                || change.Restore || change.Changes is not { Length: 0 })
+                throw new InvalidDataException("Animation source changed.");
+            var bytes = change.Motion is null ? target.Bytes :
+                ModelTextureEncodingCache.Encode(target.Bytes, AssetIntent(project, request.Id, change)).Bytes;
+            return new { Bytes = Convert.ToBase64String(bytes) };
+        }
+        if (request.Import is { } upload)
+        {
+            if (upload.Length > 12000000) throw new InvalidDataException("Animation file is too large.");
+            var bytes = Convert.FromBase64String(upload);
+            if (request.ImportSignals && companion is not null)
+                companion = companion with { Bytes = bytes };
+            if (!request.ImportSignals || embedded)
+            {
+                clip = PreviewRigReader.Animation(new ModelBuffer(bytes), "import", rig.Bones);
+                if (clip.Tracks.Length == 0) throw new InvalidDataException("No matching animation tracks.");
+                if (request.ImportSignals) clip = SwShPreviewAnimation.Read(new ModelBuffer(bytes), clip, []);
+            }
+            else clip = clip with { Tracks = [] };
+        }
+        object? signals = null;
+        if ((request.Import is null || request.ImportSignals) && companion is not null && (clip.Materials.Length > 0 || clip.Visibility.Length > 0))
+        {
+            var uses = rig.Clips.Where(c => (embedded ? c.Skeleton : c.Material) == companion.Id).Select(c => c.Id);
+            signals = ModelAnimationSignals.Describe(companion, embedded, clip, uses);
+        }
+        return new { asset.Id, SourceHash = hash, rig.Bones, Clip = clip, Signals = signals,
+            Bindings = rig.Clips.Where(c => c.Skeleton == asset.Id).Select(c => c.Id), reference.Material };
+    }
+
     private static ModelTextureIntent AssetIntent(OpenedProject project, string id, ModelAssetChangeDto change)
     {
         if (change.Changes is null || change.Changes.Length > 512 || change.Changes.Any(c => c is null)) throw new InvalidDataException("Model properties are invalid.");
         var intent = new ModelTextureIntent(project.Paths.SelectedGame.ToString()!, id, change.Asset, change.SourceHash, [],
-            Kind: change.Restore ? "restore" : "material", MaterialChanges: change.Changes.Select(c => new ModelMaterialChange(c.Key, c.Values, c.Text)).ToArray());
+            Kind: change.Restore ? "restore" : change.Geometry is not null ? "geometry" : change.Motion is null ? "material" : "animation", Motion: change.Motion, Geometry: change.Geometry, MaterialChanges: change.Changes.Select(c => new ModelMaterialChange(c.Key, c.Values, c.Text)).ToArray());
         intent.Validate(); return intent;
     }
 
@@ -204,7 +311,7 @@ internal static class ModelPreviewBridge
             {
                 var intent = AssetIntent(project, request.Id, change);
                 if (!assets.TryGetValue(change.Asset, out var asset)) throw new InvalidDataException("Model asset association changed.");
-                replacements.Add(asset.Id, ModelTextureEncodingCache.Encode(asset.Bytes, intent, vanilla?.GetValueOrDefault(asset.Id)?.Bytes).Bytes);
+                replacements.Add(asset.Id, ModelTextureEncodingCache.Encode(asset.Bytes, intent, vanilla?.GetValueOrDefault(asset.Id)?.Bytes, assets.Values).Bytes);
             }
             if (restoring)
             {

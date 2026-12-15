@@ -61,6 +61,8 @@ pub struct Viewport {
     #[serde(default)]
     pub skeleton: bool,
     #[serde(default)]
+    pub onion: u32,
+    #[serde(default)]
     pub bone: Option<usize>,
     #[serde(default)]
     pub compare: u32,
@@ -98,7 +100,7 @@ pub fn model_preview_viewport(
         || viewport.width > 8192
         || viewport.height > 8192
         || !valid_light(viewport.light)
-        || viewport.display > 6
+        || viewport.display > 8
         || viewport.hidden.len() > 4096
         || viewport.hidden.iter().any(|i| *i >= 4096)
         || viewport.selected.is_some_and(|i| i >= 4096)
@@ -180,6 +182,7 @@ pub fn model_preview_playback(
                 | "loop"
                 | "previousFrame"
                 | "nextFrame"
+                | "blend"
                 | "rangeStart"
                 | "rangeEnd"
         )

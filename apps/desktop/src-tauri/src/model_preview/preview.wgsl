@@ -186,6 +186,8 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
             case 3u, 5u: { rgb = vec3<f32>(1.0); }
             case 4u: { rgb = vec3<f32>(0.0); }
             case 6u: { rgb = vec3<f32>(layer); }
+            case 7u: { rgb = control.rgb; }
+            case 8u: { rgb = mix(outer, inner, layer); }
             default: {}
         }
         let alpha = clamp(material.surface[7].x, 0.0, 1.0);
@@ -210,7 +212,8 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
             uv = mix(uv, mirrored, material.restoration[0].z);
         }
     }
-    var base = textureSample(base_color, base_sampler, coordinates(uv, material.wrap.xy, material.texture_scale.xy, textureDimensions(base_color))) * material.color;
+    let texel = textureSample(base_color, base_sampler, coordinates(uv, material.wrap.xy, material.texture_scale.xy, textureDimensions(base_color)));
+    var base = texel * material.color;
     if material.flags.w == 5.0 {
         var refracted = uv;
         let first_normal = textureSample(detail_normal_map, base_sampler, map_uv(refracted, 7u, textureDimensions(detail_normal_map))).rg * 2.0 - 1.0;
@@ -293,11 +296,11 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
     var mask = textureSample(layer_mask, base_sampler, coordinates(mask_uv, material.wrap.zw, material.texture_scale.zw, textureDimensions(layer_mask))) * material.mask_channels;
     let highlight_uv = transform_uv(input.uv, material.highlight_uv);
     let highlight = textureSample(highlight_mask, base_sampler, coordinates(highlight_uv, material.underlay_scale.zw, material.highlight_scale.xy, textureDimensions(highlight_mask)));
-    var rgb = base.rgb;
-    rgb = mix(rgb, base.rgb * material.layers[0].rgb, mask.r);
-    rgb = mix(rgb, base.rgb * material.layers[1].rgb, mask.g);
-    rgb = mix(rgb, base.rgb * material.layers[2].rgb, mask.b);
-    rgb = mix(rgb, base.rgb * material.layers[3].rgb, mask.a);
+    var tint = vec3<f32>(1.0);
+    for (var layer = 0u; layer < 4u; layer++) {
+        tint = mix(tint, material.layers[layer].rgb, clamp(mask[layer], 0.0, 1.0));
+    }
+    var rgb = base.rgb * tint;
     if material.flags.w == 12.0 {
         let uncovered = clamp(1.0 - dot(mask, vec4<f32>(1.0)), 0.0, 1.0);
         var coverage = uncovered;
@@ -371,6 +374,7 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
         }
         let saturation = max(material.surface[0].x, 0.0);
         rgb = max(mix(vec3<f32>(dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722))), rgb, saturation), vec3<f32>(0.0)) * max(1.0 - material.surface[0].y, 0.0);
+        let unlit = rgb;
         let mid = clamp((1.0 - abs(nl) + material.surface[26].x) * (1.0 + material.surface[26].y), 0.0, 1.0);
         let dark = clamp((-nl + material.surface[27].x) * (1.0 + material.surface[27].y), 0.0, 1.0);
         let hue_weight = clamp(material.surface[26].w * material.surface[25].z * 2.0, 0.0, 1.0);
@@ -423,12 +427,14 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
         if base.a < max(.001, material.surface[1].w) || any(cutout < material.surface[40]) { discard; }
         var inspected = rgb;
         switch u32(camera.eye.w) {
-            case 1u: { inspected = albedo; }
+            case 1u: { inspected = unlit; }
             case 2u: { inspected = n * .5 + .5; }
             case 3u: { inspected = vec3<f32>(roughness); }
             case 4u: { inspected = vec3<f32>(metallic); }
             case 5u: { inspected = vec3<f32>(occlusion); }
             case 6u: { inspected = mask.rgb; }
+            case 7u: { inspected = texel.rgb; }
+            case 8u: { inspected = material.color.rgb * tint; }
             default: {}
         }
         return vec4<f32>(inspected, base.a);
@@ -446,6 +452,8 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
         case 4u: { inspected = vec3<f32>(0.0); }
         case 5u: { inspected = occlusion_texel.rgb; }
         case 6u: { inspected = mask.rgb; }
+        case 7u: { inspected = texel.rgb; }
+        case 8u: { inspected = material.color.rgb * tint; }
         default: {}
     }
     return vec4<f32>(inspected, base.a);

@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.motion-editor { overflow-wrap: anywhere; font-size: .875rem; }
+.motion-editor fieldset { border: 0; padding: 0; min-width: 0; margin: 0; }
+.motion-editor details { margin-block: .3rem; border-bottom: 1px solid var(--color-border); }
+.motion-editor summary { padding-block: .4rem; cursor: pointer; }
+.motion-editor small { display: block; line-height: 1.4; margin: .25rem 0; }
+.motion-controls, .motion-axes { display: flex; flex-wrap: wrap; align-items: center; gap: .28rem; margin: .25rem 0; }
+.motion-controls > * { min-width: 0; max-width: 100%; }
+.motion-controls strong { flex: 1 1 7rem; }
+.motion-controls :is(select, input[type=text]) { flex: 1 1 6rem; width: 0; }
+.motion-controls label, .motion-axes label { display: flex; gap: .25rem; align-items: center; }
+.motion-controls input[type=number] { width: 4.6rem; }
+.motion-controls input[type=range] { width: 6rem; }
+.motion-axes label { flex: 1; min-width: 4.5rem; }
+.motion-axes label:first-child { color: #ea877f; }
+.motion-axes label:nth-child(2) { color: #82c88a; }
+.motion-axes label:nth-child(3) { color: #8cbbff; }
+.motion-axes input[type=number] { flex: 1; width: 0; min-width: 0; }
+.model-viewer :is(.motion-editor, .motion-controls) :is(button, select, input[type=text], input[type=number]) {
+  min-height: 1.85rem; padding: .18rem .35rem; font-size: .82rem;
+}
+.model-viewer .motion-controls [aria-pressed=true] {
+  border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 15%, var(--color-surface));
+}
+.motion-scroll { max-height: 6.2rem; overflow: auto; background: var(--color-surface); }
+.motion-grid { position: relative; touch-action: none; user-select: none; cursor: crosshair;
+  background: repeating-linear-gradient(to right, var(--color-border) 0 1px, transparent 1px 10%); }
+.motion-grid small { position: absolute; height: 22px; line-height: 22px; inset-inline: 0; pointer-events: none;
+  opacity: .75; font-size: .72rem; border-block-end: 1px solid var(--color-border); }
+.model-viewer .motion-grid button[data-key] {
+  position: absolute; padding: 0; border-radius: 2px; background: var(--color-text, #ddd);
+  width: 10px; height: 10px; min-width: 0; min-height: 0; transform: translate(-50%,-50%) rotate(45deg);
+  cursor: grab; border: 1px solid var(--color-surface);
+}
+.model-viewer .motion-grid button[data-key][aria-pressed=true] { background: var(--color-accent); outline: 1px solid currentColor; }
+.motion-grid.motion-samples { height: 22px; margin: .2rem 8px; }
+.model-viewer .motion-samples button[data-key] { cursor: pointer; }
+.motion-playhead, .motion-flag { position: absolute; inset-block: 0; border-left: 2px solid #64b6ff; pointer-events: none; }
+.motion-flag { border-left: 1px dashed var(--color-accent); }
+.motion-marquee { position: absolute; border: 1px solid #64b6ff; background: #64b6ff33; pointer-events: none; }
+
+.model-viewer__viewport:has(.motion-surface:not([hidden])) { position: relative; }
+.motion-surface { position: absolute; inset: 0; z-index: 1; background: #343c47; }
+.motion-surface canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }

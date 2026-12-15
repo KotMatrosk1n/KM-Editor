@@ -11,7 +11,7 @@ export const textureRuleSchema = z.object({ from: hex, to: hex, tolerance: z.num
 export type TextureRule = z.infer<typeof textureRuleSchema>;
 export type TextureChange = { texture: string; sourceHash: string; changes: TextureRule[] };
 export type MaterialChange = { key: string; values: number[]; text?: string | null };
-export type AssetChange = { asset: string; sourceHash: string; changes: MaterialChange[]; restore?: boolean };
+export type AssetChange = { asset: string; sourceHash: string; changes: MaterialChange[]; restore?: boolean; motion?: string; geometry?: string };
 const materialFieldSchema = z.object({
   key: z.string(), material: z.string(), group: z.string(), name: z.string(), kind: z.string(),
   values: z.array(z.number()).max(4), text: z.string().nullable(), options: z.array(z.string()).max(256), editable: z.boolean(), previewed: z.boolean()
@@ -51,26 +51,37 @@ export function loadTextureImage(paths: ProjectPaths, id: string, texture: Model
 export function loadModelProperties(paths: ProjectPaths, id: string) {
   return sendProjectBridgeRequest(transport, kmCommandNames.modelProperties, { paths, id }, modelPropertiesSchema);
 }
-export function stageModelAsset(paths: ProjectPaths, id: string, change: AssetChange | null, session: EditSession | null, restoreVanilla = false) {
-  return sendProjectBridgeRequest(transport, kmCommandNames.modelAssetStage, { paths, id, change, session, restoreVanilla }, z.object({ session: editSessionSchema }));
+export async function stageModelAsset(paths: ProjectPaths, id: string, changes: AssetChange | AssetChange[] | null, session: EditSession | null, restoreVanilla = false) {
+  for (const change of Array.isArray(changes) ? changes : [changes]) {
+    const result = await sendProjectBridgeRequest(transport, kmCommandNames.modelAssetStage,
+      { paths, id, change, session, restoreVanilla }, z.object({ session: editSessionSchema }));
+    session = result.session;
+  }
+  return { session };
 }
 export function stagedAssetChanges(session: EditSession | null, model: string): AssetChange[] {
   return (session?.pendingEdits ?? []).flatMap(edit => {
     if (edit.domain !== 'workflow.modelTextures') return [];
     try {
       const value = z.object({
-        Model: z.string().max(1024), Kind: z.enum(['material', 'restore']), Texture: z.string().max(1024),
+        Model: z.string().max(1024), Kind: z.enum(['material', 'restore', 'geometry']), Geometry: z.string().nullish(), Texture: z.string().max(1024),
         SourceHash: z.string().regex(/^[0-9a-f]{64}$/i),
         MaterialChanges: z.array(z.object({ Key: z.string().max(128), Values: z.array(z.number()).max(4), Text: z.string().max(4096).nullish() })).max(512).nullish()
       }).parse(JSON.parse(edit.newValue ?? ''));
       if (value.Model !== model || value.Texture !== edit.recordId) return [];
-      return [{ asset: value.Texture, sourceHash: value.SourceHash, restore: value.Kind === 'restore',
+      return [{ asset: value.Texture, sourceHash: value.SourceHash, restore: value.Kind === 'restore', geometry: value.Geometry ?? undefined,
         changes: (value.MaterialChanges ?? []).map(c => ({ key: c.Key, values: c.Values, text: c.Text })) }];
     } catch { return []; }
   });
 }
-export function stageModelTexture(paths: ProjectPaths, id: string, change: TextureChange, session: EditSession | null) {
-  return sendProjectBridgeRequest(transport, kmCommandNames.modelTextureStage, { paths, id, change, session }, z.object({ session: editSessionSchema }));
+export async function stageModelTexture(paths: ProjectPaths, id: string, changes: TextureChange | TextureChange[], session: EditSession | null) {
+  // Build a single candidate session. A rejected map leaves the caller's session untouched.
+  for (const change of Array.isArray(changes) ? changes : [changes]) {
+    const result = await sendProjectBridgeRequest(transport, kmCommandNames.modelTextureStage,
+      { paths, id, change, session }, z.object({ session: editSessionSchema }));
+    session = result.session;
+  }
+  return { session };
 }
 export function stagedTextureChanges(session: EditSession | null, ids: string[]): TextureChange[] {
   return (session?.pendingEdits ?? []).flatMap(edit => {

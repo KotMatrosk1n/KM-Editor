@@ -170,7 +170,7 @@ public sealed class ModelTextureDocument
         return output;
     }
 
-    public byte[] Preview(IReadOnlyList<ModelTextureColorChange> changes) => PixelBytes(RecoloredPixels(changes, out _, default));
+    public byte[] Preview(IReadOnlyList<ModelTextureColorChange> changes) => PixelBytes(RecoloredPixels(changes, out _, out _, default));
 
     public static byte[] PixelBytes(ColorRgba32[] pixels)
     {
@@ -184,7 +184,7 @@ public sealed class ModelTextureDocument
         return result;
     }
 
-    private ColorRgba32[] RecoloredPixels(IReadOnlyList<ModelTextureColorChange> changes, out int changed, CancellationToken cancellationToken)
+    private ColorRgba32[] RecoloredPixels(IReadOnlyList<ModelTextureColorChange> changes, out int changed, out bool alphaChanged, CancellationToken cancellationToken)
     {
         if (changes.Count > 32) throw new InvalidDataException("Too many texture color changes.");
         var source = Decode(levels[0], original);
@@ -229,20 +229,24 @@ public sealed class ModelTextureDocument
             else for (var i = 0; i < pixels.Length; i++) Apply(i);
         }
         changed = 0;
-        for (var i = 0; i < pixels.Length; i++) if (!pixels[i].Equals(source[i])) changed++;
+        alphaChanged = false;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            if (!pixels[i].Equals(source[i])) changed++;
+            if (pixels[i].a != source[i].a) alphaChanged = true;
+        }
         return pixels;
     }
 
     public ModelTextureEncoding Recolor(IReadOnlyList<ModelTextureColorChange> changes, CancellationToken cancellationToken = default)
     {
-        var pixels = RecoloredPixels(changes, out var changed, cancellationToken);
+        var pixels = RecoloredPixels(changes, out var changed, out var alphaChanged, cancellationToken);
         if (changed == 0) return new(original.ToArray(), 0, 0, 0);
         var output = original.ToArray();
         var encoder = new BcEncoder(compression);
         encoder.OutputOptions.Quality = CompressionQuality.BestQuality;
         encoder.OutputOptions.GenerateMipMaps = false;
         encoder.Options.IsParallel = false;
-        var imported = changes.Any(layer => layer.Enabled && layer.Opacity > 0 && layer.Image is not null);
         double squared = 0; long samples = 0; var alphaError = 0;
         for (var mip = 0; mip < levels.Length; mip++)
         {
@@ -251,14 +255,15 @@ public sealed class ModelTextureDocument
             if (mip > 0)
             {
                 var next = Downsample(pixels, levels[mip - 1], level);
-                if (!imported)
+                // A color only import must retain the authored coverage of each mip.
+                if (!alphaChanged)
                 {
                     var authored = Decode(level, original);
                     for (var i = 0; i < next.Length; i++) next[i].a = authored[i].a;
                 }
                 pixels = next;
             }
-            Encode(level, pixels, output, encoder, cancellationToken, preserveSourceAlpha: !imported);
+            Encode(level, pixels, output, encoder, cancellationToken, preserveSourceAlpha: !alphaChanged);
             var decoded = Decode(level, output);
             for (var i = 0; i < pixels.Length; i++)
             {

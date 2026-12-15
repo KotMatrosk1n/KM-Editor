@@ -15,9 +15,10 @@ public sealed class PlaModelEditSessionService
             throw new InvalidDataException("Select a PLA model edit, or use Restore Vanilla for restoration.");
         using var scope = new PlaSourceScope(paths);
         var source = new PlaModelSource(scope);
-        var resource = source.Assets(intent.Model).SingleOrDefault(asset => asset.Id == intent.Texture)
+        var sources = source.Assets(intent.Model);
+        var resource = sources.SingleOrDefault(asset => asset.Id == intent.Texture)
             ?? throw new InvalidDataException("Select an asset belonging to this PLA model.");
-        var encoded = ModelTextureEncodingCache.Encode(resource.Bytes, intent);
+        var encoded = ModelTextureEncodingCache.Encode(resource.Bytes, intent, assets: sources);
         var current = session ?? EditSession.Start();
         var edits = current.PendingEdits.Where(edit => edit.Domain != ModelTextureIntent.Domain || edit.RecordId != intent.Texture).ToList();
         if (encoded.ChangedPixels > 0)
@@ -50,7 +51,7 @@ public sealed class PlaModelEditSessionService
     }
 
     private static PendingEdit Edit(ModelTextureIntent intent) => new(ModelTextureIntent.Domain,
-        $"{(intent.Kind == "restore" ? "Restore" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}",
+        $"{(intent.Kind == "restore" ? "Restore" : intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}",
         [new(ProjectFileLayer.Base, "romfs/" + PlaModelSource.ArchivePath(intent.Texture))], intent.Texture, "recolor", intent.Serialize(), ModelTextureIntent.Domain);
 
     internal static Dictionary<string, byte[]> BuildFiles(PlaSourceScope scope, IEnumerable<PendingEdit> pending)
@@ -74,7 +75,7 @@ public sealed class PlaModelEditSessionService
                 graphs.Add(key, graph = source.Assets(key.Model, key.Item2).ToDictionary(asset => asset.Id, StringComparer.Ordinal));
             if (!graph.TryGetValue(intent.Texture, out var asset))
                 throw new InvalidDataException("The PLA asset is no longer associated with this model.");
-            var result = ModelTextureEncodingCache.Encode(source.Read(asset.Id), intent, intent.Kind == "restore" ? asset.Bytes : null);
+            var result = ModelTextureEncodingCache.Encode(source.Read(asset.Id), intent, intent.Kind == "restore" ? asset.Bytes : null, graph.Values);
             var archive = PlaModelSource.ArchivePath(asset.Id);
             if (!members.TryGetValue(archive, out var changes)) members.Add(archive, changes = new(StringComparer.Ordinal));
             if (result.ChangedPixels == 0 || !changes.TryAdd(asset.Id, result.Bytes))

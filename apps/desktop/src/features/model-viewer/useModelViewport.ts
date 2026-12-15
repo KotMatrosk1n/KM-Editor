@@ -32,7 +32,7 @@ export function modelError(cause: unknown): string {
 export type ModelBackground = { color: string; grid: boolean };
 export type ModelReference = { textures: TextureChange[]; assets: AssetChange[] };
 export type ModelPose = [number, [number, number, number]][];
-export type ModelViewOptions = { highlight?: string[]; skeleton?: boolean; bone?: number; pose?: ModelPose; compare?: number; divider?: number; display: number; wireframe: boolean; hidden: number[]; selected: number | null; statistics?: boolean; inGame?: boolean };
+export type ModelViewOptions = { highlight?: string[]; skeleton?: boolean; onion?: number; bone?: number; pose?: ModelPose; compare?: number; divider?: number; display: number; wireframe: boolean; hidden: number[]; selected: number | null; statistics?: boolean; inGame?: boolean };
 export function useModelViewport(paths: ProjectPaths, id: string, animation: string | null, revision: number, covered: boolean, background: ModelBackground, textures: TextureChange[] = [], assets: AssetChange[] = [], light: ModelLight = defaultModelLight, options: ModelViewOptions = { display: 0, wireframe: false, hidden: [], selected: null }, onSelect?: (part: number | null) => void, onHistory?: (redo: boolean) => void, reference?: ModelReference, onBone?: (bone: number) => void) {
   const viewport = useRef<HTMLDivElement>(null);
   const session = useRef<string | null>(null);
@@ -253,12 +253,33 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
     setStats(previous => ({ ...previous, yaw: result.yaw, pitch: result.pitch }));
     return result;
   }
-  async function playback(action: string, value = 0) {
+  const transport = useRef(new Map<string, Record<string, number>>());
+  const audition = useRef(false);
+  const key = JSON.stringify([id, info?.clip, info?.frames, info?.frameRate]);
+  const settings = transport.current.get(key);
+  async function playback(action: string, value = 0, temporary = false) {
+    if (!temporary && ['speed', 'rangeStart', 'rangeEnd', 'loop'].includes(action)) {
+      transport.current.set(key, { ...transport.current.get(key), [action]: value });
+    }
     if (!session.current) return;
     await invoke('model_preview_playback', { session: session.current, action, value });
     if (action === 'seek') setPosition(value);
     if (action === 'play' || action === 'restart') setPlaying(true);
     if (action === 'pause') setPlaying(false);
   }
-  return { viewport, referenceState, info, loading, error, position, playing, frameMs, stats, camera, bookmark, projection, playback, inspect };
+  async function restore() {
+    if (!info?.clip) return;
+    const saved = transport.current.get(key);
+    await playback('rangeStart', 0, true);
+    await playback('rangeEnd', saved?.rangeEnd ?? info.duration, true);
+    await playback('rangeStart', saved?.rangeStart ?? 0, true);
+    await playback('speed', saved?.speed ?? 1, true);
+    await playback('loop', saved?.loop ?? Number(info.looped), true);
+  }
+  const reset = useRef(restore);
+  reset.current = restore;
+  useEffect(() => {
+    if (settings && !audition.current) void restore().catch(() => {});
+  }, [info]);
+  return { settings, audition, reset, viewport, referenceState, info, loading, error, position, playing, frameMs, stats, camera, bookmark, projection, playback, inspect };
 }

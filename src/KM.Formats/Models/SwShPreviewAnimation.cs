@@ -171,7 +171,8 @@ public static class SwShPreviewAnimation
                 var frame = kind == 2 ? i : kind == 3 ? data.U16(indices + i * 2) : data.U8(indices + i);
                 if (frame >= frames || (i > 0 && frame < visibility[i - 1].Frame))
                     throw new InvalidDataException("Visibility keys are out of order.");
-                visibility[i] = new(frame, [(data.U8(packed + i / 8) >> (i % 8)) & 1]);
+                visibility[i] = new(frame, [(data.U8(packed + i / 8) >> (i % 8)) & 1])
+                { ValueOffset = packed + i / 8, ValueMask = (byte)(1 << (i % 8)) };
             }
             return [visibility];
         }
@@ -188,7 +189,8 @@ public static class SwShPreviewAnimation
             {
                 var value = start == 0 ? 0 : bytes ? data.U8(start + i) : data.Float(start + i * stride + c * 4);
                 if (!float.IsFinite(value) || Math.Abs(value) > 1_000_000) throw new InvalidDataException("Invalid animation value.");
-                result[c][i] = new(frame, [bytes ? value == 0 ? 0 : 1 : value]);
+                result[c][i] = new(frame, [bytes ? value == 0 ? 0 : 1 : value])
+                { ValueOffset = start == 0 ? 0 : start + i * stride + c * 4, ValueMask = bytes ? (byte)255 : (byte)0 };
             }
         }
         return result;
