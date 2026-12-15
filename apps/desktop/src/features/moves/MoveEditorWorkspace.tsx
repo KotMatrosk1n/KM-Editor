@@ -21,7 +21,7 @@ export type MoveFieldGroup = {
   help?: ReactNode;
   notice?: ReactNode;
   footer?: ReactNode;
-  layout?: 'flags' | 'stats';
+  layout?: 'flags' | 'stats' | 'playerDamage';
 };
 
 const bossHitBehaviorKeyByMoveId = new Map([
@@ -140,7 +140,7 @@ function MoveGroups({ groups, flags = false }: { groups: MoveFieldGroup[]; flags
     const bounds = group.fields.filter(field => hitBounds.includes(field.id.split('.').at(-1)!));
     return <EditorFieldGroup
       key={group.label}
-      className="move-group"
+      className={group.layout === 'playerDamage' ? 'move-group move-player-damage-field-group' : 'move-group'}
       data-editor-disclosure-group
       label={group.label}
       headingValue={group.help ? <ContextHelp label={group.label}>{group.help}</ContextHelp> : null}
