@@ -29196,6 +29196,12 @@ function MovePlayerDamageDescriptor({
   totalRows: number;
 }) {
   const { formatLocale, t } = useLocalization();
+  const [expanded, setExpanded] = useState(false);
+  const interval = formatMovePlayerDamageHitInterval(row.hitIntervalSeconds, formatLocale);
+  const attack = t(
+    totalRows > 1 ? 'moves.playerDamage.heading.other' : 'moves.playerDamage.heading.one',
+    { attackId: row.attackId, count: totalRows }
+  );
   const mappingStatus = row.bulletMappingMatchesVerifiedVanilla
     ? t('moves.playerDamage.status.matchesVanilla')
     : row.invocations.length > 0
@@ -29203,24 +29209,65 @@ function MovePlayerDamageDescriptor({
       : t('moves.playerDamage.status.noActiveMapping');
 
   return (
-    <aside className="move-player-damage-descriptor" id={id}>
-      <div className="move-player-damage-descriptor-heading">
-        <strong>
-          {t(
-            totalRows > 1
-              ? 'moves.playerDamage.heading.other'
-              : 'moves.playerDamage.heading.one',
-            { attackId: row.attackId, count: totalRows }
-          )}
-        </strong>
-        <span
-          className={`move-player-damage-mapping-status ${
-            row.bulletMappingMatchesVerifiedVanilla ? 'is-verified' : 'is-unverified'
-          }`}
-        >
+    <>
+      <dl className="move-player-damage-values" id={`${id}-values`}>
+        <div>
+          <dt>{t('moves.playerDamage.technical.vanillaPlayerDamage')}</dt>
+          <dd>{row.vanillaPlayerDamage}</dd>
+        </div>
+        <div>
+          <dt>{t('moves.playerDamage.technical.minimumRepeatHitInterval')}</dt>
+          <dd title={t('moves.playerDamage.technical.repeatHitIntervalValue', { value: interval })}>
+            {t('moves.playerDamage.technical.seconds', { value: interval })}
+          </dd>
+        </div>
+      </dl>
+      <div className="move-player-damage-mapping" id={id}>
+        {row.invocations.length > 0 ? (
+          <span>
+            {new Intl.ListFormat(formatLocale, { type: 'conjunction' }).format(
+              row.invocations.map(({ bulletId }) => t('moves.playerDamage.technical.bullet', { bulletId }))
+            )}
+          </span>
+        ) : null}
+        <span className={`move-player-damage-mapping-status ${
+          row.bulletMappingMatchesVerifiedVanilla ? 'is-verified' : 'is-unverified'
+        }`}>
+          {row.bulletMappingMatchesVerifiedVanilla
+            ? <CheckCircle aria-hidden="true" size={15} />
+            : <AlertTriangle aria-hidden="true" size={15} />}
           {mappingStatus}
         </span>
       </div>
+      <button
+        type="button"
+        className="move-player-damage-toggle"
+        aria-controls={`${id}-details`}
+        aria-expanded={expanded}
+        aria-label={`${t('editorSections.details')} ${attack}`}
+        onClick={() => setExpanded(open => !open)}
+      >
+        {t('editorSections.details')}
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      <div className="move-player-damage-details" id={`${id}-details`} hidden={!expanded}>
+        {expanded ? <MovePlayerDamageDetails row={row} attack={attack} /> : null}
+      </div>
+    </>
+  );
+}
+
+function MovePlayerDamageDetails({ row, attack }: {
+  row: MoveRecord['playerDamageRows'][number];
+  attack: string;
+}) {
+  const { formatLocale, t } = useLocalization();
+  const hasTimeline = row.bulletMappingMatchesVerifiedVanilla &&
+    row.invocations.some(invocation => invocation.verifiedVanillaTimelineLaunches.length > 0);
+
+  return (
+    <>
+      <strong>{attack}</strong>
       <p>
         {t(
           row.invocations.length > 0
@@ -29229,26 +29276,68 @@ function MovePlayerDamageDescriptor({
           { attackId: row.attackId }
         )}
       </p>
+      <dl className="move-player-damage-row-technical">
+        <div>
+          <dt>{t('moves.playerDamage.technical.runtimeMove')}</dt>
+          <dd>{row.runtimeMoveId}</dd>
+        </div>
+        <div>
+          <dt>{t('moves.playerDamage.technical.defaultTargetDamage')}</dt>
+          <dd>
+            {t('moves.playerDamage.technical.defaultPropertyValue', { value: row.defaultDamage })}
+          </dd>
+        </div>
+      </dl>
       {row.invocations.length > 0 ? (
         <div className="move-player-damage-invocations">
           {row.invocations.map((invocation, invocationIndex) => (
             <section
-              className="move-player-damage-invocation"
+              className={row.bulletMappingMatchesVerifiedVanilla && invocation.verifiedVanillaTimelineLaunches.length === 1
+                ? 'move-player-damage-invocation has-single-launch'
+                : 'move-player-damage-invocation'}
               key={`${invocation.bulletId}-${invocation.resourcePath}-${invocationIndex}`}
             >
-              <div className="move-player-damage-invocation-heading">
-                <strong>{formatMovePlayerDamageRole(invocation.role, t)}</strong>
-                <span>
-                  {t('moves.playerDamage.technical.bullet', {
-                    bulletId: invocation.bulletId
-                  })}
-                </span>
+              <div className="move-player-damage-invocation-meta">
+                <div className="move-player-damage-invocation-heading">
+                  <span>
+                    {t('moves.playerDamage.technical.bullet', {
+                      bulletId: invocation.bulletId
+                    })}
+                  </span>
+                  <strong>{formatMovePlayerDamageRole(invocation.role, t)}</strong>
+                </div>
+                <dl className="move-player-damage-invocation-technical">
+                  <div>
+                    <dt>{t('moves.playerDamage.technical.bulletResource')}</dt>
+                    <dd>
+                      <code title={invocation.resourcePath}>{invocation.resourceName}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('moves.playerDamage.technical.lifetime')}</dt>
+                    <dd>
+                      {t('moves.playerDamage.technical.seconds', {
+                        value: formatMovePlayerDamageHitInterval(
+                          invocation.lifetimeSeconds,
+                          formatLocale
+                        )
+                      })}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t('moves.playerDamage.technical.isSelf')}</dt>
+                    <dd>
+                      {t(
+                        invocation.isSelf
+                          ? 'moves.playerDamage.technical.yes'
+                          : 'moves.playerDamage.technical.no'
+                      )}
+                    </dd>
+                  </div>
+                </dl>
               </div>
               {row.bulletMappingMatchesVerifiedVanilla && invocation.verifiedVanillaTimelineLaunches.length > 0 ? (
-                <>
-                  <p className="move-player-damage-scope-flow">
-                    {t('moves.playerDamage.timeline.scopeFlow')}
-                  </p>
+                <div className="move-player-damage-timeline">
                   <div className="move-player-damage-timeline-groups">
                     {groupMovePlayerDamageTimelineLaunches(
                       invocation.verifiedVanillaTimelineLaunches
@@ -29353,7 +29442,7 @@ function MovePlayerDamageDescriptor({
                       })}
                     </p>
                   ) : null}
-                </>
+                </div>
               ) : (
                 <p>
                   {invocation.sources.length > 0
@@ -29380,35 +29469,6 @@ function MovePlayerDamageDescriptor({
                   )}
                 </p>
               )}
-              <dl className="move-player-damage-invocation-technical">
-                <div>
-                  <dt>{t('moves.playerDamage.technical.bulletResource')}</dt>
-                  <dd>
-                    <code title={invocation.resourcePath}>{invocation.resourceName}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('moves.playerDamage.technical.lifetime')}</dt>
-                  <dd>
-                    {t('moves.playerDamage.technical.seconds', {
-                      value: formatMovePlayerDamageHitInterval(
-                        invocation.lifetimeSeconds,
-                        formatLocale
-                      )
-                    })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('moves.playerDamage.technical.isSelf')}</dt>
-                  <dd>
-                    {t(
-                      invocation.isSelf
-                        ? 'moves.playerDamage.technical.yes'
-                        : 'moves.playerDamage.technical.no'
-                    )}
-                  </dd>
-                </div>
-              </dl>
             </section>
           ))}
         </div>
@@ -29417,33 +29477,10 @@ function MovePlayerDamageDescriptor({
           {t('moves.playerDamage.fallback.noInvoker', { attackId: row.attackId })}
         </p>
       )}
-      <dl className="move-player-damage-row-technical">
-        <div>
-          <dt>{t('moves.playerDamage.technical.runtimeMove')}</dt>
-          <dd>{row.runtimeMoveId}</dd>
-        </div>
-        <div>
-          <dt>{t('moves.playerDamage.technical.defaultTargetDamage')}</dt>
-          <dd>
-            {t('moves.playerDamage.technical.defaultPropertyValue', {
-              value: row.defaultDamage
-            })}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('moves.playerDamage.technical.minimumRepeatHitInterval')}</dt>
-          <dd>
-            {t('moves.playerDamage.technical.repeatHitIntervalValue', {
-              value: formatMovePlayerDamageHitInterval(row.hitIntervalSeconds, formatLocale)
-            })}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('moves.playerDamage.technical.vanillaPlayerDamage')}</dt>
-          <dd>{row.vanillaPlayerDamage}</dd>
-        </div>
-      </dl>
-    </aside>
+      {hasTimeline ? (
+        <p className="move-player-damage-scope-flow">{t('moves.playerDamage.timeline.scopeFlow')}</p>
+      ) : null}
+    </>
   );
 }
 
@@ -29873,7 +29910,9 @@ function SelectedMovePanel({
       : undefined;
     const fieldControl = (
       <GiftPokemonDraftField
-        ariaDescribedBy={playerDamageDescriptorId}
+        ariaDescribedBy={playerDamageDescriptorId
+          ? `${playerDamageDescriptorId}-values ${playerDamageDescriptorId}`
+          : undefined}
         currentValue={currentValue}
         checkbox={field.valueKind === 'boolean' && field.minimumValue === 0 && field.maximumValue === 1 &&
           field.options.every(option => option.value === 0 || option.value === 1)}
@@ -29940,8 +29979,12 @@ function SelectedMovePanel({
       input: playerDamageRow && playerDamageDescriptorId ? (
         <div className="move-player-damage-control">
           {fieldControl}
-          <MovePlayerDamageDescriptor id={playerDamageDescriptorId} row={playerDamageRow}
-            totalRows={move.playerDamageRows.length} />
+          <MovePlayerDamageDescriptor
+            key={playerDamageDescriptorId}
+            id={playerDamageDescriptorId}
+            row={playerDamageRow}
+            totalRows={move.playerDamageRows.length}
+          />
         </div>
       ) : fieldControl
     };
@@ -30058,7 +30101,8 @@ function SelectedMovePanel({
           : semanticMoveGroupHelp ?? runtimeBattleScopeHelp;
       const flagGroup = group.group.startsWith('Flags: ');
       const label = flagGroup ? translateLiteral(group.group.slice(7)) : localizedMoveGroupLabel;
-      const layout = group.group.endsWith('Stat Changes') ? 'stats' : flagGroup ? 'flags' : undefined;
+      const layout = isPlayerDamageGroup ? 'playerDamage'
+        : group.group.endsWith('Stat Changes') ? 'stats' : flagGroup ? 'flags' : undefined;
       const notice = <>
         {isTeraBlastGroup ? (
           <button type="button" className="secondary-action"

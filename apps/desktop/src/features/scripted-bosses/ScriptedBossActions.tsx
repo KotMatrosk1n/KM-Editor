@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
-import { AlertTriangle, Binary, CheckCircle, Lock, Pencil, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Binary, CheckCircle, Lock, Pencil, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { type ReactNode } from 'react';
 import {
   type MoveRecord,
@@ -813,11 +813,11 @@ export function ScriptedBossMoveControllerAvailability({
   return (
     <section className="move-player-damage-controller-availability" role="note">
       <div className="move-player-damage-controller-availability-heading">
-        <ShieldAlert aria-hidden="true" size={17} />
-        <div>
-          <h4>{t('moves.playerDamage.controllerAvailability.heading')}</h4>
-          <p>{t('moves.playerDamage.controllerAvailability.help')}</p>
-        </div>
+        <ShieldCheck aria-hidden="true" size={17} />
+        <h4>{t('moves.playerDamage.controllerAvailability.heading')}</h4>
+        <ContextHelp label={t('moves.playerDamage.controllerAvailability.heading')}>
+          {t('moves.playerDamage.controllerAvailability.help')}
+        </ContextHelp>
       </div>
       {owners.length > 0 ? (
         <ScriptedBossMoveOwnerAvailabilityList owners={owners} />
@@ -845,7 +845,6 @@ function ScriptedBossMoveOwnerAvailabilityList({
         );
         return (
           <li key={`${profile.key}:${action.key}`}>
-            <Binary aria-hidden="true" size={15} />
             <div className="move-scripted-boss-owner-body">
               <div className="move-scripted-boss-owner-heading">
                 <strong>{profile.name}</strong>
