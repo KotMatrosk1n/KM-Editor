@@ -496,6 +496,8 @@ import { ObedienceSection } from './features/obedience/ObedienceSection';
 import { RaidDensSection } from './features/raid-dens/RaidDensSection';
 import { PokeJobsSection } from './features/poke-jobs/PokeJobsSection';
 import { YCommSection } from './features/y-comm/YCommSection';
+import { ZaMysteryGiftSection } from './features/custom-gifts/ZaMysteryGiftSection';
+import { getPendingZaGifts, type ZaGiftChange } from './bridge/zaGiftContracts';
 import { CustomGiftSection, type CustomGiftFieldRenderProps } from './features/custom-gifts/CustomGiftSection';
 import { customGiftFieldValue } from './features/custom-gifts/customGiftFields';
 import { getCustomGiftPendingCatalog, customGiftCatalogMatches, type CustomGiftCatalog, type CustomGiftWorkflow } from './bridge/customGiftContracts';
@@ -10742,7 +10744,7 @@ export function App({
       () => generation === royalGiftGenerationRef.current);
   };
 
-  const handleStageCustomGifts = async (section: 'mysteryGift' | 'royalGift', catalog?: CustomGiftCatalog) => {
+  const handleStageCustomGifts = async (section: 'mysteryGift' | 'royalGift', catalog?: CustomGiftCatalog, za?: ZaGiftChange) => {
     const activeSession = getEditSessionForSection(section);
     if (!activeSession) return false;
     let accepted = false;
@@ -10754,22 +10756,23 @@ export function App({
     try {
       await runEditSessionMutation(async session => {
         const request = { paths: createProjectPaths(draftPaths), session };
-        const response = await bridge.stageCustomGifts(catalog ? { ...request, catalog } : { ...request, checkIntegrity: true });
+        const response = await bridge.stageCustomGifts(za ? { ...request, za } : catalog ? { ...request, catalog } : { ...request, checkIntegrity: true });
         const acknowledged = getCustomGiftPendingCatalog(response.session);
         const matches = response.workflow.canEdit && response.session.sessionId === activeSession.sessionId
+          && (!za || JSON.stringify(getPendingZaGifts(response.session)) === JSON.stringify(za.library))
           && (!catalog || acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog));
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
-          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
+          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: za ? 'KM-ZA-MYSTERY-GIFT-INVALID' : 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
       }, response => {
         setScopedEditorPanelDiagnostics(section, response.diagnostics);
         if (response.didSucceed) {
           accepted = true;
-          setRoyalGiftWorkflow(response.workflow);
+          if (!za) setRoyalGiftWorkflow(response.workflow);
           setMysteryGiftWorkflow(response.workflow);
-          if (getCustomGiftPendingCatalog(response.session)) setEditSessionSection(section);
+          if (za || getCustomGiftPendingCatalog(response.session)) setEditSessionSection(section);
         }
       }, activeSession);
     } catch (error) { setScopedEditorPanelDiagnostics(section, toBridgeDiagnostics(error)); }
@@ -22354,6 +22357,14 @@ export function App({
           ) : null}
           {activeSection === 'mysteryGift' ? (
             isMysteryGiftLoading && !mysteryGiftWorkflow ? <WorkflowLoadingPanel label={t('customGifts.mysteryTitle')} /> :
+              mysteryGiftWorkflow?.za ?
+              <ZaMysteryGiftSection data={mysteryGiftWorkflow.za} workflow={mysteryGiftWorkflow} session={getEditSessionForSection('mysteryGift')}
+                key={getEditSessionForSection('mysteryGift')?.sessionId ?? 'viewing'}
+                isStaging={isMysteryGiftStaging} isEditing={getEditSessionForSection('mysteryGift') !== null}
+                isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession} onStage={za => handleStageCustomGifts('mysteryGift', undefined, za)}
+                onDirtyStateChange={handleMysteryGiftDirtyChange} onRefresh={handleOpenMysteryGiftWorkflow}
+                isLoading={isMysteryGiftLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('mysteryGift')} /> :
               <CustomGiftSection mode="mystery" workflow={mysteryGiftWorkflow} session={getEditSessionForSection('mysteryGift')}
                 key={getEditSessionForSection('mysteryGift')?.sessionId ?? 'viewing'}
                 isStaging={isMysteryGiftStaging} isEditing={getEditSessionForSection('mysteryGift') !== null}

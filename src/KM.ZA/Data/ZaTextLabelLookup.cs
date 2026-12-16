@@ -403,6 +403,21 @@ internal sealed class ZaTextLabelLookup
         return (-1, "Trainer");
     }
 
+    internal static Dictionary<int, string> GiftTitles(OpenedProject project, ZaWorkflowFileSource files,
+        ICollection<ValidationDiagnostic> diagnostics)
+    {
+        var language = ZaGameTextLanguage.Resolve(project.Paths);
+        var values = LoadIndexedTableWithFallback(project, files, language,
+            lang => $"ik_message/dat/{lang}/common/mystery_card.dat", "gift titles", diagnostics);
+        var indices = LoadKeyIndicesWithFallback(project, files, language,
+            lang => $"ik_message/dat/{lang}/common/mystery_card.tbl", "gift title keys", diagnostics);
+        var result = new Dictionary<int, string>();
+        for (int i = 1; i <= 64; i++)
+            if (GetKeyed(values, indices, $"mystery_card_t_{i:D2}") is { Length: > 0 } title)
+                result[i] = title;
+        return result;
+    }
+
     private static IReadOnlyList<string> LoadIndexedTableWithFallback(
         OpenedProject project,
         ZaWorkflowFileSource fileSource,

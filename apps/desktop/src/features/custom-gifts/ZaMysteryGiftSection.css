@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.za-gift-tools, .za-gift-preview, .za-gift-reward-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.za-gift-tools > input[type="search"] { flex: 1 1 14rem; min-width: 0; }
+.za-gift-tools select { width: auto; max-width: 100%; }
+.za-gift-tools > label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.za-gift-preview { padding-block: 6px; overflow-wrap: anywhere; }
+.za-gift-preview > span:last-child { margin-inline-start: auto; font-size: .875rem; }
+.za-gift-body { display: grid; gap: 14px; padding: 10px; overflow-wrap: anywhere; }
+.za-gift-body p { margin: 0; line-height: 1.5; }
+.za-gift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: center;
+  gap: 12px;
+}
+.za-gift-grid > *, .za-gift-reward-row > * { min-width: 0; }
+.za-gift-grid label, .za-gift-field { display: grid; gap: 5px; }
+.za-gift-grid :is(input:not([type="checkbox"]), select) { min-width: 0; width: 100%; }
+.za-gift-grid .za-gift-switch { display: flex; align-items: center; gap: 8px; }
+.za-gift-reward-row > .za-gift-field { flex: 1 1 9rem; }
+.za-gift-reward-row > label { flex: 0 1 6rem; }
+.za-gift-body summary { cursor: pointer; margin-bottom: 10px; }

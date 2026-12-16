@@ -1,0 +1,176 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import { zaGiftLibrarySchema, type ZaGift, type ZaGiftLibrary } from '../../bridge/zaGiftContracts';
+
+export const eventIds = [2004, 2002, 2003];
+const known = new Set([101, 102, 103, 104, 105, 603, 1601, 1602, 1603, 1604, 1605, 1607, 1612, 1613, 1615, 1616]);
+export const rewardKinds = [1, 2, 4, 5] as const;
+export type RewardKind = typeof rewardKinds[number];
+
+export function decodeCard(value: string) {
+  const data = Uint8Array.from(atob(value), c => c.charCodeAt(0));
+  if (data.length !== 712) throw Error();
+  return new DataView(data.buffer);
+}
+
+function checksum(view: DataView) {
+  let crc = 0xffff;
+  for (let i = 0; i < view.byteLength; ++i) {
+    if (i !== 0x2c0 && i !== 0x2c1) crc ^= view.getUint8(i) << 8;
+    for (let bit = 0; bit < 8; ++bit) crc = (crc << 1 ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff;
+  }
+  return crc;
+}
+
+export function encodeCard(view: DataView) {
+  view.setUint16(0x2c0, checksum(view), true);
+  return btoa(String.fromCharCode(...new Uint8Array(view.buffer)));
+}
+
+export function newCard(kind: RewardKind, firstSpecies: number, firstOutfit: number) {
+  const card = new DataView(new ArrayBuffer(712));
+  card.setUint8(14, 53);
+  card.setUint8(16, 1);
+  card.setUint8(17, kind);
+  card.setUint8(21, ({ 1: 1, 2: 3, 4: 32, 5: 30 })[kind]);
+  switch (kind) {
+    case 1:
+      card.setUint32(0x1c, 52, true);
+      card.setUint32(0x24, 4000000002, true);
+      card.setUint16(0x25a, 40001, true);
+      card.setUint16(0x25c, 4, true);
+      card.setUint16(0x270, firstSpecies, true);
+      card.setUint8(0x273, 3);
+      card.setUint8(0x274, 5);
+      card.setUint8(0x276, 255);
+      card.setUint8(0x279, 5);
+      new Uint8Array(card.buffer).fill(255, 0x27a, 0x2a0);
+      card.setUint8(0x2a0, 3);
+      card.setUint16(0x2ac, 128, true);
+      break;
+    case 2:
+      card.setUint16(0x18, 4, true);
+      card.setUint16(0x1a, 1, true);
+      break;
+    case 4:
+      new Uint8Array(card.buffer).fill(255, 0x18, 0x30);
+      card.setUint32(0x18, firstOutfit, true);
+      break;
+    case 5:
+      card.setUint32(0x18, 1000, true);
+  }
+  return encodeCard(card);
+}
+
+export function freeClaims(library: ZaGiftLibrary) {
+  const taken = new Set(Object.values(library.reservations));
+  return Array.from({ length: 500 }, (_, i) => 1000 + i).filter(id => !taken.has(id));
+}
+
+export function appendGift(library: ZaGiftLibrary, name: string, input: string, fromFile = false, requested?: number) {
+  const view = decodeCard(input);
+  const id = view.getUint32(8, true);
+  if (checksum(view) !== view.getUint16(0x2c0, true)) throw Error();
+  if (fromFile && eventIds.includes(id)) {
+    const preset = library.gifts.find(g => g.claim === id);
+    if (!preset || preset.variants[0].card !== input) throw Error();
+    return { library, selection: preset.key };
+  }
+  if (!rewardKinds.some(k => k === view.getUint8(17))) throw Error();
+  const official = fromFile && known.has(id);
+  const reservations = { ...library.reservations };
+  const key = official ? 'import-' + id : crypto.randomUUID();
+  let claim = id;
+  if (!official) {
+    const available = freeClaims(library);
+    claim = requested ?? available[0];
+    if (!available.includes(claim)) throw Error();
+    reservations[key] = claim;
+    // Fixed trainer IDs include the card ID in the high decimal digits.
+    if (view.getUint8(17) === 1 && view.getUint8(0x2a0) < 2)
+      view.setUint32(0x18, claim * 1000000 + view.getUint32(0x18, true) % 1000000, true);
+    view.setUint32(8, claim, true);
+    view.setUint8(16, 1);
+    view.setUint8(18, 0);
+    view.setUint16(19, 0, true);
+  }
+  const variant = { key: crypto.randomUUID(), card: encodeCard(view), original: fromFile ? input : null };
+  const existing = library.gifts.find(g => g.key === key);
+  let gifts: ZaGift[];
+  if (existing) {
+    const variants = existing.variants.some(v => v.card === input) ? existing.variants : [...existing.variants, variant];
+    gifts = library.gifts.map(g => g.key === key ? { ...g, variants } : g);
+  } else {
+    gifts = [...library.gifts, { key, claim, name: name.slice(0, 80), enabled: false, listed: true, code: '',
+      selected: 0, variants: [variant] }];
+  }
+  return { library: zaGiftLibrarySchema.parse({ ...library, gifts, reservations }), selection: key };
+}
+
+export function importLibrary(text: string, current: ZaGiftLibrary) {
+  const library = zaGiftLibrarySchema.parse(JSON.parse(text));
+  for (const [key, id] of Object.entries(current.reservations)) {
+    if (library.reservations[key] !== undefined && library.reservations[key] !== id) throw Error();
+    library.reservations[key] = id;
+  }
+  const ids = Object.values(library.reservations);
+  if (new Set(ids).size !== ids.length) throw Error();
+  const claims = new Set(library.gifts.map(g => g.claim));
+  if (claims.size !== library.gifts.length || eventIds.some(id => !claims.has(id))) throw Error();
+  for (const gift of library.gifts) {
+    const event = eventIds.includes(gift.claim);
+    const imported = known.has(gift.claim);
+    if (event ? gift.key !== 'event-' + gift.claim || gift.variants.length !== 1 ||
+        gift.variants[0].card !== current.gifts.find(g => g.claim === gift.claim)?.variants[0].card
+        : imported ? gift.key !== 'import-' + gift.claim : library.reservations[gift.key] !== gift.claim) throw Error();
+    for (const v of gift.variants) {
+      const card = decodeCard(v.card);
+      if (checksum(card) !== card.getUint16(0x2c0, true) || card.getUint32(8, true) !== gift.claim ||
+          imported && v.card !== v.original || !event && !rewardKinds.some(k => card.getUint8(17) === k)) throw Error();
+      if (v.original) {
+        const original = decodeCard(v.original);
+        if (checksum(original) !== original.getUint16(0x2c0, true)) throw Error();
+      }
+    }
+  }
+  return library;
+}
+
+export function deliveryInvalid(gift: ZaGift, all: ZaGift[]) {
+  return !gift.name.trim() || (!gift.listed && !gift.code) ||
+    !!gift.code && (!/^[A-HJ-NP-Z0-9]{5,16}$/.test(gift.code) || all.some(g => g !== gift && g.code === gift.code));
+}
+
+export function invalidReward(gift: ZaGift) {
+  return gift.variants.some(variant => {
+    const view = decodeCard(variant.card);
+    const type = view.getUint8(17);
+    if (type === 1) {
+      let total = 0;
+      for (let i = 0; i < 6; i++) total += view.getUint8(0x2a1 + i);
+      return total > 510 || !view.getUint16(0x270, true) || !view.getUint16(0x25c, true);
+    }
+    if (type !== 2 && type !== 4) return false;
+    const ids = new Set<number>();
+    for (let at = 0x18; at < 0x30; at += 4) {
+      const id = type === 2 ? view.getUint16(at, true) : view.getUint32(at, true);
+      if (id === (type === 2 ? 0 : 0xffffffff)) continue;
+      if (ids.has(id)) return true;
+      ids.add(id);
+    }
+    return ids.size === 0;
+  });
+}
+
+export function readName(card: DataView, at: number) {
+  let result = '';
+  for (let i = 0; i < 12; i++) {
+    const code = card.getUint16(at + i * 2, true);
+    if (code === 0) break;
+    result += String.fromCharCode(code);
+  }
+  return result;
+}
+
+export function writeName(card: DataView, at: number, text: string) {
+  for (let i = 0; i <= 12; i++) card.setUint16(at + i * 2, i < 12 ? text.charCodeAt(i) || 0 : 0, true);
+}

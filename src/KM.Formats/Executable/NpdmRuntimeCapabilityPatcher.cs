@@ -24,18 +24,18 @@ public static class NpdmRuntimeCapabilityPatcher
     private const int Aci0DescriptorHeaderSize = 0x40;
 
     /// <summary>
-    /// Adds the SD-card permission and the exact SVC capabilities required by
+    /// Adds the optional SD-card permission and the exact SVC capabilities required by
     /// the guest runtime to both the signed-policy and process-policy views.
     /// Unsupported layouts fail closed.
     /// </summary>
-    public static byte[] AddGuestRuntimeCapabilities(ReadOnlySpan<byte> retailNpdm)
+    public static byte[] AddGuestRuntimeCapabilities(ReadOnlySpan<byte> retailNpdm, bool needsSdCard = true)
     {
         var layout = ParseLayout(retailNpdm);
         var acid = retailNpdm.Slice(layout.AcidOffset, layout.AcidSize).ToArray();
         var aci0 = retailNpdm.Slice(layout.Aci0Offset, layout.Aci0Size).ToArray();
 
-        AddFilesystemPermission(acid, 0x220, AcidDescriptorHeaderSize, "ACID FAC");
-        AddFilesystemPermission(aci0, 0x20, Aci0DescriptorHeaderSize, "ACI0 FAH");
+        if (needsSdCard) AddFilesystemPermission(acid, 0x220, AcidDescriptorHeaderSize, "ACID FAC");
+        if (needsSdCard) AddFilesystemPermission(aci0, 0x20, Aci0DescriptorHeaderSize, "ACI0 FAH");
         acid = AddSyscallDescriptors(acid, 0x230, AcidDescriptorHeaderSize, "ACID KAC");
         aci0 = AddSyscallDescriptors(aci0, 0x30, Aci0DescriptorHeaderSize, "ACI0 KAC");
 
@@ -57,7 +57,7 @@ public static class NpdmRuntimeCapabilityPatcher
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x78), layout.AcidOffset);
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(0x7C), acid.Length);
 
-        VerifyDerived(retailNpdm, output);
+        VerifyDerived(retailNpdm, output, needsSdCard);
         return output;
     }
 
@@ -65,7 +65,7 @@ public static class NpdmRuntimeCapabilityPatcher
     /// Proves that both policy views grant only the exact KM permission delta
     /// and that all unrelated section bytes remain unchanged.
     /// </summary>
-    public static void VerifyDerived(ReadOnlySpan<byte> retailNpdm, ReadOnlySpan<byte> derivedNpdm)
+    public static void VerifyDerived(ReadOnlySpan<byte> retailNpdm, ReadOnlySpan<byte> derivedNpdm, bool needsSdCard = true)
     {
         var retail = ParseLayout(retailNpdm);
         var derived = ParseLayout(derivedNpdm);
@@ -86,7 +86,7 @@ public static class NpdmRuntimeCapabilityPatcher
             0x230,
             AcidDescriptorHeaderSize,
             acidInnerSizeField: 0x204,
-            "ACID");
+            "ACID", needsSdCard);
         VerifyPolicySection(
             retailAci0,
             derivedAci0,
@@ -94,7 +94,7 @@ public static class NpdmRuntimeCapabilityPatcher
             0x30,
             Aci0DescriptorHeaderSize,
             acidInnerSizeField: null,
-            "ACI0");
+            "ACI0", needsSdCard);
 
         // META may change only its four section offset/size fields.
         VerifyEqualOutsideRanges(retailNpdm[..MetaSize], derivedNpdm[..MetaSize], (0x70, 0x10));
@@ -218,7 +218,8 @@ public static class NpdmRuntimeCapabilityPatcher
         int syscallFieldsOffset,
         int minimumOffset,
         int? acidInnerSizeField,
-        string label)
+        string label,
+        bool needsSdCard)
     {
         if (derived.Length < retail.Length)
         {
@@ -242,7 +243,7 @@ public static class NpdmRuntimeCapabilityPatcher
 
         var retailPermissions = BinaryPrimitives.ReadUInt64LittleEndian(retail[(retailFilesystem.Offset + 4)..]);
         var derivedPermissions = BinaryPrimitives.ReadUInt64LittleEndian(derived[(derivedFilesystem.Offset + 4)..]);
-        if (derivedPermissions != (retailPermissions | SdCardFilesystemPermission))
+        if (derivedPermissions != (retailPermissions | (needsSdCard ? SdCardFilesystemPermission : 0)))
         {
             throw new InvalidDataException($"The derived main.npdm {label} filesystem permission delta is invalid.");
         }
