@@ -12,6 +12,7 @@ using KM.Core.Output;
 using KM.Core.Projects;
 using KM.Core.Semantics;
 using KM.Formats.ZA;
+using KM.ZA.Moves;
 
 namespace KM.ZA.Workflows;
 
@@ -330,7 +331,8 @@ internal sealed class ZaWorkflowFileSource
             && !string.IsNullOrWhiteSpace(project.Paths.OutputRootPath))
         {
             var trinityModManagerPath = CombineGraphPath(project.Paths.OutputRootPath, normalizedVirtualPath);
-            var standalonePath = CombineGraphPath(project.Paths.OutputRootPath, relativePath);
+            var standalonePath = CombineGraphPath(project.Paths.OutputRootPath,
+                ToRelativePath(StandaloneVirtualPath(normalizedVirtualPath)));
             var isolatedTrinityModManagerPath = CombineGraphPath(
                 project.Paths.OutputRootPath,
                 $"{TrinityModManagerRomFsDirectory}/{normalizedVirtualPath}");
@@ -361,11 +363,7 @@ internal sealed class ZaWorkflowFileSource
                 return new ZaWorkflowFile(
                     normalizedVirtualPath,
                     relativePath,
-                    ReadAllBytesWithContext(
-                        looseOutput.Value.Path,
-                        relativePath,
-                        ProjectFileLayer.Layered,
-                        state),
+                    ReadOutputBytes(looseOutput.Value, normalizedVirtualPath, relativePath, state),
                     ProjectFileLayer.Layered,
                     state,
                     looseOutput.Value.IsStandalone
@@ -640,7 +638,8 @@ internal sealed class ZaWorkflowFileSource
             var isolatedPath = CombineGraphPath(
                 paths.OutputRootPath,
                 $"{TrinityModManagerRomFsDirectory}/{normalizedVirtualPath}");
-            var standalonePath = CombineGraphPath(paths.OutputRootPath, relativePath);
+            var standalonePath = CombineGraphPath(paths.OutputRootPath,
+                ToRelativePath(StandaloneVirtualPath(normalizedVirtualPath)));
             var looseOutput = SelectLatestLooseOutput(
                 trinityModManagerPath,
                 isolatedPath,
@@ -649,10 +648,7 @@ internal sealed class ZaWorkflowFileSource
             if (looseOutput is not null)
             {
                 return (
-                    ReadAllBytesWithContext(
-                        looseOutput.Value.Path,
-                        relativePath,
-                        ProjectFileLayer.Layered,
+                    ReadOutputBytes(looseOutput.Value, normalizedVirtualPath, relativePath,
                         ProjectFileGraphEntryState.LayeredOverride),
                     ProjectFileLayer.Layered);
             }
@@ -760,7 +756,8 @@ internal sealed class ZaWorkflowFileSource
                     ProjectFileLayer.Layered,
                     state: null)
                 || FileExistsWithContext(
-                    CombineGraphPath(project.Paths.OutputRootPath, relativePath),
+                    CombineGraphPath(project.Paths.OutputRootPath,
+                        ToRelativePath(StandaloneVirtualPath(normalizedVirtualPath))),
                     relativePath,
                     ProjectFileLayer.Layered,
                     state: null)
@@ -1061,8 +1058,10 @@ internal sealed class ZaWorkflowFileSource
                 paths,
                 effectiveFile.VirtualPath,
                 ZaOutputMode.Standalone);
+            var pack = ZaBossHitboxes.FindTimelinePack(effectiveFile.VirtualPath);
+            var expected = pack?.Encode(effectiveFile.Bytes) ?? effectiveFile.Bytes;
             if (!File.Exists(standalonePath)
-                || !File.ReadAllBytes(standalonePath).AsSpan().SequenceEqual(effectiveFile.Bytes))
+                || !File.ReadAllBytes(standalonePath).AsSpan().SequenceEqual(expected))
             {
                 return false;
             }
@@ -1475,7 +1474,10 @@ internal sealed class ZaWorkflowFileSource
                         write.VirtualPath,
                         outputMode,
                         isolateTrinityModManagerRomFs),
-                    write.Bytes,
+                    outputMode == ZaOutputMode.Standalone
+                        && ZaBossHitboxes.FindTimelinePack(write.VirtualPath) is { } pack
+                            ? pack.Encode(write.Bytes)
+                            : write.Bytes,
                     DeleteFallbackBytes: null,
                     write.ApplyContext ?? applyContext))
                 .ToList();
@@ -1827,7 +1829,7 @@ internal sealed class ZaWorkflowFileSource
         {
             return !ZaTrinityDescriptorPatcher.HasLayeredVirtualPaths(
                 paths.OutputRootPath,
-                plannedDeleteVirtualPaths);
+                plannedDeleteVirtualPaths.Select(StandaloneVirtualPath));
         }
         catch (Exception exception) when (
             exception is IOException
@@ -1854,7 +1856,7 @@ internal sealed class ZaWorkflowFileSource
 
         return !ZaTrinityDescriptorPatcher.HasLayeredVirtualPaths(
             layeredVirtualPaths,
-            plannedDeleteVirtualPaths);
+            plannedDeleteVirtualPaths.Select(StandaloneVirtualPath));
     }
 
     private static OutputDirectoryMembershipSnapshot CaptureStandaloneRomFsMembership(
@@ -1886,7 +1888,7 @@ internal sealed class ZaWorkflowFileSource
         ProjectPaths paths,
         IEnumerable<string> plannedWriteVirtualPaths,
         IEnumerable<string> plannedDeleteVirtualPaths,
-        IEnumerable<string>? layeredVirtualPaths = null)
+        IEnumerable<string> layeredVirtualPaths)
     {
         if (string.IsNullOrWhiteSpace(paths.BaseRomFsPath))
         {
@@ -1898,17 +1900,16 @@ internal sealed class ZaWorkflowFileSource
             throw new InvalidOperationException("Pokemon Legends Z-A descriptor patching requires an output root.");
         }
 
-        return layeredVirtualPaths is null
-            ? ZaTrinityDescriptorPatcher.CreateLayeredDescriptorIncludingVirtualPaths(
-                paths.BaseRomFsPath,
-                paths.OutputRootPath,
-                plannedWriteVirtualPaths,
-                plannedDeleteVirtualPaths)
-            : ZaTrinityDescriptorPatcher.CreateLayeredDescriptorFromVirtualPaths(
-                paths.BaseRomFsPath,
-                layeredVirtualPaths,
-                plannedWriteVirtualPaths,
-                plannedDeleteVirtualPaths);
+        var writes = plannedWriteVirtualPaths.Select(StandaloneVirtualPath).ToArray();
+        var deletes = plannedDeleteVirtualPaths.Select(StandaloneVirtualPath).ToArray();
+        var layered = layeredVirtualPaths.ToArray();
+        // Rebuild redirects for existing packs as well when a different editor writes a file.
+        var output = layered.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        output.ExceptWith(deletes);
+        output.UnionWith(writes);
+        var packs = ZaBossHitboxes.TimelinePacks.Where(pack => output.Contains(pack.Path)).ToArray();
+        return ZaTrinityDescriptorPatcher.CreateLayeredDescriptorFromVirtualPaths(
+            paths.BaseRomFsPath, layered, writes, deletes, packs);
     }
 
     private static OutputApplyResult? PromotePreparedMutations(
@@ -2538,6 +2539,9 @@ internal sealed class ZaWorkflowFileSource
         return $"romfs/{virtualRomFsPath}";
     }
 
+    internal static string StandaloneVirtualPath(string path) =>
+        ZaBossHitboxes.FindTimelinePack(path)?.Path ?? path;
+
     private static string ToOutputRelativePath(
         string normalizedVirtualPath,
         ZaOutputMode outputMode,
@@ -2553,7 +2557,7 @@ internal sealed class ZaWorkflowFileSource
 
         return outputMode switch
         {
-            ZaOutputMode.Standalone => ToRelativePath(normalizedVirtualPath),
+            ZaOutputMode.Standalone => ToRelativePath(StandaloneVirtualPath(normalizedVirtualPath)),
             ZaOutputMode.TrinityModManager when isolateTrinityModManagerRomFs =>
                 $"{TrinityModManagerRomFsDirectory}/{normalizedVirtualPath}",
             ZaOutputMode.TrinityModManager => normalizedVirtualPath,
@@ -2785,15 +2789,27 @@ internal sealed class ZaWorkflowFileSource
         }
     }
 
+    private byte[] ReadOutputBytes(
+        (string Path, bool IsStandalone) output,
+        string virtualPath,
+        string relativePath,
+        ProjectFileGraphEntryState? state)
+    {
+        var pack = output.IsStandalone ? ZaBossHitboxes.FindTimelinePack(virtualPath) : null;
+        var bytes = ReadAllBytesWithContext(output.Path, relativePath, ProjectFileLayer.Layered, state, pack?.Size);
+        return pack?.Decode(bytes) ?? bytes;
+    }
+
     private byte[] ReadAllBytesWithContext(
         string path,
         string relativePath,
         ProjectFileLayer layer,
-        ProjectFileGraphEntryState? state)
+        ProjectFileGraphEntryState? state,
+        int? expectedSize = null)
     {
         try
         {
-            if (maximumReadBytes is not { } limit)
+            if (maximumReadBytes is null && expectedSize is null)
             {
                 return File.ReadAllBytes(path);
             }
@@ -2805,7 +2821,12 @@ internal sealed class ZaWorkflowFileSource
                 FileShare.Read,
                 bufferSize: 128 * 1_024,
                 FileOptions.SequentialScan);
-            if (stream.Length < 0 || stream.Length > limit)
+            if (expectedSize is not null && stream.Length != expectedSize)
+            {
+                throw new InvalidDataException("Unexpected standalone pack size.");
+            }
+
+            if (stream.Length < 0 || stream.Length > (maximumReadBytes ?? int.MaxValue))
             {
                 throw new InvalidDataException("The semantic source file exceeds its bounded limit.");
             }

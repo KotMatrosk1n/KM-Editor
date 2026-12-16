@@ -212,6 +212,25 @@ internal sealed partial class ZaMovesEditSessionService
         var removedEditCount = currentSession.PendingEdits.Count - retainedEdits.Length;
         var updatedSession = currentSession with { PendingEdits = retainedEdits };
         var stagedTableCount = 0;
+        var restoredHitboxes = new HashSet<string>();
+        foreach (var vanilla in targetMove.VanillaValues.Where(entry => ZaBossHitboxes.IsField(entry.Field)))
+        {
+            if ((float)targetMove.Hitboxes[vanilla.Field] == float.Parse(vanilla.Value, CultureInfo.InvariantCulture))
+            {
+                continue;
+            }
+
+            var edit = CreatePendingEdit(currentWorkflow, targetMove, vanilla.Field, vanilla.Value, diagnostics);
+            if (edit is null)
+            {
+                return new ZaMovesEditResult(currentWorkflow, currentSession, diagnostics);
+            }
+
+            updatedSession = ZaEditSessionSupport.ReplacePendingEdit(updatedSession, edit);
+            restoredHitboxes.Add(edit.Sources[0].RelativePath);
+        }
+
+        stagedTableCount += restoredHitboxes.Count;
 
         if (targetMove.WazaFlinchDiffersFromVanilla)
         {
@@ -432,6 +451,42 @@ internal sealed partial class ZaMovesEditSessionService
             var project = projectWorkspaceService.Open(paths);
             var workflow = LoadForSession(project, session);
             var writes = new List<PlannedFileWrite>();
+            var restoredTimelines = new List<string>();
+            foreach (var group in ZaBossHitboxes.Group(session.PendingEdits))
+            {
+                var path = group.Key.Path;
+                if (group.Key.Pack is not null
+                    && outputMode is not (ZaOutputMode.Standalone or ZaOutputMode.TrinityModManager))
+                {
+                    diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(
+                        DiagnosticSeverity.Error,
+                        "Select Standalone to pack boss timeline edits automatically. Loose timelines can crash the game.",
+                        ZaEditSessionSupport.MovesDomain));
+                    return new ChangePlan(session.Id, [], diagnostics);
+                }
+
+                var source = fileSource.Read(project, path);
+                var original = fileSource.ReadBase(project, path);
+                var edits = group.ToArray();
+                var result = group.Key.Apply(original.Bytes, source.Bytes, edits);
+                var removePack = outputMode == ZaOutputMode.Standalone && group.Key.Pack is not null
+                    && result.AsSpan().SequenceEqual(original.Bytes)
+                    && ZaWorkflowFileSource.CanDeleteStandaloneOutput(paths, source, original.Bytes);
+                if (removePack)
+                {
+                    restoredTimelines.Add(path);
+                }
+
+                var info = ZaWorkflowFileSource.CreatePlannedWrite(paths, path,
+                    [new(source.SourceLayer, source.RelativePath), new(ProjectFileLayer.Base, original.RelativePath)], outputMode);
+                writes.Add(new PlannedFileWrite(info.TargetRelativePath, info.Sources, info.ReplacesExistingOutput,
+                    removePack ? "Remove the restored boss timeline pack." : $"Apply {edits.Length} boss hitbox edits.",
+                    CreateRuntimePlanFingerprint(paths, path, source, original, [], edits, outputMode))
+                {
+                    DeletesOutput = removePack,
+                });
+            }
+
             AddWazaWrite(writes);
             AddRuntimeWrite(ZaDataPaths.BattleMoveParameterArray, ZaRuntimeMoveData.BattlePrefix, "battle parameters", writes);
             AddRuntimeWrite(ZaDataPaths.MoveTimingParameterArray, ZaRuntimeMoveData.TimingPrefix, "timing parameters", writes);
@@ -439,11 +494,19 @@ internal sealed partial class ZaMovesEditSessionService
             if (outputMode == ZaOutputMode.Standalone)
             {
                 var descriptor = ZaWorkflowFileSource.CreateDescriptorPlannedWrite(paths);
+                var removeDescriptor = restoredTimelines.Count > 0 && restoredTimelines.Count == writes.Count
+                    && ZaWorkflowFileSource.CanDeleteStandaloneDescriptor(paths,
+                        ZaWorkflowFileSource.CreateStandaloneDescriptorPreview(paths, [], restoredTimelines),
+                        [], restoredTimelines);
                 writes.Add(new PlannedFileWrite(
                     descriptor.TargetRelativePath,
                     descriptor.Sources,
                     descriptor.ReplacesExistingOutput,
-                    "Patch Pokemon Legends Z-A Trinity descriptor for standalone LayeredFS overrides."));
+                    removeDescriptor ? "Remove the standalone descriptor after restoring the last timeline."
+                        : "Patch Pokemon Legends Z-A Trinity descriptor for standalone LayeredFS overrides.")
+                {
+                    DeletesOutput = removeDescriptor,
+                });
             }
 
             diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(
@@ -750,6 +813,11 @@ internal sealed partial class ZaMovesEditSessionService
             var playerDamageValues = playerDamageDocument?.Values.ToList();
             foreach (var edit in session.PendingEdits.OrderBy(edit => IsRuntimeRestoreEdit(edit) ? 0 : 1))
             {
+                if (ZaBossHitboxes.IsField(edit.Field))
+                {
+                    continue;
+                }
+
                 if (IsWazaEdit(edit))
                 {
                     ApplyEdit(wazaRows!, edit, diagnostics);
@@ -784,6 +852,37 @@ internal sealed partial class ZaMovesEditSessionService
             }
 
             var writes = new List<ZaWorkflowFileWrite>();
+            var deletes = new List<string>();
+            foreach (var group in ZaBossHitboxes.Group(session.PendingEdits))
+            {
+                var path = group.Key.Path;
+                var source = fileSource.Read(project, path);
+                var original = fileSource.ReadBase(project, path);
+                var edits = group.ToArray();
+                if (!RuntimeSourceMatchesPlan(paths, currentPlan, path, source, original, [], edits, outputMode))
+                {
+                    throw new InvalidDataException("Boss hitbox data changed since review. Review the plan again.");
+                }
+
+                var result = group.Key.Apply(original.Bytes, source.Bytes, edits);
+                if (outputMode == ZaOutputMode.Standalone && group.Key.Pack is not null
+                    && currentPlan.Writes.Any(write => write.DeletesOutput
+                        && write.TargetRelativePath == $"romfs/{group.Key.Pack.Path}"))
+                {
+                    if (!result.AsSpan().SequenceEqual(original.Bytes)
+                        || !ZaWorkflowFileSource.CanDeleteStandaloneOutput(paths, source, original.Bytes))
+                    {
+                        throw new InvalidDataException("The restored timeline changed since review.");
+                    }
+
+                    deletes.Add(path);
+                }
+                else
+                {
+                    writes.Add(new(path, result));
+                }
+            }
+
             var expectedBattleRestores = CreateExpectedRestoreFingerprints(
                 battleTable,
                 null,
@@ -858,10 +957,14 @@ internal sealed partial class ZaMovesEditSessionService
                 return ZaEditSessionSupport.CreateApplyResult(applyId, appliedAt, currentPlan, [], diagnostics);
             }
 
-            ZaWorkflowFileSource.WriteBatch(
+            var removeDescriptor = currentPlan.Writes.Any(write => write.DeletesOutput
+                && write.TargetRelativePath == $"romfs/{ZaWorkflowFileSource.DescriptorVirtualPath}");
+            ZaWorkflowFileSource.ApplyBatch(
                 paths,
                 writes,
+                deletes,
                 outputMode,
+                deleteStandaloneDescriptor: removeDescriptor,
                 revalidateReviewedState: () =>
                     ZaEditSessionSupport.ReviewedPlanMatchesCurrentPlan(
                         reviewedPlan,
@@ -871,7 +974,7 @@ internal sealed partial class ZaMovesEditSessionService
                 writtenFiles.Add(ZaEditSessionSupport.GeneratedReference(write.VirtualPath, outputMode));
             }
 
-            if (outputMode == ZaOutputMode.Standalone)
+            if (outputMode == ZaOutputMode.Standalone && !removeDescriptor)
             {
                 writtenFiles.Add(ZaEditSessionSupport.GeneratedDescriptorReference());
             }
@@ -927,7 +1030,9 @@ internal sealed partial class ZaMovesEditSessionService
             return null;
         }
 
-        var targetSource = new ProjectFileReference(
+        var targetSource = move.HitboxSources.TryGetValue(normalizedField, out var hitboxSource)
+            ? hitboxSource
+            : new ProjectFileReference(
                 isWazaField
                     ? move.Provenance.SourceLayer
                     : isBattleField
@@ -992,6 +1097,14 @@ internal sealed partial class ZaMovesEditSessionService
         if (edit.Field is not null)
         {
             _ = IsFieldPresent(move, edit.Field, diagnostics);
+            if (move.HitboxSources.TryGetValue(edit.Field, out var source)
+                && (edit.Sources.Count != 1 || edit.Sources[0] != source))
+            {
+                diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(DiagnosticSeverity.Error,
+                    "The boss hitbox source has changed. Restage this field.", ZaEditSessionSupport.MovesDomain,
+                    field: edit.Field, expected: source.RelativePath));
+            }
+
             var isPlayerDamageField = ZaMovePlayerDamageDataDocument.TryParseField(edit.Field, out _);
             if (isPlayerDamageField
                 && !ValidatePlayerDamageEditability(workflow, move, edit.Field, diagnostics))
@@ -1722,6 +1835,11 @@ internal sealed partial class ZaMovesEditSessionService
 
     internal static string? GetEditableValue(ZaMoveRecord move, string field)
     {
+        if (move.Hitboxes.TryGetValue(field, out var hitbox))
+        {
+            return ((float)hitbox).ToString("R", CultureInfo.InvariantCulture);
+        }
+
         if (string.Equals(field, ZaMovesWorkflowService.FlinchField, StringComparison.Ordinal))
         {
             return move.Flinch.ToString(CultureInfo.InvariantCulture);
@@ -1840,6 +1958,19 @@ internal sealed partial class ZaMovesEditSessionService
         if (ZaMovesWorkflowService.IsWazaEditableField(field))
         {
             return true;
+        }
+
+        if (ZaBossHitboxes.IsField(field))
+        {
+            if (move.HitboxSources.ContainsKey(field))
+            {
+                return true;
+            }
+
+            diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(DiagnosticSeverity.Error,
+                "No verified boss hitbox for this move.", ZaEditSessionSupport.MovesDomain,
+                field: field, expected: "An exact boss bullet or launch timeline"));
+            return false;
         }
 
         var isPlayerDamage = ZaMovePlayerDamageDataDocument.TryParseField(field, out var attackId);
@@ -2044,6 +2175,22 @@ internal sealed partial class ZaMovesEditSessionService
         string field,
         string value)
     {
+        if (ZaBossHitboxes.IsField(field))
+        {
+            var number = float.Parse(value, CultureInfo.InvariantCulture);
+            return move with
+            {
+                Hitboxes = new Dictionary<string, double>(move.Hitboxes) { [field] = number },
+                PlayerDamageRows = move.PlayerDamageRows.Select(row => row with
+                {
+                    Invocations = row.Invocations.Select(invocation =>
+                        field == $"hitbox.{invocation.BulletId}.lifetime"
+                            ? invocation with { LifetimeSeconds = number }
+                            : invocation).ToArray(),
+                }).ToArray(),
+            };
+        }
+
         if (ZaMovePlayerDamageDataDocument.TryParseField(field, out var attackId)
             && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var playerDamage))
         {

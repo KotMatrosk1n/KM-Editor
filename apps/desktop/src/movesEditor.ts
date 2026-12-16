@@ -122,6 +122,7 @@ export function evaluateMoveFieldsUpdate({
 }
 
 export function getEditableMoveFieldValue(move: MoveRecord, field: string) {
+  if (field.startsWith('hitbox.')) return move.hitboxes?.[field] ?? null;
   if (field.startsWith('teraBlast.')) {
     const key = field.slice('teraBlast.'.length) as keyof NonNullable<MoveRecord['teraBlast']>;
     return move.moveId === 851 ? move.teraBlast?.[key] ?? null : null;
@@ -341,6 +342,7 @@ export function getMoveEditableFieldLabel(field: MoveEditableField) {
 }
 
 export function getMoveEditableFieldGroup(field: NumericMoveEditableField) {
+  if (field.field.startsWith('hitbox.')) return 'Hitbox ' + field.field.split('.')[1];
   if (field.field.startsWith('teraBlast.')) return 'Tera Blast';
   if (parseMovePlayerDamageField(field.field) !== null) {
     return 'Boss Player Damage';

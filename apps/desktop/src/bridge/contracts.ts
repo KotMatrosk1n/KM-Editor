@@ -2003,6 +2003,16 @@ const movePlayerDamageLocalConditionSemanticKeys = [
   "tatsugiri",
   "dragonite",
   "absol",
+  "boss-mega-control-3c",
+  "mega-rayquaza",
+  "primal-kyogre",
+  "primal-groudon",
+  "mega-absol-z",
+  "zygarde-50",
+  "hawlucha",
+  "meowstic-multi-bullet",
+  "heat-1",
+  "heat-2",
   "meowstic-single-bullet",
   "unclassified",
 ] as const;
@@ -2108,6 +2118,56 @@ const movePlayerDamageLocalConditionExpectations = {
     rawTag: "Poke0359",
     state: "verified",
   },
+  "boss-mega-control-3c": {
+    kind: "controller-pattern",
+    rawTag: "BosoMega_Control_3C",
+    state: "verified",
+  },
+  "mega-rayquaza": {
+    kind: "identity",
+    rawTag: "BosoMegaRekkuuza",
+    state: "verified",
+  },
+  "primal-kyogre": {
+    kind: "identity",
+    rawTag: "BosoGensiKaiooga",
+    state: "verified",
+  },
+  "primal-groudon": {
+    kind: "identity",
+    rawTag: "BosoGensiGuraadon",
+    state: "verified",
+  },
+  "mega-absol-z": {
+    kind: "identity",
+    rawTag: "BosoMegaAbusoruZ",
+    state: "verified",
+  },
+  "zygarde-50": {
+    kind: "identity",
+    rawTag: "Zigarude_50%",
+    state: "verified",
+  },
+  "hawlucha": {
+    kind: "identity",
+    rawTag: "Poke0701",
+    state: "verified",
+  },
+  "meowstic-multi-bullet": {
+    kind: "choreography",
+    rawTag: "Nyaonikusu_Multi_Bullet",
+    state: "verified",
+  },
+  "heat-1": {
+    kind: "hp-phase-transition",
+    rawTag: "HeatUp1",
+    state: "verified",
+  },
+  "heat-2": {
+    kind: "hp-phase-transition",
+    rawTag: "HeatUp2",
+    state: "verified",
+  },
   "meowstic-single-bullet": {
     kind: "choreography",
     rawTag: "Nyaonikusu_Single_Bullet",
@@ -2179,6 +2239,7 @@ export const movePlayerDamageTimelineLaunchRecordSchema = z.strictObject({
     ),
   ),
   rootBulletId: z.number().int().positive(),
+  launchFrames: z.array(z.number().int()).optional(),
   shootActionKey: z.string().regex(/^\d+:\d+:[1-9]\d*$/),
   timelineName: z.string().min(1),
   timelinePath: z.string().min(1),
@@ -2308,7 +2369,7 @@ export const scriptedBossActionSchema = z
   .strictObject({
     affectedScopes: z.array(scriptedBossAffectedScopeSchema).default([]),
     canEdit: z.boolean(),
-    compatibilityReason: z.enum(["no-damage", "ally-targeting"]).nullable(),
+    compatibilityReason: z.enum(["no-damage", "ally-targeting", "species-condition"]).nullable(),
     compatibilityState: z.enum([
       "base-verified",
       "gameplay-tested",
@@ -2443,7 +2504,7 @@ export const scriptedBossActionSchema = z
   });
 
 export const scriptedBossMoveCompatibilitySchema = z.strictObject({
-  reason: z.enum(["no-damage", "ally-targeting"]).nullable(),
+  reason: z.enum(["no-damage", "ally-targeting", "species-condition"]).nullable(),
   selectorActionId: z.number().int().positive(),
   state: z.enum(["base-verified", "gameplay-tested", "known-incompatible"]),
 });
@@ -2648,6 +2709,7 @@ export const moveRecordSchema = z.strictObject({
   name: z.string(),
   power: z.number().int().nonnegative(),
   playerDamageRows: z.array(movePlayerDamageRecordSchema),
+  hitboxes: z.record(z.string(), z.number()).optional(),
   pp: z.number().int().nonnegative(),
   priority: z.number().int(),
   provenance: moveProvenanceSchema,

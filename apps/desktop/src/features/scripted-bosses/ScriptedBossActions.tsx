@@ -61,7 +61,7 @@ export function getScriptedBossOwners(
     profile.actions
       .filter(
         (action) =>
-          action.moveId === moveId && (variant === undefined || action.variant === variant)
+          action.moveId === moveId && (variant === undefined || activeBossVariant(action) === variant)
       )
       .map((action) => ({ action, profile }))
   );
@@ -85,9 +85,10 @@ export function getScriptedBossMoveSearchValues(
     const phasesByKey = new Map(
       profile.phaseModel.phases.map((phase) => [phase.key, phase])
     );
-    const variantLabel = action.variant === null
+    const variant = activeBossVariant(action);
+    const variantLabel = variant === null
       ? ''
-      : formatScriptedBossRuntimeVariantLabel(action.variant, localize);
+      : formatScriptedBossRuntimeVariantLabel(variant, localize);
     return [
       profile.key,
       profile.name,
@@ -102,7 +103,7 @@ export function getScriptedBossMoveSearchValues(
       action.phaseContext ?? '',
       action.selectorActionId?.toString() ?? '',
       action.vanillaMoveId?.toString() ?? '',
-      action.variant?.toString() ?? '',
+      variant?.toString() ?? '',
       variantLabel,
       ...profile.phaseModel.phases.flatMap((phase) => [
         phase.key,
@@ -128,6 +129,36 @@ export function getScriptedBossMoveSearchValues(
         ];
       })
     ];
+  });
+}
+
+function activeBossVariant(action: ScriptedBossAction) {
+  return action.variant === 2 && action.moveId !== null && action.runtimeMoveId === action.moveId
+    ? 0 : action.variant;
+}
+
+// Keep native IDs for existing projects. Only a normal move in a boss slot
+// needs the second range to distinguish it from a boss move of the same name.
+export function bossChoice(action?: ScriptedBossAction) {
+  if (!action || action.moveId === null) return null;
+  return action.variant === 2 && activeBossVariant(action) === 0
+    ? 1000 + action.moveId : action.moveId;
+}
+
+export function bossOptions(
+  action: ScriptedBossAction,
+  options: ScriptedBossMoveOption[],
+  includeNormal: boolean,
+  draft?: string
+) {
+  const current = bossChoice(action);
+  return options.flatMap(option => {
+    const normal = action.variant === 2 && option.variant === 0;
+    const value = normal ? option.moveId + 1000 : option.moveId;
+    if (normal ? !includeNormal && current !== value && draft !== String(value) : option.variant !== action.variant) {
+      return [];
+    }
+    return [{ option, normal, value }];
   });
 }
 
@@ -435,6 +466,7 @@ export function ScriptedBossEncounterActions({
           ) : null}
           <ul className="za-scripted-boss-action-list">
             {profile.actions.map((action) => {
+              const variant = activeBossVariant(action);
               const isActionEditable =
                 action.canEdit && !isReadOnlySharedPrimaryProjection;
               const sharedOwners = action.selectorActionId === null
@@ -468,9 +500,9 @@ export function ScriptedBossEncounterActions({
                   className={`${isActionEditable ? 'is-editable' : 'is-locked'} ${
                     isBroken ? 'is-broken' : isUnavailable ? 'is-unavailable' : 'is-runtime-present'
                   } ${
-                    action.variant === null
+                    variant === null
                       ? ''
-                      : `is-runtime-variant-${formatScriptedBossRuntimeVariantKey(action.variant)}`
+                      : `is-runtime-variant-${formatScriptedBossRuntimeVariantKey(variant)}`
                   }`}
                   key={action.key}
                 >
@@ -480,16 +512,16 @@ export function ScriptedBossEncounterActions({
                       <span>{formatScriptedBossActionKind(action, t)}</span>
                     </div>
                     <div className="za-scripted-boss-action-statuses">
-                      {action.variant !== null ? (
+                      {variant !== null ? (
                         <span
                           aria-label={t('za.encounters.bossActions.variant.ariaLabel', {
-                            variant: formatScriptedBossRuntimeVariantLabel(action.variant, t)
+                            variant: formatScriptedBossRuntimeVariantLabel(variant, t)
                           })}
                           className={`za-scripted-boss-variant-pill is-${formatScriptedBossRuntimeVariantKey(
-                            action.variant
+                            variant
                           )}`}
                         >
-                          {formatScriptedBossRuntimeVariantLabel(action.variant, t)}
+                          {formatScriptedBossRuntimeVariantLabel(variant, t)}
                         </span>
                       ) : null}
                       <span
@@ -602,7 +634,7 @@ export function ScriptedBossEncounterActions({
                     </code>
                   )}
 
-                  {action.vanillaMoveId !== null && action.moveId !== action.vanillaMoveId ? (
+                  {action.vanillaMoveId !== null && (action.moveId !== action.vanillaMoveId || action.variant !== variant) ? (
                     <small className="za-scripted-boss-action-detail">
                       {t('za.encounters.bossActions.changedFromVanilla', {
                         moveId: action.vanillaMoveId
@@ -1046,7 +1078,7 @@ function formatScriptedBossActionKind(
 ) {
   switch (action.kind) {
     case 'battle-move':
-      switch (action.variant) {
+      switch (activeBossVariant(action)) {
         case 0:
           return t('za.encounters.bossActions.kind.normalMove');
         case 1:

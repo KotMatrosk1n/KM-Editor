@@ -1945,6 +1945,7 @@ public static class ZaBridgeMapper
             GameModuleVariantMultiplicities =
                 new Dictionary<int, int>(move.GameModuleVariantMultiplicities),
             PlayerDamageRows = move.PlayerDamageRows.Select(ToDto).ToArray(),
+            Hitboxes = move.Hitboxes,
             VanillaValues = move.VanillaValues
                 .Select(value => new MoveVanillaFieldValueDto(value.Field, value.Value))
                 .ToArray(),
@@ -2092,6 +2093,7 @@ public static class ZaBridgeMapper
                         launch.LocalCondition.SemanticKey,
                         launch.LocalCondition.RawTag))
                 {
+                    LaunchFrames = launch.LaunchFrames,
                     RelationshipPaths = launch.RelationshipPaths
                         .Select(path => (IReadOnlyList<MovePlayerDamageTimelinePathEdgeRecordDto>)path
                             .Select(edge => new MovePlayerDamageTimelinePathEdgeRecordDto(

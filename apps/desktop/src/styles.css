@@ -12564,7 +12564,36 @@ h2 {
   color: #c5c0f4;
 }
 
+.za-boss-normal-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.za-boss-normal-choice input {
+  margin: 0.2rem 0 0;
+  flex: none;
+}
+
+.za-boss-pack-hint {
+  display: block;
+  margin: 0.5rem 0.75rem;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.za-boss-normal-choice small {
+  display: block;
+  line-height: 1.45;
+  color: var(--color-warning-soft);
+}
+
 .za-scripted-boss-action-control {
+  container: boss-action / inline-size;
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -12575,6 +12604,12 @@ h2 {
   width: 100%;
 }
 
+@container boss-action (max-width: 26rem) {
+  .workspace-content[data-editor-workspace] .za-scripted-boss-action-control .path-field.editable-field-control {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .za-scripted-boss-selection-compatibility {
   display: grid;
   gap: 2px;
@@ -12583,7 +12618,7 @@ h2 {
   background: rgb(51 63 84 / 34%);
   border: 1px solid rgb(124 148 184 / 30%);
   border-radius: 5px;
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   line-height: 1.4;
 }
 

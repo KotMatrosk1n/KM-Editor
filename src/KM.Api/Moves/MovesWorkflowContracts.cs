@@ -162,6 +162,7 @@ public sealed record MovePlayerDamageTimelineLaunchRecordDto(
     string TimelinePath,
     MovePlayerDamageLocalConditionRecordDto LocalCondition)
 {
+    public IReadOnlyList<int> LaunchFrames { get; init; } = [];
     public IReadOnlyList<IReadOnlyList<MovePlayerDamageTimelinePathEdgeRecordDto>>
         RelationshipPaths
     { get; init; } = [];
@@ -247,6 +248,8 @@ public sealed record MoveRecordDto(
         new Dictionary<int, int>();
 
     public IReadOnlyList<MovePlayerDamageRecordDto> PlayerDamageRows { get; init; } = [];
+
+    public IReadOnlyDictionary<string, double> Hitboxes { get; init; } = new Dictionary<string, double>();
 
     public IReadOnlyList<MoveVanillaFieldValueDto> VanillaValues { get; init; } = [];
 
