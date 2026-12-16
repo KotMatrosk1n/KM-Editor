@@ -7419,7 +7419,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         if (IsSwordShieldOnlyCommand(command)
             && !IsSwordShield(selectedGame.Value)
             && !(command is KmCommandNames.LoadBehaviorWorkflow or KmCommandNames.UpdateBehaviorEntryField
-                or KmCommandNames.UpdateBehaviorEntryFields && IsPokemonLegendsZA(selectedGame.Value)))
+                or KmCommandNames.UpdateBehaviorEntryFields or KmCommandNames.LoadCustomGifts
+                or KmCommandNames.StageCustomGifts && IsPokemonLegendsZA(selectedGame.Value)))
         {
             return SerializeFailure(
                 BridgeErrorCodes.GameMismatch,
@@ -8999,6 +9000,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
     private static bool IsPokemonLegendsZAAllowedCommand(string command)
     {
         return command is
+            KmCommandNames.LoadCustomGifts or
+            KmCommandNames.StageCustomGifts or
             KmCommandNames.LoadBehaviorWorkflow or
             KmCommandNames.UpdateBehaviorEntryField or
             KmCommandNames.UpdateBehaviorEntryFields or

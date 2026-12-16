@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { zaGiftChangeSchema, zaGiftWorkflowSchema } from './zaGiftContracts';
 import { z } from 'zod';
 import { apiDiagnosticSchema, editSessionSchema, giftPokemonEditableFieldSchema, giftPokemonIvsSchema,
   projectPathsSchema, type EditSession } from './contracts';
@@ -50,12 +51,13 @@ const customGiftCatalogDataSchema = z.strictObject({
   && (catalog.mode !== 'royal' || catalog.royalPools.some(pool => pool.pokemon.length > 0)));
 export const customGiftCatalogSchema = customGiftCatalogDataSchema.refine(catalog => catalog.royalPools.every(royalGiftPoolIsValid));
 export const customGiftWorkflowSchema = z.strictObject({
-  canEdit: z.boolean(), installedMode: z.enum(['none', 'mystery', 'royal']), needsRepair: z.boolean(),
+  canEdit: z.boolean(), installedMode: z.enum(['none', 'mystery', 'royal', 'za']), za: zaGiftWorkflowSchema.nullish(), needsRepair: z.boolean(),
   catalog: customGiftCatalogDataSchema.nullable(), editableFields: z.array(giftPokemonEditableFieldSchema), diagnostics: z.array(apiDiagnosticSchema)
 });
 export const loadCustomGiftsRequestSchema = z.strictObject({ paths: projectPathsSchema });
 const customGiftStageFields = { paths: projectPathsSchema, session: editSessionSchema.nullable() };
 export const stageCustomGiftsRequestSchema = z.union([
+  z.strictObject({ ...customGiftStageFields, za: zaGiftChangeSchema }),
   z.strictObject({ ...customGiftStageFields, catalog: customGiftCatalogSchema }),
   z.strictObject({ ...customGiftStageFields, checkIntegrity: z.literal(true) }),
 ]);

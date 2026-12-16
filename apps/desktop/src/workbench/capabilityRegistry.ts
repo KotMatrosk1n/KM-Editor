@@ -607,7 +607,7 @@ export const workbenchCapabilityRegistry = [
   }),
   workflow({
     description: 'Create Pokemon gifts received with custom codes.',
-    games: swordShieldGames, icon: KeyRound, id: 'mysteryGift', label: 'Mystery Gift',
+    games: [...swordShieldGames, 'za'], icon: KeyRound, id: 'mysteryGift', label: 'Mystery Gift',
     showInWorkflowDashboard: false, standalone: true
   }),
   workflow({
