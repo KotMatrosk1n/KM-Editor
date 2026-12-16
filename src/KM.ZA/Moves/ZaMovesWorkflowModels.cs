@@ -133,6 +133,7 @@ public sealed record ZaMovePlayerDamageTimelineLaunchRecord(
     string TimelinePath,
     ZaMovePlayerDamageLocalConditionRecord LocalCondition)
 {
+    public IReadOnlyList<int> LaunchFrames { get; init; } = [];
     public IReadOnlyList<IReadOnlyList<ZaMovePlayerDamageTimelinePathEdgeRecord>>
         RelationshipPaths
     { get; init; } = [];
@@ -212,6 +213,10 @@ public sealed record ZaMoveRecord(
         new Dictionary<int, int>();
 
     public IReadOnlyList<ZaMovePlayerDamageRecord> PlayerDamageRows { get; init; } = [];
+
+    public IReadOnlyDictionary<string, double> Hitboxes { get; init; } = new Dictionary<string, double>();
+
+    internal IReadOnlyDictionary<string, ProjectFileReference> HitboxSources { get; init; } = new Dictionary<string, ProjectFileReference>();
 
     public IReadOnlyList<ZaMoveVanillaFieldValue> VanillaValues { get; init; } = [];
 

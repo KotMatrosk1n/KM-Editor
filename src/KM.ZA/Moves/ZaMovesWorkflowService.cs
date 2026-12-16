@@ -655,7 +655,8 @@ internal sealed class ZaMovesWorkflowService
         return new ZaMovesWorkflow(
             summary with { IsPartial = moveIds is not null },
             moves,
-            [.. WazaEditableFields, .. runtimeEditableFields],
+            [.. WazaEditableFields, .. runtimeEditableFields,
+                .. ZaBossHitboxes.Load(project, fileSource, moves, scriptedBossCatalog.Profiles)],
             new ZaMovesWorkflowStats(
                 moves.Length,
                 moves.Count(move => move.CanUseMove),

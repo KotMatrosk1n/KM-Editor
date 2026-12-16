@@ -72,7 +72,8 @@ public static class ZaTrinityDescriptorPatcher
         string baseRomFsRoot,
         IEnumerable<string> layeredVirtualPaths,
         IEnumerable<string> additionalLayeredVirtualPaths,
-        IEnumerable<string> excludedLayeredVirtualPaths)
+        IEnumerable<string> excludedLayeredVirtualPaths,
+        IReadOnlyList<ZaTrinityStandalonePack>? standalonePacks = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(baseRomFsRoot);
         ArgumentNullException.ThrowIfNull(layeredVirtualPaths);
@@ -89,14 +90,20 @@ public static class ZaTrinityDescriptorPatcher
         var additionalFileHashes = MaterializeDistinctVirtualPathHashes(
             additionalLayeredVirtualPaths);
         layeredFileHashes.UnionWith(additionalFileHashes);
+        if (standalonePacks is { Count: > 0 })
+        {
+            // The pack itself is a container. Only loose game files drop out of the index.
+            layeredFileHashes.ExceptWith(standalonePacks.Select(pack => ZaTrinityPathHasher.HashPath(pack.Path)));
+        }
 
         var descriptorBytes = ReadBaseDescriptor(baseRomFsRoot);
-        return layeredFileHashes.Count == 0
+        return layeredFileHashes.Count == 0 && standalonePacks is not { Count: > 0 }
             ? descriptorBytes
             : RemoveFileHashesCore(
                 descriptorBytes,
                 layeredFileHashes,
-                MaximumCombinedLayeredEntries);
+                MaximumCombinedLayeredEntries,
+                standalonePacks);
     }
 
     public static byte[] ReadBaseDescriptor(string baseRomFsRoot)
@@ -151,7 +158,8 @@ public static class ZaTrinityDescriptorPatcher
     private static byte[] RemoveFileHashesCore(
         byte[] descriptorBytes,
         IReadOnlySet<ulong> removedHashes,
-        int maximumRemovedHashes)
+        int maximumRemovedHashes,
+        IReadOnlyList<ZaTrinityStandalonePack>? standalonePacks = null)
     {
         ArgumentNullException.ThrowIfNull(descriptorBytes);
         ArgumentNullException.ThrowIfNull(removedHashes);
@@ -163,6 +171,11 @@ public static class ZaTrinityDescriptorPatcher
 
         var descriptor = FileDescriptor.GetRootAsFileDescriptor(new ByteBuffer(descriptorBytes));
         var model = ReadDescriptor(descriptor);
+        if (standalonePacks is { Count: > 0 })
+        {
+            model = RedirectFiles(model, standalonePacks, removedHashes);
+        }
+
         var files = new List<FileEntry>(model.Files.Count);
         var hashes = new List<ulong>(model.FileHashes.Count);
 
@@ -179,6 +192,48 @@ public static class ZaTrinityDescriptorPatcher
         }
 
         return WriteDescriptor(model with { FileHashes = hashes, Files = files });
+    }
+
+    private static DescriptorModel RedirectFiles(
+        DescriptorModel model,
+        IReadOnlyList<ZaTrinityStandalonePack> replacements,
+        IReadOnlySet<ulong> removedHashes)
+    {
+        if (model.PackNames.Count != model.Packs.Count
+            || replacements.Count > MaximumLayeredEntries
+            || model.Packs.Count > MaximumDescriptorEntries - replacements.Count)
+        {
+            throw new InvalidDataException("Invalid standalone pack count.");
+        }
+
+        var names = model.PackNames.ToList();
+        var packs = model.Packs.ToList();
+        var files = model.Files.ToArray();
+        var pending = replacements.ToDictionary(pack => pack.FileHash);
+        for (var i = 0; i < files.Length; i++)
+        {
+            var hash = model.FileHashes[i];
+            if (!pending.Remove(hash, out var pack))
+            {
+                continue;
+            }
+
+            if (removedHashes.Contains(hash) || files[i].PackIndex >= (ulong)model.Packs.Count)
+            {
+                throw new InvalidDataException("Conflicting loose and packed file overrides.");
+            }
+
+            files[i] = files[i] with { PackIndex = (ulong)packs.Count };
+            names.Add(pack.Path);
+            packs.Add(new PackEntry((ulong)pack.Size, 1));
+        }
+
+        if (pending.Count != 0)
+        {
+            throw new InvalidDataException("A standalone pack references a missing base file.");
+        }
+
+        return model with { PackNames = names, Packs = packs, Files = files };
     }
 
     private static DescriptorModel ReadDescriptor(FileDescriptor descriptor)

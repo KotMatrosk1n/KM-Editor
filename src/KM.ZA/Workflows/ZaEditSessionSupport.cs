@@ -310,6 +310,7 @@ internal static class ZaEditSessionSupport
             ZaOutputMode.TrinityModManager when isolateTrinityModManagerRomFs =>
                 $"{ZaWorkflowFileSource.TrinityModManagerRomFsDirectory}/{virtualPath}",
             ZaOutputMode.TrinityModManager => virtualPath,
+            ZaOutputMode.Standalone => $"romfs/{ZaWorkflowFileSource.StandaloneVirtualPath(virtualPath)}",
             _ => $"romfs/{virtualPath}",
         };
         return new ProjectFileReference(ProjectFileLayer.Generated, relativePath);

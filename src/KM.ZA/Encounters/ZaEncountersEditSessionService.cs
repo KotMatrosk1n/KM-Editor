@@ -498,7 +498,7 @@ internal sealed class ZaEncountersEditSessionService
         }
 
         foreach (var bossAction in bossActions.Where(action =>
-                     action.MoveId != action.VanillaMoveId))
+                     action.MoveId != action.VanillaMoveId || (action.Variant == 2 && action.RuntimeMoveId is >= 0 and < 1000)))
         {
             var effectiveTable = effectiveWorkflow.Tables.FirstOrDefault(candidate =>
                 string.Equals(candidate.TableId, targetTable.TableId, StringComparison.Ordinal));
@@ -2207,7 +2207,7 @@ internal sealed class ZaEncountersEditSessionService
         var parsedValue = ZaEditSessionSupport.TryParseInt(
             value,
             minimumValue: 0,
-            maximumValue: ZaScriptedBossActionCatalog.MaximumBaseMoveId,
+            maximumValue: ZaScriptedBossActionCatalog.MaximumChoice,
             field: field,
             domain: ZaEditSessionSupport.EncountersDomain,
             diagnostics: diagnostics);
@@ -2217,8 +2217,7 @@ internal sealed class ZaEncountersEditSessionService
         }
 
         var option = workflow.ScriptedBossMoveOptions.FirstOrDefault(candidate =>
-            candidate.MoveId == parsedValue.Value
-            && candidate.Variant == variant);
+            ZaScriptedBossActionCatalog.MatchesChoice(candidate, parsedValue.Value, variant));
         if (option is null)
         {
             diagnostics.Add(CreateBossActionDiagnostic(
@@ -2270,8 +2269,9 @@ internal sealed class ZaEncountersEditSessionService
             1 => affectedProfiles[0],
             _ => string.Join(", ", affectedProfiles),
         };
+        var variantNote = option.Variant == variant ? "" : " Experimental normal move.";
         var summary = $"Set scripted boss selector action {selectorActionId.ToString(CultureInfo.InvariantCulture)} "
-            + $"from {action.Name} to {option.Name}. Affected profiles: {impact}.";
+            + $"from {action.Name} to {option.Name}. Affected profiles: {impact}.{variantNote}";
         var affectedScopeLabels = action.AffectedScopes
             .Select(scope => scope.Label)
             .Distinct(StringComparer.Ordinal)
@@ -2451,8 +2451,20 @@ internal sealed class ZaEncountersEditSessionService
                 ZaScriptedBossActionCatalog.KnownIncompatibleCompatibilityState,
                 StringComparison.Ordinal))
         {
+            if (compatibility.Reason == "species-condition" && option.MoveId == 693)
+            {
+                diagnostics.Add(CreateBossActionWarning(
+                    $"By default, only Darkrai can deal damage with boss {option.Name}. "
+                    + "For another boss, check Additional boss species in Moves before applying.",
+                    field,
+                    "The additional species must match the boss using the move"));
+                return true;
+            }
+
             var observedBehavior = compatibility.Reason switch
             {
+                "species-condition" =>
+                    "Vanilla hitboxes require another species. The animation may play without dealing damage.",
                 ZaScriptedBossActionCatalog.NoDamageCompatibilityReason =>
                     "Gameplay testing found that its animation can play without dealing damage for this boss.",
                 ZaScriptedBossActionCatalog.AllyTargetingCompatibilityReason =>
@@ -2779,7 +2791,7 @@ internal sealed class ZaEncountersEditSessionService
         var moveId = ZaEditSessionSupport.TryParseInt(
             edit.NewValue,
             minimumValue: 0,
-            maximumValue: ZaScriptedBossActionCatalog.MaximumBaseMoveId,
+            maximumValue: ZaScriptedBossActionCatalog.MaximumChoice,
             field: edit.Field,
             domain: ZaEditSessionSupport.EncountersDomain,
             diagnostics: diagnostics);
@@ -2789,8 +2801,7 @@ internal sealed class ZaEncountersEditSessionService
         }
 
         var option = workflow.ScriptedBossMoveOptions.FirstOrDefault(candidate =>
-            candidate.MoveId == moveId.Value
-            && candidate.Variant == variant);
+            ZaScriptedBossActionCatalog.MatchesChoice(candidate, moveId.Value, variant));
         if (option is null)
         {
             diagnostics.Add(CreateBossActionDiagnostic(
@@ -3965,8 +3976,7 @@ internal sealed class ZaEncountersEditSessionService
             }
 
             var option = workflow.ScriptedBossMoveOptions.FirstOrDefault(candidate =>
-                candidate.MoveId == value
-                && candidate.Variant == variant);
+                ZaScriptedBossActionCatalog.MatchesChoice(candidate, value, variant));
             if (option is null)
             {
                 return workflow;
@@ -3987,7 +3997,6 @@ internal sealed class ZaEncountersEditSessionService
                                 {
                                     MoveId = option.MoveId,
                                     RuntimeMoveId = option.RuntimeMoveId,
-                                    Variant = option.Variant,
                                     Name = option.Name,
                                     RuntimeState = ZaScriptedBossActionCatalog.RuntimeDataPresentRuntimeState,
                                     CompatibilityState = compatibility.State,
@@ -4541,7 +4550,7 @@ internal sealed class ZaEncountersEditSessionService
                 NumberStyles.AllowLeadingSign,
                 CultureInfo.InvariantCulture,
                 out var moveId)
-            || moveId is < 0 or > ZaScriptedBossActionCatalog.MaximumBaseMoveId)
+            || moveId is < 0 or > ZaScriptedBossActionCatalog.MaximumChoice)
         {
             diagnostics.Add(CreateBossActionDiagnostic(
                 "Pending boss action edit is not valid for apply.",
@@ -4564,8 +4573,7 @@ internal sealed class ZaEncountersEditSessionService
         }
 
         var option = workflow.ScriptedBossMoveOptions.FirstOrDefault(candidate =>
-            candidate.MoveId == moveId
-            && candidate.Variant == variant);
+            ZaScriptedBossActionCatalog.MatchesChoice(candidate, moveId, variant));
         if (option is null)
         {
             diagnostics.Add(CreateBossActionDiagnostic(
@@ -4584,7 +4592,7 @@ internal sealed class ZaEncountersEditSessionService
             return;
         }
 
-        var runtimeMoveId = ZaScriptedBossActionCatalog.ToRuntimeMoveId(moveId, variant);
+        var runtimeMoveId = ZaScriptedBossActionCatalog.ChoiceToRuntimeId(moveId, variant);
         if (option.RuntimeMoveId != runtimeMoveId)
         {
             diagnostics.Add(CreateBossActionDiagnostic(
@@ -4637,7 +4645,7 @@ internal sealed class ZaEncountersEditSessionService
                     NumberStyles.AllowLeadingSign,
                     CultureInfo.InvariantCulture,
                     out var moveId)
-                    && moveId is >= 0 and <= ZaScriptedBossActionCatalog.MaximumBaseMoveId;
+                    && moveId is >= 0 and <= ZaScriptedBossActionCatalog.MaximumChoice;
                 var variant = default(int);
                 var hasVariant = hasActionId
                     && TryResolveEditableBossActionOwners(
@@ -4648,8 +4656,7 @@ internal sealed class ZaEncountersEditSessionService
                 var hasOption = hasMoveId
                     && hasVariant
                     && workflow.ScriptedBossMoveOptions.Any(option =>
-                        option.MoveId == moveId
-                        && option.Variant == variant);
+                        ZaScriptedBossActionCatalog.MatchesChoice(option, moveId, variant));
                 var hasAuthorizedOwner = hasActionId
                     && IsAuthorizedBossActionPendingEdit(workflow, edit, actionId);
                 return (
@@ -4699,7 +4706,7 @@ internal sealed class ZaEncountersEditSessionService
             .GroupBy(edit => edit.actionId)
             .ToDictionary(
                 group => group.Key,
-                group => ZaScriptedBossActionCatalog.ToRuntimeMoveId(
+                group => ZaScriptedBossActionCatalog.ChoiceToRuntimeId(
                     group.First().moveId,
                     group.First().variant));
         var original = ZaBossMoveSelectorDocument.Parse(originalBytes);

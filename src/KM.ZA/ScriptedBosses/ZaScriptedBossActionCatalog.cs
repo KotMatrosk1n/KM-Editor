@@ -124,6 +124,22 @@ internal static class ZaScriptedBossActionCatalog
 
     private const int BossMoveOffset = 2000;
     public const int MaximumBaseMoveId = 999;
+    // Draft values keep the native selector IDs unchanged. The second range is
+    // reserved for opting a boss selector into a normal runtime move.
+    public const int NormalChoiceOffset = 1000;
+    public const int MaximumChoice = NormalChoiceOffset + MaximumBaseMoveId;
+
+    public static bool MatchesChoice(ZaScriptedBossMoveOptionRecord option, int choice, int nativeVariant) =>
+        choice >= NormalChoiceOffset
+            ? nativeVariant == BossMoveVariant && option.Variant == NormalMoveVariant
+                && option.MoveId == choice - NormalChoiceOffset
+            : option.Variant == nativeVariant && option.MoveId == choice;
+
+    public static int ChoiceToRuntimeId(int choice, int nativeVariant) =>
+        choice >= NormalChoiceOffset && nativeVariant == BossMoveVariant
+            ? ToRuntimeMoveId(choice - NormalChoiceOffset, NormalMoveVariant)
+            : ToRuntimeMoveId(choice, nativeVariant);
+
     private const int NormalMoveVariant = 0;
     private const int PlusMoveVariant = 1;
     private const int BossMoveVariant = 2;
@@ -611,6 +627,7 @@ internal static class ZaScriptedBossActionCatalog
                 expected: "Readable move battle and timing parameter data"));
         }
 
+        var swingSpecies = ZaBossHitboxes.ReadAdditionalSwingSpecies(project, fileSource);
         var referencedVariants = Profiles
             .SelectMany(profile => profile.Actions)
             .Where(action => action.Variant is not null)
@@ -619,7 +636,7 @@ internal static class ZaScriptedBossActionCatalog
         var availableCatalogVariants = battleMoveVariants is null || timingRuntimeMoveIds is null
             ? new HashSet<int>()
             : battleMoveVariants
-                .Where(key => key.MoveId is >= 0 and <= MaximumBaseMoveId)
+                .Where(key => key.MoveId is > 0 and <= MaximumBaseMoveId)
                 .Where(key => referencedVariants.Contains(key.Variant))
                 .Where(key => timingRuntimeMoveIds.Contains(ToRuntimeMoveId(
                     key.MoveId,
@@ -631,7 +648,7 @@ internal static class ZaScriptedBossActionCatalog
             || timingRuntimeMoveIds is null
             ? Array.Empty<ZaScriptedBossMoveOptionRecord>()
             : battleMoveVariants
-                .Where(key => key.MoveId is >= 0 and <= MaximumBaseMoveId)
+                .Where(key => key.MoveId is > 0 and <= MaximumBaseMoveId)
                 .Where(key => availableCatalogVariants.Contains(key.Variant))
                 .Where(key => timingRuntimeMoveIds.Contains(ToRuntimeMoveId(
                     key.MoveId,
@@ -644,7 +661,7 @@ internal static class ZaScriptedBossActionCatalog
                     key.Variant,
                     labels.Move(key.MoveId),
                     ExperimentalCompatibilityState,
-                    CreateSelectorCompatibilities(key.MoveId, key.Variant)))
+                    CreateSelectorCompatibilities(key.MoveId, key.Variant, swingSpecies)))
                 .ToArray();
 
         return new ZaScriptedBossCatalogProjection(
@@ -654,7 +671,8 @@ internal static class ZaScriptedBossActionCatalog
                 baseSelectors,
                 battleMoveVariants,
                 timingRuntimeMoveIds,
-                availableCatalogVariants),
+                availableCatalogVariants,
+                swingSpecies),
             moveOptions,
             sourceFileCount,
             hasSelectorSource);
@@ -663,7 +681,7 @@ internal static class ZaScriptedBossActionCatalog
     public static IReadOnlyList<ZaScriptedBossProfileRecord> Project(ZaTextLabelLookup labels)
     {
         ArgumentNullException.ThrowIfNull(labels);
-        return Project(labels, null, null, null, null, new HashSet<int>());
+        return Project(labels, null, null, null, null, new HashSet<int>(), 0);
     }
 
     public static int ToRuntimeMoveId(int moveId)
@@ -771,7 +789,8 @@ internal static class ZaScriptedBossActionCatalog
         ZaBossMoveSelectorDocument? baseSelectors,
         IReadOnlySet<(int MoveId, int Variant)>? battleMoveVariants,
         IReadOnlySet<int>? timingRuntimeMoveIds,
-        IReadOnlySet<int> runtimeCatalogVariants)
+        IReadOnlySet<int> runtimeCatalogVariants,
+        int swingSpecies)
     {
         return Profiles
             .Select(profile =>
@@ -814,7 +833,8 @@ internal static class ZaScriptedBossActionCatalog
                             baseSelectors,
                             battleMoveVariants,
                             timingRuntimeMoveIds,
-                            runtimeCatalogVariants))
+                            runtimeCatalogVariants,
+                            swingSpecies))
                         .ToArray());
             })
             .ToArray();
@@ -828,7 +848,8 @@ internal static class ZaScriptedBossActionCatalog
         ZaBossMoveSelectorDocument? baseSelectors,
         IReadOnlySet<(int MoveId, int Variant)>? battleMoveVariants,
         IReadOnlySet<int>? timingRuntimeMoveIds,
-        IReadOnlySet<int> runtimeCatalogVariants)
+        IReadOnlySet<int> runtimeCatalogVariants,
+        int swingSpecies)
     {
         if (action.Kind == ScriptedMechanicKind)
         {
@@ -864,13 +885,16 @@ internal static class ZaScriptedBossActionCatalog
         var runtimeMoveId = selectorVerified
             ? activeRow!.RuntimeMoveId
             : (int?)null;
+        var selectedVariant = variant == BossMoveVariant && action.Kind == BattleMoveKind
+            && runtimeMoveId is >= 0 and <= MaximumBaseMoveId ? NormalMoveVariant : variant;
         var moveId = runtimeMoveId is not null
-            && TryGetBaseMoveId(runtimeMoveId.Value, variant, out var activeMoveId)
+            && TryGetBaseMoveId(runtimeMoveId.Value, selectedVariant, out var activeMoveId)
                 ? activeMoveId
                 : (int?)null;
         var runtimeState = selectorVerified
             ? CreateRuntimeState(
                 action,
+                selectedVariant,
                 moveId,
                 runtimeMoveId,
                 battleMoveVariants,
@@ -893,7 +917,9 @@ internal static class ZaScriptedBossActionCatalog
             ? new CompatibilityEvidence(NotApplicableCompatibilityState, Reason: null)
             : moveId is null
                 ? new CompatibilityEvidence(UnavailableCompatibilityState, Reason: null)
-                : ResolveCompatibility(action.SelectorActionId!.Value, moveId.Value, variant);
+                : selectedVariant != variant
+                    ? new CompatibilityEvidence(ExperimentalCompatibilityState, Reason: null)
+                    : ResolveCompatibility(action.SelectorActionId!.Value, moveId.Value, variant, swingSpecies);
 
         return new ZaScriptedBossActionRecord(
             action.Key,
@@ -1008,12 +1034,13 @@ internal static class ZaScriptedBossActionCatalog
 
     private static IReadOnlyList<ZaScriptedBossMoveCompatibilityRecord> CreateSelectorCompatibilities(
         int moveId,
-        int variant)
+        int variant,
+        int swingSpecies)
     {
         return OrderedSelectorIds
             .Select(selectorActionId =>
             {
-                var evidence = ResolveCompatibility(selectorActionId, moveId, variant);
+                var evidence = ResolveCompatibility(selectorActionId, moveId, variant, swingSpecies);
                 return new ZaScriptedBossMoveCompatibilityRecord(
                     selectorActionId,
                     evidence.State,
@@ -1034,7 +1061,8 @@ internal static class ZaScriptedBossActionCatalog
     private static CompatibilityEvidence ResolveCompatibility(
         int selectorActionId,
         int moveId,
-        int variant)
+        int variant,
+        int swingSpecies)
     {
         var owners = SelectorOwners.GetValueOrDefault(selectorActionId) ?? [];
         if (owners.Length == 0
@@ -1069,6 +1097,15 @@ internal static class ZaScriptedBossActionCatalog
             return knownIncompatible;
         }
 
+        // Only warn for moves where every verified vanilla damage launch
+        // requires an identity tag. Mixed timelines can still launch other hits.
+        if (variant == BossMoveVariant && owners.Any(owner =>
+            !HasVanillaDamageBranch(moveId, owner.Profile.SpeciesId)
+                && !(moveId == 693 && owner.Profile.SpeciesId == swingSpecies)))
+        {
+            return new CompatibilityEvidence(KnownIncompatibleCompatibilityState, "species-condition");
+        }
+
         return reviewedEvidence.All(evidence => string.Equals(
                 evidence?.State,
                 GameplayTestedCompatibilityState,
@@ -1077,8 +1114,22 @@ internal static class ZaScriptedBossActionCatalog
             : new CompatibilityEvidence(ExperimentalCompatibilityState, Reason: null);
     }
 
+    private static bool HasVanillaDamageBranch(int moveId, int speciesId) => moveId switch
+    {
+        57 or 86 => speciesId == 382,
+        58 => speciesId is 382 or 952,
+        126 or 670 or 815 => speciesId == 383,
+        304 or 434 or 800 => speciesId == 384,
+        403 => speciesId is 149 or 359 or 701,
+        555 => speciesId is 359 or 491,
+        616 => speciesId == 718,
+        693 => speciesId == 491,
+        _ => true,
+    };
+
     private static string CreateRuntimeState(
         ActionDefinition action,
+        int selectedVariant,
         int? moveId,
         int? runtimeMoveId,
         IReadOnlySet<(int MoveId, int Variant)>? battleMoveVariants,
@@ -1094,7 +1145,7 @@ internal static class ZaScriptedBossActionCatalog
             return UnavailableRuntimeState;
         }
 
-        var hasBattle = battleMoveVariants.Contains((moveId.Value, action.Variant!.Value));
+        var hasBattle = battleMoveVariants.Contains((moveId.Value, selectedVariant));
         var hasTiming = runtimeMoveId is not null
             && timingRuntimeMoveIds.Contains(runtimeMoveId.Value);
         if (action.Kind == MovementHelperKind)
