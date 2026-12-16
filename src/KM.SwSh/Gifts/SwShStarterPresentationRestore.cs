@@ -21,27 +21,16 @@ internal sealed partial class SwShStarterPresentation
             previous[script] = graph.ContainsKey(scripts[script])
                 ? SwShStarterPresentationScript.Read(Read(scripts[script]), script) : originals.ToArray();
         var owned = slots.Where(slot => previous.Any(mapping => mapping[slot] != originals[slot])).ToHashSet();
-        var textSources = new List<(string Path, string Language, IReadOnlyList<SwShGameTextLine> Names, bool Mum)>();
-        foreach (var language in SwShGameTextLanguage.SupportedMessageLanguages)
-            foreach (var mum in new[] { false, true })
+        var textSources = ReadDialogue().ToArray();
+        foreach (var text in textSources)
+            foreach (var row in text.Rows)
             {
-                var path = SwShGameTextLanguage.ScriptMessagePath(language, mum ? "main_event_0180.dat" : "main_event_0080.dat");
-                if (!graph.ContainsKey(path)) continue;
-                var names = SwShGameTextFile.Parse(Read(SwShGameTextLanguage.CommonMessagePath(language, "monsname.dat"))).Lines;
-                textSources.Add((path, language, names, mum));
-                var lines = SwShGameTextFile.Parse(Read(path)).Lines;
-                var vanilla = SwShGameTextFile.Parse(Read(path, true)).Lines;
-                if (lines.Count != vanilla.Count || lines.Count < (mum ? 11 : 15))
-                    throw new InvalidDataException("Starter dialogue has an unsupported line layout.");
-                foreach (var slot in slots)
-                {
-                    if (current[slot] == originals[slot] || current[slot].Species <= 0 || current[slot].Species >= names.Count) continue;
-                    var indexes = mum ? new[] { slot == 0 ? 2 : slot - 1, slot == 0 ? 10 : slot + 7 }
-                        : new[] { slot == 0 ? 5 : slot + 2, slot == 0 ? 14 : slot + 11 };
-                    if (indexes.Any(index => lines[index].Text != vanilla[index].Text
-                        && lines[index].Text == SwShStarterPresentationText.Create(language, names[current[slot].Species].Text,
-                            mum, !mum && index >= 12, vanilla[index].Text))) owned.Add(slot);
-                }
+                if (!slots.Contains(row.Slot) || owned.Contains(row.Slot)) continue;
+                var identity = current[row.Slot];
+                if (identity == originals[row.Slot] || identity.Species <= 0 || identity.Species >= text.Names.Count) continue;
+                var line = text.Source.Lines[row.Index].Text;
+                if (line != text.Vanilla.Lines[row.Index].Text && text.MatchesGenerated(row, identity, line))
+                    owned.Add(row.Slot);
             }
         // A gift table edited without companion output does not acquire scene ownership on restore.
         if (owned.Count == 0) return;
@@ -88,12 +77,13 @@ internal sealed partial class SwShStarterPresentation
             }
             if (changed) Outputs[PlacementPath] = pack.Write();
         }
-        foreach (var (path, language, names, mum) in textSources)
+        SwShStarterIdentity[][] known = [.. previous, current];
+        foreach (var text in textSources)
         {
-            var alreadyPlanned = Outputs.ContainsKey(path);
-            var source = Read(path);
-            WriteText(path, language, names, originals, [.. previous, current], mum, owned);
-            if (!alreadyPlanned && Outputs[path].AsSpan().SequenceEqual(source)) Outputs.Remove(path);
+            var alreadyPlanned = Outputs.ContainsKey(text.Path);
+            var source = Read(text.Path);
+            WriteText(text, originals, known, owned);
+            if (!alreadyPlanned && Outputs[text.Path].AsSpan().SequenceEqual(source)) Outputs.Remove(text.Path);
         }
     }
 }

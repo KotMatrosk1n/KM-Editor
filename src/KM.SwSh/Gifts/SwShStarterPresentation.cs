@@ -57,17 +57,10 @@ internal sealed partial class SwShStarterPresentation(OpenedProject project)
             pack.SetFileByName(members[area], member);
         }
         Outputs[PlacementPath] = pack.Write();
-        foreach (var language in SwShGameTextLanguage.SupportedMessageLanguages)
-        {
-            var selection = SwShGameTextLanguage.ScriptMessagePath(language, "main_event_0080.dat");
-            var mum = SwShGameTextLanguage.ScriptMessagePath(language, "main_event_0180.dat");
-            if (!graph.ContainsKey(selection) && !graph.ContainsKey(mum)) continue;
-            var names = SwShGameTextFile.Parse(Read(SwShGameTextLanguage.CommonMessagePath(language, "monsname.dat"))).Lines;
-            // Other surviving scripts and the effective gift table identify our generated wording
-            // even when a user deleted only one of the generated scene files.
-            WriteText(selection, language, names, values, [.. previous, currentValues], false, slots);
-            WriteText(mum, language, names, values, [.. previous, currentValues], true, slots);
-        }
+        // Surviving scripts and the gift table identify generated wording after partial deletion.
+        SwShStarterIdentity[][] known = [.. previous, currentValues];
+        foreach (var text in ReadDialogue())
+            WriteText(text, values, known, slots);
     }
 
     private void VerifyModels(SwShStarterIdentity[] values)
@@ -112,40 +105,57 @@ internal sealed partial class SwShStarterPresentation(OpenedProject project)
     private byte[] Resource(string path, SwShGfPackFile pack) => graph.ContainsKey("romfs/" + path)
         ? Read("romfs/" + path) : pack.GetFileByName(Path.GetFileName(path));
 
-    private void WriteText(string path, string language, IReadOnlyList<SwShGameTextLine> names,
-        SwShStarterIdentity[] values, SwShStarterIdentity[][] previous, bool mum, IReadOnlySet<int>? slots = null)
+    private IEnumerable<SwShStarterPresentationText> ReadDialogue()
     {
-        if (!graph.ContainsKey(path)) return;
-        var source = SwShGameTextFile.Parse(Read(path));
-        var vanilla = SwShGameTextFile.Parse(Read(path, true));
-        if (source.Lines.Count != vanilla.Lines.Count || source.Lines.Count < (mum ? 11 : 15))
-            throw new InvalidDataException("Starter dialogue has an unsupported line layout.");
-        var lines = source.Lines.ToArray();
-        for (var slot = 0; slot < 3; slot++)
+        SwShPersonalTable? personal = null;
+        SwShPersonalTable? basePersonal = null;
+        foreach (var language in SwShGameTextLanguage.SupportedMessageLanguages)
         {
-            if (slots is not null && !slots.Contains(slot)) continue;
-            var original = SwShStarterPresentationScript.Original[slot];
-            var positions = mum ? new[] { slot == 0 ? 2 : slot - 1, slot == 0 ? 10 : slot + 7 }
-                : new[] { slot == 0 ? 5 : slot + 2, slot == 0 ? 14 : slot + 11 };
-            foreach (var index in positions)
+            var files = SwShStarterPresentationText.Files(language).Where(file => graph.ContainsKey(file.Path)).ToArray();
+            if (files.Length == 0) continue;
+            var namesPath = SwShGameTextLanguage.CommonMessagePath(language, "monsname.dat");
+            var names = SwShGameTextFile.Parse(Read(namesPath)).Lines;
+            var baseNames = SwShGameTextFile.Parse(Read(namesPath, true)).Lines;
+            foreach (var (path, rows) in files)
             {
-                string Name(int species) => species > 0 && species < names.Count ? names[species].Text
-                    : throw new InvalidDataException("Starter species has no localized name.");
-                string Generated(SwShStarterIdentity identity) => identity == original ? vanilla.Lines[index].Text
-                    : SwShStarterPresentationText.Create(language, Name(identity.Species), mum, !mum && index >= 12, vanilla.Lines[index].Text);
-                var wanted = Generated(values[slot]);
-                var current = lines[index].Text;
-                if (current == wanted) continue;
-                if (current != vanilla.Lines[index].Text && !previous.Any(mapping => current == Generated(mapping[slot])))
+                var source = SwShGameTextFile.Parse(Read(path));
+                var vanilla = SwShGameTextFile.Parse(Read(path, true));
+                if (source.Lines.Count != vanilla.Lines.Count || rows.Any(row => row.Index >= source.Lines.Count))
+                    throw new InvalidDataException("Starter dialogue has an unsupported line layout.");
+                SwShStarterIntroduction? introduction = null;
+                if (rows.Any(row => row.Kind == SwShStarterPresentationText.Kind.Introduction))
                 {
-                    Diagnostics.Add(new(DiagnosticSeverity.Warning, "Custom starter dialogue was preserved. Review this line in Text if it names the previous Pokemon.", path,
-                        SwShGiftPokemonWorkflowService.GiftPokemonEditDomain, $"line:{index}") { Code = TextPreservedCode });
-                    continue;
+                    personal ??= SwShPersonalTable.Parse(Read(SwShPersonalTable.PersonalDataRelativePath));
+                    basePersonal ??= SwShPersonalTable.Parse(Read(SwShPersonalTable.PersonalDataRelativePath, true));
+                    var typesPath = SwShGameTextLanguage.CommonMessagePath(language, "typename.dat");
+                    introduction = new(language, personal, basePersonal, SwShGameTextFile.Parse(Read(typesPath)).Lines,
+                        SwShGameTextFile.Parse(Read(typesPath, true)).Lines);
                 }
-                lines[index] = lines[index] with { Text = wanted };
+                yield return new(path, language, source, vanilla, names, baseNames, rows, introduction);
             }
         }
-        Outputs[path] = source.WritePreserving(lines);
+    }
+
+    private void WriteText(SwShStarterPresentationText text, SwShStarterIdentity[] values,
+        SwShStarterIdentity[][] previous, IReadOnlySet<int>? slots)
+    {
+        var lines = text.Source.Lines.ToArray();
+        foreach (var row in text.Rows)
+        {
+            if (slots is not null && !slots.Contains(row.Slot)) continue;
+            var wanted = text.Generate(row, values[row.Slot]);
+            var current = lines[row.Index].Text;
+            if (current == wanted) continue;
+            if (current != text.Vanilla.Lines[row.Index].Text
+                && !previous.Any(mapping => text.MatchesGenerated(row, mapping[row.Slot], current)))
+            {
+                Diagnostics.Add(new(DiagnosticSeverity.Warning, "Custom starter dialogue was preserved. Review this line in Text if it names the previous Pokemon.", text.Path,
+                    SwShGiftPokemonWorkflowService.GiftPokemonEditDomain, $"line:{row.Index}") { Code = TextPreservedCode });
+                continue;
+            }
+            lines[row.Index] = lines[row.Index] with { Text = wanted };
+        }
+        Outputs[text.Path] = text.Source.WritePreserving(lines);
     }
 
     private byte[] Read(string path, bool vanilla = false)
