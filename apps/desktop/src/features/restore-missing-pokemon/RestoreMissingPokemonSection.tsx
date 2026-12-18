@@ -23,7 +23,7 @@ type Props = {
   workflow: RestorationWorkflow | null; paths: ProjectPaths; bridge: RestorationProjectBridgeApi; session: EditSession | null;
   isEditing: boolean; isEditStarting: boolean; isStaging: boolean; isLoading: boolean;
   onStartEditSession: () => void; onCancelEditSession: (discard: () => void) => void;
-  onStage: (selections: RestorationSelection[], checkIntegrity?: boolean) => Promise<boolean>;
+  onStage: (selections: RestorationSelection[], checkIntegrity?: boolean, acceptCurrentFiles?: boolean) => Promise<boolean>;
   onDirtyStateChange: (dirty: boolean) => void; onRefresh: () => void; panelOutput: WorkflowPanelOutput;
   desktopServices?: DesktopServices;
 };
@@ -294,6 +294,13 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
         <RestorationSourceFolders sources={sources} desktop={desktopServices} paths={paths} bridge={bridge} onChange={next => {
           setSources(next); if (!rememberRestorationSources(projectKey, next)) setError(t('restoration.sourcesSaveFailed'));
         }} />
+      </EditorWorkspaceSection>
+      <EditorWorkspaceSection id="tracking" label={t('restoration.tracking')}>
+        <p className="muted">{t('restoration.trackingHelp')}</p>
+        <button type="button" className="secondary-button" disabled={!canEdit || dirty || isStaging || removing !== null || pendingCount > 0}
+          onClick={() => { setError(null); void onStage([], false, true); }}>{t('restoration.acceptCurrentFiles')}</button>
+        {session?.pendingEdits.filter(edit => edit.recordId === 'accept-current-files').map(edit =>
+          <p key={edit.recordId} role="status">{edit.summary}</p>)}
       </EditorWorkspaceSection>
       {repairs.length ? <EditorWorkspaceSection id="repairs" label={t('restoration.integrityRepairs')}
         summary={repairStatus ? <span className="restoration-repair-warning">{t('restoration.integrityState.' + repairStatus)}</span> : undefined}>

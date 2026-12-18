@@ -81,6 +81,13 @@ public sealed record OutputMutation
         return mutation with { IsOwnershipUpdate = true };
     }
 
+    internal bool IsBaselineRefresh { get; private init; }
+
+    /// <summary>Record a provider-validated static baseline without acquiring file deletion rights.</summary>
+    public static OutputMutation AcceptReviewedBaseline(RelativeOutputPath path, ReadOnlyMemory<byte> content,
+        OutputFileState expectedState, IEnumerable<OwnedTarget> claims, string outputMode, OwnershipOwnerId actor) =>
+        RebindOwnership(path, content, expectedState, claims, outputMode, actor) with { IsBaselineRefresh = true };
+
     public RelativeOutputPath Path { get; }
 
     public ImmutableArray<byte> Postimage { get; }

@@ -384,6 +384,12 @@ public static class SwShChangePlanSourceGuard
             write.TargetRelativePath,
             normalizedSources,
             preserveExplicitSourceLayers);
+        // Any existing personal table can also carry a restoration state change.
+        // Review both layers so a stale anchor can be validated inside the snapshot.
+        if (write.TargetRelativePath == SwShRestorationComposer.PersonalPath
+            && normalizedSources.Any(s => s.RelativePath == write.TargetRelativePath && s.Layer == ProjectFileLayer.Layered)
+            && !normalizedSources.Any(s => s.RelativePath == write.TargetRelativePath && s.Layer == ProjectFileLayer.Base))
+            normalizedSources.Add(new(ProjectFileLayer.Base, write.TargetRelativePath));
         return write with { Sources = normalizedSources };
     }
 
@@ -1009,6 +1015,9 @@ public static class SwShChangePlanSourceGuard
                 .Select(file => NormalizeRelativePath(file.RelativePath))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var tracking = CurrentPlan.EffectivePendingEdits?.FirstOrDefault(SwShRestorationService.IsTrackingUpdate);
+            var refreshTables = new HashSet<string>(StringComparer.Ordinal);
+            OutputOwnershipInventorySnapshot? ownershipSnapshot = null;
             var captureCustomizations = !TryGetSnapshot(SourcePaths, out _) && RestorationView(SourcePaths) is null
                 && plannedTargets.Contains(SwShRestorationComposer.PersonalPath);
             if (captureCustomizations)
@@ -1035,8 +1044,35 @@ public static class SwShChangePlanSourceGuard
                         }
                         return null;
                     }
+                    const string personal = SwShRestorationComposer.PersonalPath;
+                    const string learnset = SwShRestorationComposer.LearnsetPath;
+                    var captureTargets = writtenTargets.ToHashSet(StringComparer.Ordinal);
+                    if (tracking is not null || originalState.Hash is not null)
+                    {
+                        ownershipSnapshot = OutputTransactionCoordinator.ForProject(SourcePaths)
+                            .GetOwnershipInventorySnapshotAsync().GetAwaiter().GetResult();
+                        foreach (var path in plannedTargets.Where(p => p is personal or learnset))
+                        {
+                            if (!initialSnapshotFileStates.TryGetValue(path, out var initial)) continue;
+                            var key = new RelativeOutputPath(path).CanonicalKey;
+                            var record = ownershipSnapshot.Inventory.Files.SingleOrDefault(f => f.Path.CanonicalKey == key);
+                            if (tracking is not null || record?.CurrentState != OutputFileState.Existing(initial.Fingerprint, initial.Length))
+                                refreshTables.Add(path);
+                        }
+                        if (refreshTables.Count > 0)
+                        {
+                            // Validate the live layout before indexing restored rows. An
+                            // unchanged anchor can still contain earlier customizations.
+                            if (!TryReadVerifiedBaseSource(personal, out var native))
+                                throw new InvalidDataException("Review personal_total.bin with its base dump. Use Restore Missing Pokémon > File tracking > Accept Current Files first.");
+                            SwShRestorationService.ValidateSharedTables(native,
+                                ReadOutput(personal) ?? throw new InvalidDataException("Missing personal table."),
+                                plannedTargets.Contains(learnset) ? ReadOutput(learnset) : null, currentState.State);
+                            captureTargets.UnionWith(refreshTables);
+                        }
+                    }
                     var captured = SwShRestorationCustomizations.Capture(SourcePaths, currentState,
-                        writtenTargets.ToHashSet(StringComparer.Ordinal), ReadOutput, ReadOriginal);
+                        captureTargets, ReadOutput, path => refreshTables.Contains(path) ? null : ReadOriginal(path));
                     if (captured.Hash != originalState.Hash)
                         RestorationTransition = new(originalState.Hash, captured.Hash!);
                     if (captured.Hash is not null)
@@ -1081,6 +1117,14 @@ public static class SwShChangePlanSourceGuard
                     finalSnapshotFileStates.GetValueOrDefault(relativePath)))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var reportedTargets = writtenTargets.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (tracking is not null)
+            {
+                if (changedTargets.Count != 0 || plannedTargets.Any(p => p is not
+                    (SwShRestorationComposer.PersonalPath or SwShRestorationComposer.LearnsetPath)))
+                    return result with { WrittenFiles = [], Diagnostics = [CreateStaleDiagnostic("", "Accepting current files cannot change gameplay data.")] };
+                refreshTables.UnionWith(plannedTargets);
+            }
+            changedTargets.UnionWith(refreshTables);
             if (RestorationTransition is not null)
             {
                 if (!plannedTargets.Contains(SwShRestorationComposer.PersonalPath) || !reportedTargets.Contains(SwShRestorationComposer.PersonalPath))
@@ -1133,12 +1177,11 @@ public static class SwShChangePlanSourceGuard
 
             var projectId = ProjectIdentity.FromPaths(SourcePaths);
             var outputCoordinator = OutputTransactionCoordinator.ForProject(SourcePaths);
-            OutputOwnershipInventorySnapshot? ownershipSnapshot = null;
             if (changedTargets.Count > 0)
             {
                 try
                 {
-                    ownershipSnapshot = outputCoordinator
+                    ownershipSnapshot ??= outputCoordinator
                         .GetOwnershipInventorySnapshotAsync()
                         .GetAwaiter()
                         .GetResult();
@@ -1160,6 +1203,8 @@ public static class SwShChangePlanSourceGuard
                 }
             }
 
+            if (tracking is not null && ownershipSnapshot?.Revision.Value != tracking.NewValue)
+                return result with { WrittenFiles = [], Diagnostics = [CreateStaleDiagnostic("", "Output tracking changed. Review current files again.")] };
             var ownershipByPath = ownershipSnapshot?.Inventory.Files.ToDictionary(
                 record => record.Path.CanonicalKey,
                 StringComparer.Ordinal);
@@ -1229,7 +1274,7 @@ public static class SwShChangePlanSourceGuard
                     IReadOnlyCollection<OwnedTarget> ownershipClaims = [ownership];
                     if (ownershipByPath is not null
                         && ownershipByPath.TryGetValue(path.CanonicalKey, out var recordedOwnership)
-                        && recordedOwnership.CurrentState == expectedPreimage)
+                        && (recordedOwnership.CurrentState == expectedPreimage || refreshTables.Contains(relativePath)))
                     {
                         existingOwnership = recordedOwnership;
                         if (!outputCoordinator.OwnershipScopeMatches(existingOwnership, projectId, GameFamily.SwordShield)
@@ -1281,7 +1326,7 @@ public static class SwShChangePlanSourceGuard
                         var content = File.ReadAllBytes(snapshotPath);
                         var isAnchor = relativePath == SwShRestorationComposer.PersonalPath;
                         var isAdopted = AdoptedRestorationFiles.Contains(relativePath);
-                        var unchanged = (isAnchor || isAdopted)
+                        var unchanged = (isAnchor || isAdopted || refreshTables.Contains(relativePath))
                             && expectedPreimage == OutputFileState.Existing(Convert.ToHexStringLower(SHA256.HashData(content)), content.LongLength);
                         if (!unchanged)
                         {
@@ -1298,6 +1343,10 @@ public static class SwShChangePlanSourceGuard
                                     mainBackup = before;
                             }
                             mutations.Add(OutputMutation.Write(path, content, expectedPreimage, ownershipClaims, ownershipActor: ownership.OwnerId));
+                        }
+                        else if (refreshTables.Contains(relativePath) && existingOwnership?.CurrentState != expectedPreimage)
+                        {
+                            mutations.Add(OutputMutation.AcceptReviewedBaseline(path, content, expectedPreimage, ownershipClaims, OutputMode, ownership.OwnerId));
                         }
                         else if (existingOwnership is null && (isAdopted || isAnchor && AdoptedRestorationFiles.Count > 0))
                         {
@@ -1515,7 +1564,7 @@ public static class SwShChangePlanSourceGuard
                     string.Empty,
                     outputResult.Outcome == OutputApplyOutcome.RecoveryRequired
                         ? "Verified output transaction requires recovery before another write can begin."
-                        : "Verified output transaction did not commit and all promoted targets were rolled back.") with
+                        : "Apply was rolled back. Refresh the project and review the current files before trying again.") with
                 {
                     Code = outputResult.Receipt.OutcomeCode,
                 });

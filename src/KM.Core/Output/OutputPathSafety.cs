@@ -171,6 +171,11 @@ internal sealed class OutputPathSafety
     {
         ArgumentNullException.ThrowIfNull(path);
         ValidatePortablePathIdentity(path);
+        return GetContainedTargetPath(path);
+    }
+
+    private string GetContainedTargetPath(RelativeOutputPath path)
+    {
         if (path.Value.Count(character => character == '/') >= OutputLimits.MaximumOutputPathDepth)
         {
             throw new OutputLimitExceededException("An output path exceeds the supported directory depth.");
@@ -274,6 +279,36 @@ internal sealed class OutputPathSafety
         var targetPath = ResolveTarget(path);
         ValidateDirectoryChain(Path.GetDirectoryName(targetPath)!, OutputRoot, allowMissingBoundary: true);
         ValidateFileDestination(targetPath);
+    }
+
+    // Inventory records are ordered by path. Share a single directory listing
+    // between adjacent siblings, never across inventory reads or live writes.
+    public void ValidateInventoryTargets(IEnumerable<RelativeOutputPath> targets)
+    {
+        string? listedDirectory = null;
+        ILookup<string, string>? names = null;
+        foreach (var path in targets)
+        {
+            var target = GetContainedTargetPath(path);
+            var directory = Path.GetDirectoryName(target)!;
+            ValidateDirectoryChain(directory, OutputRoot, allowMissingBoundary: true);
+            // GetFullPath can expand Windows short names. Check the original
+            // spelling of both the directory and the leaf against the listing.
+            var leafStart = path.Value.LastIndexOf('/') + 1;
+            var requestedDirectory = path.Value[..leafStart];
+            if (requestedDirectory != listedDirectory)
+            {
+                ValidatePortablePathIdentity(path, parentsOnly: true);
+                names = Directory.Exists(directory)
+                    ? EnumeratePortableNames(directory).ToLookup(PortableNameKey, StringComparer.Ordinal)
+                    : null;
+                listedDirectory = names is null ? null : requestedDirectory;
+            }
+
+            if (names is not null)
+                ValidatePortableChildIdentity(directory, path.Value[leafStart..], names);
+            ValidateFileDestination(target);
+        }
     }
 
     public void ValidateMetadataFile(string path)
@@ -1172,11 +1207,14 @@ internal sealed class OutputPathSafety
         }
     }
 
-    private void ValidatePortablePathIdentity(RelativeOutputPath path)
+    private void ValidatePortablePathIdentity(RelativeOutputPath path, bool parentsOnly = false)
     {
         var current = OutputRoot;
-        foreach (var segment in path.Value.Split('/'))
+        var segments = path.Value.Split('/');
+        var count = parentsOnly ? segments.Length - 1 : segments.Length;
+        for (var index = 0; index < count; index++)
         {
+            var segment = segments[index];
             if (!Directory.Exists(current))
             {
                 return;
@@ -1187,10 +1225,8 @@ internal sealed class OutputPathSafety
         }
     }
 
-    private static void ValidatePortableChildIdentity(string directory, string expectedName)
+    private static IEnumerable<string> EnumeratePortableNames(string directory)
     {
-        var expectedKey = PortableNameKey(expectedName);
-        var matches = 0;
         var inspected = 0;
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
         {
@@ -1201,8 +1237,20 @@ internal sealed class OutputPathSafety
             }
 
             inspected++;
-            var name = Path.GetFileName(entry);
-            if (!string.Equals(PortableNameKey(name), expectedKey, StringComparison.Ordinal))
+            yield return Path.GetFileName(entry);
+        }
+    }
+
+    private static void ValidatePortableChildIdentity(
+        string directory,
+        string expectedName,
+        ILookup<string, string>? names = null)
+    {
+        var expectedKey = PortableNameKey(expectedName);
+        var matches = 0;
+        foreach (var name in names?[expectedKey] ?? EnumeratePortableNames(directory))
+        {
+            if (names is null && !string.Equals(PortableNameKey(name), expectedKey, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -1234,17 +1282,9 @@ internal sealed class OutputPathSafety
     private static void ValidatePortableSiblingNames(string directory)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var inspected = 0;
-        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        foreach (var name in EnumeratePortableNames(directory))
         {
-            if (inspected == OutputLimits.MaximumInventoryDirectories)
-            {
-                throw new OutputLimitExceededException(
-                    "An output directory contains too many entries for portable path validation.");
-            }
-
-            inspected++;
-            if (!seen.Add(PortableNameKey(Path.GetFileName(entry))))
+            if (!seen.Add(PortableNameKey(name)))
             {
                 throw new OutputPathSecurityException();
             }

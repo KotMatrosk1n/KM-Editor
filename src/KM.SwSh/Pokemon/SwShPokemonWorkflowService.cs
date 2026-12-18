@@ -398,12 +398,24 @@ public sealed class SwShPokemonWorkflowService
         memoryCache.Clear();
     }
 
-    internal SwShPokemonWorkflow LoadForEditing(OpenedProject project, IReadOnlySet<int> personalIds)
-        => LoadUncached(project, personalIds);
-
-    private SwShPokemonWorkflow LoadUncached(OpenedProject project, IReadOnlySet<int>? personalIds = null)
+    internal SwShPokemonWorkflow LoadForEditing(OpenedProject project, IReadOnlySet<int> personalIds, int? syncBaseFor = null)
     {
+        if (syncBaseFor is not { } target || maximumRecordCount is not null)
+            return LoadUncached(project, personalIds);
 
+        // Use the same live form mapping for dependency selection and row display.
+        var catalog = SwShEffectivePokemonCatalog.LoadForBrowsing(project.Paths);
+        if (catalog.Entries.FirstOrDefault(e => e.PersonalId == target)?.Identity is { } mega
+            && SwShMegaLearnsetSync.BaseForm(mega.Species, mega.Form) is { } form
+            && catalog.Entries.FirstOrDefault(e => e.Identity == new SwShPokemonIdentity(mega.Species, form)) is { } source)
+            personalIds = personalIds.Append(source.PersonalId).ToHashSet();
+
+        return LoadUncached(project, personalIds, catalog);
+    }
+
+    private SwShPokemonWorkflow LoadUncached(OpenedProject project, IReadOnlySet<int>? personalIds = null,
+        SwShEffectivePokemonCatalog? catalog = null)
+    {
         var summary = CreateSummary(project) with
         {
             IsPartial = personalIds is not null,
@@ -538,7 +550,7 @@ public sealed class SwShPokemonWorkflowService
                 presentSpeciesIds);
             var provenance = CreateProvenance(personalSource.GraphEntry);
             var formOwners = CreateFormOwnerLookup(personalTable.Records, diagnostics);
-            var catalog = maximumRecordCount is null ? SwShEffectivePokemonCatalog.LoadForBrowsing(project.Paths) : null;
+            catalog ??= maximumRecordCount is null ? SwShEffectivePokemonCatalog.LoadForBrowsing(project.Paths) : null;
             var available = catalog is { Available: true } ? catalog.Entries
                 .Where(e => e.Capabilities.HasFlag(SwShPokemonCapability.Assignment)).Select(e => e.PersonalId).ToHashSet() : null;
             var restoredAssets = catalog is not null ? catalog.Entries

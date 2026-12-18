@@ -1885,6 +1885,7 @@ public sealed partial class OutputTransactionCoordinator
             // and publication still verify the actual expected preimage.
             if (hasOwnedRecord
                 && mutation.Kind == OutputMutationKind.Write
+                && !mutation.IsOwnershipUpdate
                 && (!mutation.ExpectedPreimage.Exists
                     || owned!.RuntimeMutableDescriptor is null
                     && mutation.RuntimeMutableDescriptor is null
@@ -1903,7 +1904,22 @@ public sealed partial class OutputTransactionCoordinator
                     || !HasWholeFileOwnership(mutation.OwnershipClaims)
                     || !plan.Origins.Any(origin => origin.Kind == OutputApplyOriginKind.Workflow && origin.Id == registrationActor.Value)))
                 throw new OutputOwnershipConflictException(mutation.Path);
-            if (mutation.IsOwnershipUpdate && (!hasOwnedRecord || owned!.RuntimeMutableDescriptor is not null
+            if (mutation.IsBaselineRefresh)
+            {
+                // Reconciliation is bound to the inventory and bytes the provider reviewed.
+                // It cannot replace another actor's claims or confer creator provenance.
+                if (plan.OwnershipInventoryRevision is null
+                    || mutation.OwnershipClaims.Any(OutputCreatorProvenance.IsClaim)
+                    || !HasWholeFileOwnership(mutation.OwnershipClaims)
+                    || mutation.OwnershipClaims.Any(c => c.OwnerId != mutation.OwnershipActor)
+                    || hasOwnedRecord && (owned!.RuntimeMutableDescriptor is not null
+                        || owned.OutputMode != plan.OutputMode
+                        || owned.Claims.Any(c => c.OwnerId != mutation.OwnershipActor)
+                        || owned.CurrentState == mutation.ExpectedPreimage))
+                    throw new OutputOwnershipConflictException(mutation.Path);
+            }
+            else if (mutation.IsOwnershipUpdate && (!hasOwnedRecord
+                || owned!.CurrentState != mutation.ExpectedPreimage || owned!.RuntimeMutableDescriptor is not null
                 || OwnershipClaimsMatchExactly(owned.Claims, mutation.OwnershipClaims)))
                 throw new OutputOwnershipConflictException(mutation.Path);
             if (mutation.LegacyAdoptionDeleteAuthority is { } legacyAdoption)
@@ -2224,12 +2240,10 @@ public sealed partial class OutputTransactionCoordinator
                     await metadata.WriteJsonAtomicAsync(journalPath, journal, CancellationToken.None).ConfigureAwait(false);
                 }
 
-                await CommitTargetEntryAsync(
-                        entry,
-                        index,
-                        stageDirectory,
-                        captureDirectory)
-                    .ConfigureAwait(false);
+                // Metadata-only entries retain their staged copy and backup through
+                // finalization. Never move the reviewed original out of the output.
+                if (!IsMetadataOnly(entry))
+                    await CommitTargetEntryAsync(entry, index, stageDirectory, captureDirectory).ConfigureAwait(false);
 
                 var postCommitState = await ComputeTargetStateAsync(entry.Path, CancellationToken.None).ConfigureAwait(false);
                 if (postCommitState != entry.Postimage)
@@ -2302,6 +2316,9 @@ public sealed partial class OutputTransactionCoordinator
             }
         }
     }
+
+    private static bool IsMetadataOnly(OutputJournalEntry entry) =>
+        entry.OwnershipUpdateActor is not null || entry.VerifiedRegistrationActor is not null;
 
     private async Task CommitTargetEntryAsync(
         OutputJournalEntry entry,
@@ -2617,6 +2634,9 @@ public sealed partial class OutputTransactionCoordinator
         string transactionDirectory,
         string journalPath)
     {
+        // Load ownership before taking the final fingerprints so a slow inventory
+        // read cannot separate file verification from publication.
+        var inventory = await ReadInventoryAsync(CancellationToken.None).ConfigureAwait(false);
         var finalizedEntries = journal.Entries.ToBuilder();
         for (var index = 0; index < journal.Entries.Length; index++)
         {
@@ -2625,6 +2645,12 @@ public sealed partial class OutputTransactionCoordinator
             if (current == entry.Postimage)
             {
                 continue;
+            }
+
+            if (journal.Phase == OutputTransactionPhase.Committing && IsMetadataOnly(entry))
+            {
+                return await RollBackAsync(journal, transactionDirectory, journalPath, OutputOutcomeCodes.PostimageChanged)
+                    .ConfigureAwait(false);
             }
 
             if (entry.Kind != OutputMutationKind.Write
@@ -2680,13 +2706,15 @@ public sealed partial class OutputTransactionCoordinator
         await metadata.WriteJsonAtomicAsync(journalPath, journal, CancellationToken.None).ConfigureAwait(false);
 
         var completedAtUtc = DateTimeOffset.UtcNow;
-        var inventory = await ReadInventoryAsync(CancellationToken.None).ConfigureAwait(false);
         var updatedInventory = BuildUpdatedInventory(
             inventory,
             journal,
             completedAtUtc,
             journal.CreatedDirectories);
-        await WriteInventoryAsync(updatedInventory, CancellationToken.None).ConfigureAwait(false);
+        // BuildUpdatedInventory records the postimages verified above. Compare the
+        // published document with those exact bytes before retiring the backups.
+        await WriteInventoryAsync(updatedInventory, CancellationToken.None, verifyPublication: true)
+            .ConfigureAwait(false);
 
         var receipt = BuildReceipt(journal, OutputApplyOutcome.Committed, completedAtUtc, outcomeCode: null);
         await AppendHistoryAsync(receipt, CancellationToken.None).ConfigureAwait(false);
@@ -2978,6 +3006,21 @@ public sealed partial class OutputTransactionCoordinator
             StringComparison.Ordinal);
     }
 
+    // Publishing a write consumes its staged file. An intact stage with no capture
+    // or discard proves the target was left alone, even if another writer changed it.
+    private async Task<bool> HasIntactStageAsync(OutputJournalEntry entry, string transactionDirectory)
+    {
+        if (entry.Kind != OutputMutationKind.Write || entry.StageFileName is null)
+            return false;
+
+        var stageDirectory = paths.GetContainedMetadataPath(transactionDirectory, "stage");
+        var stagePath = paths.GetContainedMetadataPath(stageDirectory, entry.StageFileName);
+        paths.ValidateMetadataFile(stagePath);
+        var staged = await ComputeFileStateAsync(stagePath, options.MaximumWriteBytesPerMutation, CancellationToken.None)
+            .ConfigureAwait(false);
+        return staged == entry.Postimage;
+    }
+
     private async Task<OutputApplyResult> RollBackAsync(
         OutputTransactionJournal journal,
         string transactionDirectory,
@@ -3015,6 +3058,10 @@ public sealed partial class OutputTransactionCoordinator
                         options.MaximumFingerprintFileBytes,
                         CancellationToken.None)
                     .ConfigureAwait(false);
+                if (current != entry.Preimage && !captured.Exists && !File.Exists(discardPath)
+                    && await HasIntactStageAsync(entry, transactionDirectory).ConfigureAwait(false))
+                    continue;
+
                 if (File.Exists(discardPath)
                     || (current != entry.Preimage
                         && !(entry.Preimage.Exists
@@ -3061,6 +3108,16 @@ public sealed partial class OutputTransactionCoordinator
             {
                 var entry = journal.Entries[index];
                 var current = await ComputeTargetStateAsync(entry.Path, CancellationToken.None).ConfigureAwait(false);
+
+                if (IsMetadataOnly(entry) && await HasIntactStageAsync(entry, transactionDirectory).ConfigureAwait(false))
+                {
+                    var capturePath = paths.GetContainedMetadataPath(captureDirectory, $"{index:D6}.capture.bin");
+                    var discardPath = paths.GetContainedMetadataPath(discardDirectory, $"{index:D6}.discard.bin");
+                    paths.ValidateMetadataFile(capturePath);
+                    paths.ValidateMetadataFile(discardPath);
+                    if (!File.Exists(capturePath) && !File.Exists(discardPath))
+                        continue;
+                }
 
                 string? backupPath = null;
                 if (entry.Preimage.Exists && current != entry.Preimage)
@@ -3426,14 +3483,21 @@ public sealed partial class OutputTransactionCoordinator
                 .ConfigureAwait(false);
             currentStates.Add(discarded);
 
+            var untouchedWrite = entry.Kind == OutputMutationKind.Write && staged == entry.Postimage
+                && !captured.Exists && !discarded.Exists && (!wasPublished || IsMetadataOnly(entry));
             var stageIsExpected = entry.Kind == OutputMutationKind.Write
                 ? wasPublished
-                    ? !staged.Exists
+                    ? !staged.Exists || untouchedWrite
                     : staged == entry.Postimage
                 : !staged.Exists;
             var captureIsExpectedPreimage = captured == entry.Preimage && entry.Preimage.Exists;
             var knownState = false;
-            if (!wasPublished)
+            if (untouchedWrite && current is not null && current != entry.Preimage)
+            {
+                knownState = true;
+                allPostimages = false;
+            }
+            else if (!wasPublished)
             {
                 allPostimages = false;
                 knownState = stageIsExpected
@@ -4273,10 +4337,7 @@ public sealed partial class OutputTransactionCoordinator
 
     private void ValidateInventoryPaths(OutputOwnershipInventory inventory)
     {
-        foreach (var record in inventory.Files)
-        {
-            paths.ValidateTarget(record.Path);
-        }
+        paths.ValidateInventoryTargets(inventory.Files.Select(record => record.Path));
 
         foreach (var directory in inventory.CreatedDirectories)
         {
@@ -4403,10 +4464,11 @@ public sealed partial class OutputTransactionCoordinator
 
     private Task WriteInventoryAsync(
         OutputOwnershipInventory inventory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifyPublication = false)
     {
         var path = paths.GetContainedMetadataPath(paths.MetadataRoot, "ownership.json");
-        return metadata.WriteJsonAtomicAsync(path, inventory, cancellationToken);
+        return metadata.WriteJsonAtomicAsync(path, inventory, cancellationToken, verifyPublication);
     }
 
     private async Task<OutputApplyHistoryDocument> ReadHistoryAsync(CancellationToken cancellationToken)

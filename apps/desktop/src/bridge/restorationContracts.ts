@@ -37,6 +37,7 @@ export const stageRestorationRequestSchema = z.union([
   z.strictObject({ ...restorationStageFields, selections: z.array(z.strictObject(restorationSelectionFields)).max(1020) }),
   z.strictObject({ ...restorationStageFields, repairAudio: z.literal(true) }),
   z.strictObject({ ...restorationStageFields, checkIntegrity: z.literal(true) }),
+  z.strictObject({ ...restorationStageFields, acceptCurrentFiles: z.literal(true) }),
 ]);
 export const stageRestorationResponseSchema = z.strictObject({ workflow: restorationWorkflowSchema, session: editSessionSchema,
   diagnostics: z.array(apiDiagnosticSchema), audioRepairUpToDate: z.boolean().default(false) });

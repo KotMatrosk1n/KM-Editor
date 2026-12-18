@@ -10423,7 +10423,7 @@ export function App({
       () => bridge.loadRestoration({ paths: createProjectPaths(draftPaths), session: useWorkbenchStore.getState().editSession }),
       response => setRestorationWorkflow(response.workflow), () => generation === restorationGenerationRef.current);
   };
-  const handleStageRestoration = async (selections: RestorationSelection[], checkIntegrity = false) => {
+  const handleStageRestoration = async (selections: RestorationSelection[], checkIntegrity = false, acceptCurrentFiles = false) => {
     const activeSession = getEditSessionForSection('restoreMissingPokemon');
     if (!activeSession) return false;
     let accepted = false; restorationGenerationRef.current += 1; setIsRestorationStaging(true);
@@ -10436,7 +10436,8 @@ export function App({
         const subject = entry?.formLabel ? t(`restoration.form.${entry.formLabel}`, { name: entry.name }) : entry?.name;
         reportProgress({ subject });
         const request = { paths: createProjectPaths(draftPaths), session };
-        const response = await bridge.stageRestoration(checkIntegrity ? { ...request, checkIntegrity: true } : { ...request, selections }, progress => {
+        const response = await bridge.stageRestoration(acceptCurrentFiles ? { ...request, acceptCurrentFiles: true }
+          : checkIntegrity ? { ...request, checkIntegrity: true } : { ...request, selections }, progress => {
           if (progress.phase === 'staging') {
             reportProgress({ completed: progress.completed, total: progress.total });
           } else {
@@ -10444,8 +10445,9 @@ export function App({
           }
         });
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
-        const matches = response.session.sessionId === activeSession.sessionId && (checkIntegrity
-          || selections.every(selection => response.workflow.entries.some(entry => entry.definitionId === selection.definitionId
+        const matches = response.session.sessionId === activeSession.sessionId && (acceptCurrentFiles
+          ? response.session.pendingEdits.some(edit => edit.recordId === 'accept-current-files')
+          : checkIntegrity || selections.every(selection => response.workflow.entries.some(entry => entry.definitionId === selection.definitionId
             && entry.staged && entry.selected === selection.enabled
             && (selection.removeAssets ? entry.removalStaged : !entry.removalStaged && entry.preparedHash === selection.preparedHash))));
         const didSucceed = matches && !diagnostics.some(d => d.severity === 'error');
