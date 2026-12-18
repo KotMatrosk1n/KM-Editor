@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.move-filter-count {
+  min-width: 1.4em;
+  padding: 0.1em 0.35em;
+  border-radius: 1em;
+  background: rgb(var(--color-accent-rgb) / 18%);
+  color: var(--color-text);
+  font-weight: 800;
+}
+
+.km-modal.move-filter-dialog {
+  width: min(39rem, 100%);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.move-filter-dialog > header,
+.move-filter-summary,
+.move-filter-toggles,
+.move-filter-toggles label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.move-filter-dialog > header > svg,
+.move-filter-summary strong {
+  color: var(--color-gold);
+}
+
+.move-filter-dialog > header h2 {
+  flex: 1;
+  font-size: 1.15rem;
+}
+
+.move-filter-dialog > header > svg,
+.move-filter-toggles input {
+  flex: none;
+}
+
+.move-filter-toggles {
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  padding-block: 0.85rem;
+  border-block: 1px solid var(--color-border);
+}
+
+.move-filter-toggles label {
+  color: var(--color-text);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.move-filter-toggles input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.move-filter-choices {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.move-filter-ranges {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.move-filter-ranges > div {
+  display: grid;
+  grid-template-columns: 1.25fr repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.move-filter-ranges > div:first-child {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.move-filter-ranges input {
+  width: 100%;
+}
+
+.move-filter-summary {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.9rem;
+  font-size: 0.9rem;
+}
+
+.move-filter-dialog > [data-editor-portal-host] {
+  display: contents;
+}
+
+.move-filter-empty {
+  margin: 0;
+  padding-block: 0.6rem;
+  color: var(--color-text-muted);
+}

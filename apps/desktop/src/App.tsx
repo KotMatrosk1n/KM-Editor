@@ -7,6 +7,8 @@ import { LearnsetClipboardActions } from './features/pokemon/LearnsetClipboardAc
 import { InteractiveTableRow, VirtualTableBody } from './components/VirtualTable';
 import { EditorLayoutScope, RecordEditorWorkspace, EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, SectionedEditorWorkspace } from './components/SectionedEditorWorkspace';
 import { MoveBossHitBehavior, MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
+import { MoveFilterButton } from './features/moves/MoveFilterButton';
+import { emptyMoveFilters, getMoveFilterRows, matchesMoveFilters, moveFilterCount } from './features/moves/moveFilters';
 import { EditorDetailGroup, EditorDetailValue, PokemonDetailsStats, EditorFieldGroup } from './components/EditorRecordDetails';
 import { EditorRecordTable } from './components/EditorRecordTable';
 import { SpeciesDataMatrix, useSpeciesFieldFinder } from './components/SpeciesDataMatrix';
@@ -21320,6 +21322,9 @@ export function App({
               <WorkflowLoadingPanel label="Moves" />
             ) : (
               <MovesSection
+                key={`${activeProjectId}:${selectedGame}`}
+                onFilterChange={commit => void commitOrdinaryEditorSearch('moves', commit)}
+                runtimeGame={isPokemonLegendsZAProject}
                 ordinaryDraftProject={ordinaryDraftProjectContext}
                 baselineValuesByMoveId={
                   moveEditBaselineValuesRef.current?.sessionId ===
@@ -28837,11 +28842,13 @@ function MovesSection({
   isEditStarting,
   isMoveUpdating,
   ordinaryDraftProject,
+  onFilterChange,
   onSearchChange,
   onSelectMove,
   onStartEditSession,
   onStageMoveVanilla,
   onUpdateMoveFields,
+  runtimeGame,
   searchText,
   selectedMoveId,
   workflow
@@ -28851,6 +28858,7 @@ function MovesSection({
   isEditStarting: boolean;
   isMoveUpdating: boolean;
   ordinaryDraftProject: OrdinaryDraftProjectContext | null;
+  onFilterChange: (commit: () => void) => void;
   onSearchChange: (searchText: string) => void;
   onSelectMove: (moveId: number | null) => void;
   onStartEditSession: () => void;
@@ -28859,29 +28867,44 @@ function MovesSection({
     moveId: number,
     changes: Array<{ field: string; value: string }>
   ) => Promise<boolean>;
+  runtimeGame: boolean;
   searchText: string;
   selectedMoveId: number | null;
   workflow: MovesWorkflow | null;
 }) {
   const { t, translateLiteral } = useLocalization();
   const [runtimeVariantByMoveId, setRuntimeVariantByMoveId] = useState<Record<string, number>>({});
+  const [filters, setFilters] = useState(emptyMoveFilters);
+  const filtering = moveFilterCount(filters) > 0;
   const moves = workflow?.moves ?? [];
   const scriptedBosses = workflow?.scriptedBosses ?? [];
-  const filteredMoves = useMemo(
+  const searchedMoves = useMemo(
     () => filterMoves(moves, searchText, scriptedBosses, t),
     [moves, scriptedBosses, searchText, t]
   );
+  const filterRows = useMemo(
+    () => getMoveFilterRows(moves, runtimeGame, workflow?.editableFields ?? [], runtimeVariantByMoveId),
+    [moves, runtimeGame, runtimeVariantByMoveId, workflow?.editableFields]
+  );
+  const allRows = useMemo(() => Array.from(filterRows.values()), [filterRows]);
+  const searchedRows = useMemo(
+    () => searchedMoves.map(move => filterRows.get(move.moveId)!),
+    [filterRows, searchedMoves]
+  );
+  const filteredMoves = useMemo(
+    () => filtering ? searchedMoves.filter(move => matchesMoveFilters(filterRows.get(move.moveId)!, filters)) : searchedMoves,
+    [filtering, filterRows, filters, searchedMoves]
+  );
   const selectedMove = useMemo(
     () =>
-      moves.find((candidate) => candidate.moveId === selectedMoveId) ??
+      (filtering ? filteredMoves : moves).find((candidate) => candidate.moveId === selectedMoveId) ??
       filteredMoves[0] ??
       null,
-    [filteredMoves, moves, selectedMoveId]
+    [filteredMoves, filtering, moves, selectedMoveId]
   );
   const canEditMoves = workflow?.summary.availability === 'available';
   const [flagRequest, setFlagRequest] = useState<{ sectionId: string }>();
   const pendingMoveIds = useMemo(() => getPendingMoveIds(editSession), [editSession]);
-  const usesRuntimeMoveData = moves.some((move) => move.hasRuntimeData);
   const selectedRuntimeVariant = selectedMove
     ? resolveMoveRuntimeVariant(
         selectedMove,
@@ -28907,8 +28930,8 @@ function MovesSection({
         value={workflow ? workflow.stats.totalMoveCount.toString() : '0'}
       />
       <Metric
-        label="Enabled"
-        value={workflow ? workflow.stats.enabledMoveCount.toString() : '0'}
+        label="Available"
+        value={allRows.filter(row => row.available).length.toString()}
       />
       <Metric
         label="Active flags"
@@ -28919,7 +28942,15 @@ function MovesSection({
 
   const editorHeader = workflow ? (
     <EditorSessionBar
-      canEdit={canEditMoves && selectedMove !== null}
+      canEdit={canEditMoves && moves.length > 0}
+      leadingAction={<MoveFilterButton
+        mode={runtimeGame ? 'za' : 'standard'}
+        filters={filters}
+        disabled={isMoveUpdating || isEditStarting}
+        rows={allRows}
+        searchResults={searchedRows}
+        onApply={next => onFilterChange(() => setFilters(next))}
+      />}
       isEditing={editSession !== null}
       isStarting={isEditStarting}
       label="Moves"
@@ -28950,30 +28981,16 @@ function MovesSection({
                 <span role="columnheader">Category</span>
                 <span role="columnheader">Power</span>
                 <span role="columnheader">Acc</span>
-                <span role="columnheader">{usesRuntimeMoveData ? 'Cooldown' : 'PP'}</span>
+                <span role="columnheader">{runtimeGame ? 'Cooldown' : 'PP'}</span>
                 <span role="columnheader">Flags</span>
               </div>
               <VirtualTableBody
                 getKey={(move) => move.moveId}
                 items={filteredMoves}
+                resetKey={JSON.stringify([searchText, filters])}
                 renderRow={(move) => {
                   const isSelected = selectedMove?.moveId === move.moveId;
-                  const runtimeVariant = move.hasRuntimeData
-                    ? resolveMoveRuntimeVariant(
-                        move,
-                        isSelected ? runtimeVariantByMoveId[move.moveId.toString()] : undefined
-                      )
-                    : null;
-                  const runtimeView = move.hasRuntimeData
-                    ? getMoveRuntimeView(move, runtimeVariant)
-                    : null;
-                  const flagCount = move.hasRuntimeData
-                    ? workflow.editableFields.filter(field =>
-                        field.field.startsWith('battle.' + runtimeVariant + '.') &&
-                        getMoveEditableFieldGroup(field) === 'Runtime Flags' &&
-                        getEditableMoveFieldValue(move, field.field) === 1
-                      ).length
-                    : move.flags.filter(flag => flag.enabled).length;
+                  const row = filterRows.get(move.moveId)!;
 
                   return (
                     <InteractiveTableRow
@@ -28986,41 +29003,17 @@ function MovesSection({
                     >
                       <span role="cell">{move.moveId}</span>
                       <span role="cell">{move.name}</span>
+                      <span role="cell">{row.type ?? t('moves.inspector.missingBattleRow')}</span>
+                      <span role="cell">{row.category ?? t('moves.inspector.missingBattleRow')}</span>
+                      <span role="cell">{move.hasRuntimeData ? row.power ?? '-' : formatMovePower(move.power)}</span>
                       <span role="cell">
                         {move.hasRuntimeData
-                          ? runtimeView?.battleRow?.typeName ??
-                            t('moves.inspector.missingBattleRow')
-                          : move.typeName}
-                      </span>
-                      <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.battleRow?.damageTypeName ??
-                            t('moves.inspector.missingBattleRow')
-                          : move.categoryName}
-                      </span>
-                      <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.battleRow
-                            ? runtimeView.battleRow.power
-                            : '-'
-                          : formatMovePower(move.power)}
-                      </span>
-                      <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.timingRow
-                            ? `${runtimeView.timingRow.hitPercent}%`
-                            : '-'
+                          ? row.accuracy === undefined ? '-' : `${row.accuracy}%`
                           : translateLiteral(formatMoveAccuracy(move.accuracy))}
                       </span>
+                      <span role="cell">{row.cost === undefined ? '-' : runtimeGame ? `${row.cost}s` : row.cost}</span>
                       <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.timingRow
-                            ? `${runtimeView.timingRow.cooldown}s`
-                            : '-'
-                          : move.pp}
-                      </span>
-                      <span role="cell">
-                        <MoveFlagCount count={flagCount} name={move.name} onOpen={() => {
+                        <MoveFlagCount count={row.flags.length} name={move.name} onOpen={() => {
                           onSelectMove(move.moveId);
                           setFlagRequest({ sectionId: 'flags' });
                         }} />
@@ -29029,6 +29022,7 @@ function MovesSection({
                   );
                 }}
               />
+              {filteredMoves.length === 0 && <p className="move-filter-empty" role="status">{t('moves.filter.empty')}</p>}
             </div>
             }
               baselineValues={
@@ -29044,7 +29038,10 @@ function MovesSection({
               move={selectedMove}
               moves={moves}
               ordinaryDraftProject={ordinaryDraftProject}
-              onSelectMove={onSelectMove}
+              onSelectMove={id => {
+                if (filtering && !filteredMoves.some(move => move.moveId === id)) setFilters(emptyMoveFilters);
+                onSelectMove(id);
+              }}
               onStageMoveVanilla={onStageMoveVanilla}
               onSelectRuntimeVariant={(variant) => {
                 if (!selectedMove) {
@@ -30422,13 +30419,14 @@ function SelectedMovePanel({
     }
   }
 
-  const sessionActions = editSession && move ? (
+  const sessionActions = editSession ? (
     <EditorSessionBarActions>
       <button
         aria-busy={isMoveUpdating || undefined}
         className="primary-button"
         disabled={!canSaveMoveDrafts}
         onClick={async () => {
+          if (!move) return;
           const fieldsBeforeStage = moveDraftPayload.fields;
           const sourceMutation = await runSessionLocalEditorSourceMutation({
             binding: moveDraftBinding,
@@ -30528,13 +30526,6 @@ function SelectedMovePanel({
               : []
           }
         />
-        {editSession && !move ? (
-          <EmptySelectionEditorSessionActions
-            isBusy={isMoveUpdating}
-            onCancel={() => cancelActiveEditSession(() => setMoveDraftsByMoveId({}))}
-            summary="No move selected."
-          />
-        ) : null}
         <PublishedInlineEditorError
           domain="workflow.moves"
           message={moveSourceMutationError}
