@@ -14,6 +14,9 @@ import { getWorkbenchCapabilityRegistration } from '../../workbench/capabilityRe
 import { workbenchSectionLocalization } from '../../workbench/sectionLocalization';
 import { PlaBattleWorkspace, type PlaPokemonPreview } from './PlaBattleWorkspace';
 import { PlaDataWorkspace } from './PlaDataWorkspace';
+import { MoveFilterButton } from '../moves/MoveFilterButton';
+import { emptyMoveFilters } from '../moves/moveFilters';
+import { filterPlaMoves, loadPlaMoves } from './plaMoveFilters';
 import { PlaEconomyWorkspace, isPlaEconomyKind } from './PlaEconomyWorkspace';
 import { PlaWildWorkspace, isPlaWildKind } from './PlaWildWorkspace';
 import { PlaRulesWorkspace } from './PlaRulesWorkspace';
@@ -55,6 +58,7 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
   const publishedSelection = useRef<string | null>(null);
   const [query, setQuery] = useCoalescedTextInputState();
   const [offset, setOffset] = useState(0);
+  const [moveFilters, setMoveFilters] = useState(emptyMoveFilters);
   const [textFile, setTextFile] = useState<string | null>(null);
   const [messageLanguage, setMessageLanguage] = useState(() => ({ es: 'Spanish', fr: 'French', de: 'German', zh: 'Simp_Chinese' })[paths.gameTextLanguage as 'es' | 'fr' | 'de' | 'zh'] ?? 'English');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -65,6 +69,7 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
   useEffect(() => {
     if (!navigationTarget || navigationTarget.section !== section) return;
     const options = plaLocationLoadOptions(navigationTarget);
+    if (section === 'moves') setMoveFilters(emptyMoveFilters);
     setEconomyTab(navigationTarget.kind); setSelectedId(navigationTarget.id); setOffset(0); setQuery(navigationTarget.id);
     if (options.messageLanguage !== undefined) { setMessageLanguage(options.messageLanguage); setTextFile(options.textFile); }
   }, [navigationTarget, section]);
@@ -77,7 +82,9 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const searchQuery = ['encounters', 'spawns', 'outbreaks', 'massiveOutbreaks', 'outbreakEncounters', 'distortionEncounters', 'distortionSpawns', 'distortionItems'].includes(kind)
     ? plaAreaQuery(t, query) : query;
-  const requestKey = JSON.stringify({ paths, session: session?.pendingEdits.length ? session : null, kind, query: searchQuery, offset, textFile, messageLanguage: kind === 'text' ? messageLanguage : null, refresh, cacheRevision });
+  const requestKey = JSON.stringify({ paths, session: session?.pendingEdits.length ? session : null, kind,
+    query: kind === 'moves' ? '' : searchQuery, offset: kind === 'moves' ? 0 : offset,
+    textFile, messageLanguage: kind === 'text' ? messageLanguage : null, refresh, cacheRevision });
   const dirty = Object.keys(drafts).some(key => key.startsWith(section + '/'));
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => {
@@ -89,7 +96,11 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
     const request = JSON.parse(requestKey) as { paths: ProjectPaths; session: EditSession | null; kind: PlaKind; query: string; offset: number; textFile: string | null; messageLanguage: string | null };
     const timer = window.setTimeout(() => {
       started = true;
-      void bridge.loadPla({ paths: request.paths, session: request.session, kind: request.kind, query: request.kind === 'weather' ? '' : request.query, offset: request.offset, textFile: request.textFile, messageLanguage: request.messageLanguage }).then(response => {
+      const options = { paths: request.paths, session: request.session, kind: request.kind, query: request.kind === 'weather' ? '' : request.query, offset: request.offset, textFile: request.textFile, messageLanguage: request.messageLanguage };
+      const load = request.kind === 'moves'
+        ? loadPlaMoves(bridge, options, () => epoch.current === run, t('moves.filter.changed'))
+        : bridge.loadPla(options);
+      void load.then(response => {
         if (epoch.current !== run) return;
         setPage(response.page);
         setLoadedScope(JSON.stringify(request.paths));
@@ -102,7 +113,10 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
 
   const weatherRecords = page?.kind === 'weather' ? page.records.filter(record => !query || record.id.toLocaleLowerCase().includes(query.toLocaleLowerCase())
     || t('pla.area.' + record.id).toLocaleLowerCase().includes(query.toLocaleLowerCase())) : null;
-  const visiblePage = loadedScope === scope && page?.kind === kind ? weatherRecords ? { ...page, records: weatherRecords, total: weatherRecords.length } : page : null;
+  const moveList = useMemo(() => loadedScope === scope && kind === 'moves' && page?.kind === 'moves'
+    ? filterPlaMoves(page, query, moveFilters, offset) : null, [loadedScope, scope, kind, page, query, moveFilters, offset]);
+  const visiblePage = loadedScope === scope && page?.kind === kind
+    ? weatherRecords ? { ...page, records: weatherRecords, total: weatherRecords.length } : moveList?.page ?? page : null;
   const selected = visiblePage?.records.find(record => record.id === selectedId) ?? visiblePage?.records[0] ?? null;
   const selectRecord = (id: string) => {
     const commit = () => { publishedSelection.current = `${scope}/${kind}/${id}`; setSelectedId(id); };
@@ -229,7 +243,10 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
         </button>
         {nextDraftKey ? <button type="button" className="secondary-button" disabled={loading || staging || isBusy} onClick={() => {
           const id = nextDraftKey.slice(draftPrefix.length); selectRecord(id);
-          if (!page?.records.some(record => record.id === id)) { setQuery(id); setOffset(0); }
+          if (!visiblePage?.records.some(record => record.id === id)) {
+            if (kind === 'moves') setMoveFilters(emptyMoveFilters);
+            setQuery(id); setOffset(0);
+          }
         }}>{t('editorDrafts.reviewNext')}</button> : null}
         <button type="button" className="secondary-button" disabled={!enabled || !hasEditableFields || loading || staging || isBusy} onClick={() => void stage(true)}>
           <RotateCcw size={16} aria-hidden="true" />{t('pla.restore')}
@@ -325,9 +342,14 @@ function PlaRecordEditor({ section, paths, session, bridge, drafts, setDrafts, i
           }}>{t(`pla.kind.${value}`)}</button>)}
       </div></nav> : null)} /></>;
   }
-  return <><PlaDataWorkspace sessionKey={scope} kind={kind} page={visiblePage} selected={visiblePage ? selected : null} query={query} offset={offset} loading={loading}
+  return <><PlaDataWorkspace sessionKey={scope} kind={kind} page={visiblePage} selected={visiblePage ? selected : null} query={query}
+    moveFilterKey={JSON.stringify(moveFilters)} offset={moveList?.start ?? offset} loading={loading}
     onQuery={value => { setQuery(value); setOffset(0); }} onOffset={setOffset} onSelect={selectRecord} refresh={refreshButton}
-    sessionBar={<EditorSessionBar canEdit={visiblePage !== null && !loading} isEditing={session !== null} isStarting={isStarting} label={translateLiteral(getWorkbenchCapabilityRegistration(section).label)} onStart={onStart} />}
+    sessionBar={<EditorSessionBar canEdit={visiblePage !== null && !loading} isEditing={session !== null} isStarting={isStarting}
+      leadingAction={moveList && <MoveFilterButton mode="pla" rows={moveList.rows} searchResults={moveList.searchResults}
+        disabled={loading || staging || isBusy || isStarting} filters={moveFilters}
+        onApply={next => { setMoveFilters(next); setOffset(0); }} />}
+      label={translateLiteral(getWorkbenchCapabilityRegistration(section).label)} onStart={onStart} />}
     actions={actions} fieldLabel={label} renderPokemon={renderPokemon}
     valuesFor={record => ({ ...record.values, ...drafts[recordDraftKey(record)]?.values })} hasDraft={record => Boolean(drafts[recordDraftKey(record)])}
     pendingIds={new Set(session?.pendingEdits.filter(edit => edit.owner === 'pla.loose.v1' && edit.recordId?.startsWith(kind + '/')).map(edit => edit.recordId!.slice(kind.length + 1)) ?? [])}

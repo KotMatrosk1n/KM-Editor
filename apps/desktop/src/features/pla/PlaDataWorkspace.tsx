@@ -19,6 +19,7 @@ import type { PlaPokemonPreview } from './PlaBattleWorkspace';
 type DataKind = Exclude<PlaKind, 'trainers' | 'gifts' | 'static' | 'items' | 'crafting' | 'shops' | 'ginkgo' | 'drops' | 'research' | 'ranks'>;
 type Props = {
   sessionKey: string;
+  moveFilterKey: string;
   kind: DataKind; page: PlaPage | null; selected: PlaRecord | null; query: string; offset: number; loading: boolean;
   controls: ReactNode; sessionBar: ReactNode; actions: ReactNode; refresh: ReactNode; rowEditor: ReactNode;
   onQuery: (query: string) => void; onOffset: (offset: number) => void; onSelect: (id: string) => void;
@@ -28,7 +29,7 @@ type Props = {
 };
 const statKeys = ['hp', 'attack', 'defense', 'specialAttack', 'specialDefense', 'speed'];
 
-export function PlaDataWorkspace({ sessionKey, kind, page, selected, query, offset, loading, controls, sessionBar, actions, refresh, rowEditor,
+export function PlaDataWorkspace({ sessionKey, moveFilterKey, kind, page, selected, query, offset, loading, controls, sessionBar, actions, refresh, rowEditor,
   onQuery, onOffset, onSelect, valuesFor, hasDraft, pendingIds, fieldLabel, renderInput, renderPokemon }: Props) {
   const { t, translateLiteral } = useLocalization();
   const [flagRequest, setFlagRequest] = useState<{ sectionId: string }>();
@@ -53,7 +54,8 @@ export function PlaDataWorkspace({ sessionKey, kind, page, selected, query, offs
   const cells = (record: PlaRecord) => {
     const value = valuesFor(record);
     if (kind === 'text') return [record.label, page?.textFile ?? '', record.id.slice(record.id.lastIndexOf(':') + 1), value.text, status(record)];
-    if (kind === 'moves') return [record.id, recordName(record), choiceLabel('type', value.type), choiceLabel('category', value.category), value.power, value.accuracy, value.pp];
+    if (kind === 'moves') return [record.id, recordName(record), choiceLabel('type', value.type), choiceLabel('category', value.category),
+      value.power, value.accuracy === '101' ? translateLiteral('Always hits') : value.accuracy, value.pp];
     if (kind === 'tutors') return [record.id, choiceLabel('move', value.move), value.price, status(record)];
     const types = [...new Set([choiceLabel('type1', value.type1), choiceLabel('type2', value.type2)])].join(' / ');
     return [record.id, recordName(record), kind === 'personal' ? types : record.id.split(':')[1]];
@@ -89,7 +91,7 @@ export function PlaDataWorkspace({ sessionKey, kind, page, selected, query, offs
   const browser = (
     <div className={tableClass} role="table" aria-label={t(`pla.kind.${kind}`)} aria-colcount={columns.length} aria-rowcount={(page?.records.length ?? 0) + 1}>
       <div className={`${rowClass} ${rowClass}-heading pla-data-row`} role="row">{columns.map(column => <span role="columnheader" key={column}>{column === 'Message key' ? t('text.messageKey') : translateLiteral(column)}</span>)}</div>
-      <VirtualTableBody items={page?.records ?? []} getKey={record => record.id} resetKey={`${kind}:${offset}:${query}`}
+      <VirtualTableBody items={page?.records ?? []} getKey={record => record.id} resetKey={`${kind}:${offset}:${query}:${moveFilterKey}`}
         renderRow={record => <InteractiveTableRow aria-selected={selected?.id === record.id}
           className={`${rowClass} pla-data-row ${selected?.id === record.id ? `${rowClass}-selected` : ''} ${hasDraft(record) || pendingIds.has(record.id) ? `${rowClass}-pending` : ''}`}
           onClick={() => onSelect(record.id)}>{cells(record).map((value, i) => <span key={i} role="cell" title={value} data-localization-ignore="true"
@@ -98,6 +100,7 @@ export function PlaDataWorkspace({ sessionKey, kind, page, selected, query, offs
             count={page?.fields.filter(field => field.kind === 'boolean' && record.values[field.key] === '1').length ?? 0}
             name={recordName(record)} onOpen={() => { onSelect(record.id); setFlagRequest({ sectionId: 'flags' }); }} />
           </span> : null}</InteractiveTableRow>} />
+      {kind === 'moves' && page?.total === 0 && <p className="move-filter-empty" role="status">{t('moves.filter.empty')}</p>}
     </div>
   );
   const browserFooter = (

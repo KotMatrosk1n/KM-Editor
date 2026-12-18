@@ -64,6 +64,7 @@ export type EditorSessionBarProps = {
   isEditing: boolean;
   isStarting: boolean;
   label: string;
+  leadingAction?: ReactNode;
   onStart: () => void | Promise<void>;
   readOnlyReason?: string | null;
   selection?: ReactNode;
@@ -74,6 +75,7 @@ export function EditorSessionBar({
   isEditing,
   isStarting,
   label,
+  leadingAction,
   onStart,
   readOnlyReason,
   selection
@@ -146,9 +148,12 @@ export function EditorSessionBar({
           className="editor-session-bar-actions"
           ref={actionContext.setActionHost}
           role="group"
-        />
+        >
+          {leadingAction}
+        </div>
       ) : state === 'viewing' ? (
         <div className="editor-session-bar-actions">
+          {leadingAction}
           <button
             aria-busy={isStarting || undefined}
             className="primary-button compact-button"
@@ -164,6 +169,8 @@ export function EditorSessionBar({
             <span>{translateLiteral(isStarting ? 'Starting' : 'Start Editing')}</span>
           </button>
         </div>
+      ) : leadingAction ? (
+        <div className="editor-session-bar-actions">{leadingAction}</div>
       ) : null}
     </div>
   );
