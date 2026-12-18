@@ -102,9 +102,9 @@
 .placement-technical-layout > .editor-detail-group:has(> .placement-entry-tables) {
   grid-column: 1 / -1;
 }
-@container editorWorkspace (min-width: 48rem) {
+@container editorWorkspace (min-width: 56rem) {
   .placement-data-layout:has(> .editor-detail-group + .placement-data-fields) {
-    grid-template-columns: minmax(28rem, 1.6fr) minmax(0, 1fr);
+    grid-template-columns: minmax(36rem, 1.6fr) minmax(0, 1fr);
   }
 }
 .placement-transform-table, .placement-entry-table {

@@ -13,7 +13,18 @@
   width: min(39rem, 100%);
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   overflow-wrap: anywhere;
+}
+
+.move-filter-body {
+  display: grid;
+  gap: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .375rem;
+  margin: -.375rem;
+  scroll-padding-block: .375rem;
 }
 
 .move-filter-dialog > header,

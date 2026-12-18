@@ -2078,6 +2078,8 @@ h2 {
 }
 
 .workspace-content {
+  /* Anchor visually hidden labels and progress indicators inside this scroll area. */
+  position: relative;
   --workspace-content-padding: 24px;
   display: grid;
   grid-template-columns: repeat(2, minmax(280px, 1fr));
@@ -7569,7 +7571,7 @@ h2 {
 }
 
 .gift-pokemon-row {
-  grid-template-columns: 72px minmax(140px, 1.2fr) 68px minmax(100px, 0.9fr) 80px;
+  grid-template-columns: 7.5rem minmax(140px, 1.2fr) 68px minmax(100px, 0.9fr) 80px;
 }
 
 .trainers-row:last-child {
@@ -8368,8 +8370,8 @@ h2 {
 .shop-inventory-editor-row {
   display: grid;
   grid-template-columns:
-    48px minmax(190px, 1fr) minmax(76px, 0.32fr) minmax(76px, 0.32fr)
-    minmax(190px, 0.7fr);
+    48px minmax(180px, 1fr) minmax(96px, 0.38fr) minmax(116px, 0.46fr)
+    minmax(148px, 0.54fr);
   gap: 10px;
   align-items: end;
   width: 100%;
@@ -8799,6 +8801,17 @@ h2 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.behavior-record-workspace .raid-rewards-row {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.45fr) minmax(0, .85fr);
+}
+
+.behavior-record-workspace .raid-rewards-row-heading span,
+.gift-pokemon-row.trainers-row-heading span {
+  padding-block: .35rem;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .raid-rewards-row.placement-empty-row {
@@ -15290,7 +15303,8 @@ input {
   outline-offset: 2px !important;
 }
 
-.search-box input:focus-visible {
+.search-box input:focus-visible,
+.km-command-palette-search input:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }

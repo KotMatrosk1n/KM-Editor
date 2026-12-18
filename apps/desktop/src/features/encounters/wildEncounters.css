@@ -358,7 +358,7 @@
 }
 
 .workspace-content[data-editor-workspace] .wild-encounter-za-fields .wild-encounter-iv-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 
 .wild-encounter-iv-fields > .editable-field-control:first-child {
@@ -370,8 +370,20 @@
   column-gap: .25rem;
 }
 
-.wild-encounter-iv-fields > .editable-field-control:nth-child(odd):not(:first-child) {
-  border-inline-start: 1px solid var(--color-border);
+.wild-encounter-field-grid .field-group-action-row {
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  margin-block: .5rem;
+}
+
+.wild-encounter-field-grid .field-group-action-row > small {
+  flex: 1 1 16rem;
+}
+
+.wild-encounter-field-grid .field-group-action-row > button {
+  max-width: 100%;
+  flex: none;
 }
 
 .wild-encounter-field-grid .editable-field-grid,

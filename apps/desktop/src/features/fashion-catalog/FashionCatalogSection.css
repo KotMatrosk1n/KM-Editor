@@ -255,17 +255,19 @@
 }
 
 .fashion-catalog-properties {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: .6rem;
 }
 
 .fashion-catalog-property {
+  flex: 1 1 15rem;
   display: grid;
   align-content: start;
   min-width: 0;
   gap: .25rem;
 }
+.fashion-catalog-property:last-child { flex: 2 1 31rem; }
 .fashion-catalog-browser-workspace .editor-workspace-chrome > .field-hint { margin: 0; }
 
 .workspace-content[data-editor-workspace] .fashion-catalog-row-list > button.selected {

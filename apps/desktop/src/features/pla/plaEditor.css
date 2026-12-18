@@ -35,7 +35,8 @@
 .pla-battle-editor .trainer-party-card-grid { margin-bottom: .75rem; }
 .pla-move-slot { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--color-border); }
 .pla-move-slot:last-child { border-bottom: 0; }
-.pla-move-slot > .editable-field-control { flex: 1 1 8rem; min-width: 0; }
+.pla-move-slot > .editable-field-control { flex: 1 1 16rem; min-width: 0; }
+.pla-move-slot > .editable-field-control:first-child { flex-basis: 20rem; }
 .pla-battle-editor .technical-tool-notice p { margin: 0; }
 .pla-data-editor .items-row { grid-template-columns: 72px minmax(160px, 1fr) minmax(110px, .7fr); }
 .pla-data-editor .moves-row { grid-template-columns: 52px minmax(140px, 1fr) 90px 90px 64px 72px 52px minmax(96px, .8fr); }

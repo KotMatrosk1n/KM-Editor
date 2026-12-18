@@ -229,7 +229,11 @@ function OpenCommandPalette({
               if (event.nativeEvent.isComposing) {
                 return;
               }
-              if (event.key === 'ArrowDown') {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                closePalette();
+              } else if (event.key === 'ArrowDown') {
                 event.preventDefault();
                 moveActiveCommand(1);
               } else if (event.key === 'ArrowUp') {

@@ -211,6 +211,20 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: .35rem;
 }
+.workspace-content[data-editor-workspace] .advanced-editor-workspace > .exefs-toolbar:not(:has(.search-box)) {
+  display: flex;
+  flex-wrap: wrap;
+}
+.workspace-content[data-editor-workspace] .advanced-editor-workspace > .exefs-toolbar:not(:has(.search-box)) > .metric {
+  flex: 1 1 8rem;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: .2rem;
+}
+.workspace-content[data-editor-workspace] .advanced-editor-workspace > .exefs-toolbar > .metric:has(.metric-value[data-localization-ignore]) {
+  flex-basis: 23rem;
+}
 .workspace-content[data-editor-workspace] :is(.focused-editor-metrics, .habitat-coordinates-metrics, .advanced-editor-workspace > .exefs-toolbar) > .metric {
   padding: .32rem .55rem;
   min-height: 0;

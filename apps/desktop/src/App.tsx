@@ -29003,8 +29003,14 @@ function MovesSection({
                     >
                       <span role="cell">{move.moveId}</span>
                       <span role="cell">{move.name}</span>
-                      <span role="cell">{row.type ?? t('moves.inspector.missingBattleRow')}</span>
-                      <span role="cell">{row.category ?? t('moves.inspector.missingBattleRow')}</span>
+                      {row.type === undefined && row.category === undefined ? (
+                        <span role="cell" aria-colspan={2}>{t('moves.inspector.missingBattleRow')}</span>
+                      ) : (
+                        <>
+                          <span role="cell">{row.type ?? t('moves.inspector.missingBattleRow')}</span>
+                          <span role="cell">{row.category ?? t('moves.inspector.missingBattleRow')}</span>
+                        </>
+                      )}
                       <span role="cell">{move.hasRuntimeData ? row.power ?? '-' : formatMovePower(move.power)}</span>
                       <span role="cell">
                         {move.hasRuntimeData
@@ -52160,7 +52166,7 @@ function BehaviorSection({
                   className={`raid-rewards-row ${selectedEntry?.entryId === entry.entryId ? 'raid-rewards-row-selected' : ''}`}
                   onClick={() => onSelectEntry(entry.entryId)}>
                   <span data-localization-ignore="true" role="cell">{formatBehaviorSpecies(entry)}</span>
-                  <span role="cell">{translateLiteral(entry.behaviorLabel)}</span>
+                  <span role="cell" title={translateLiteral(entry.behaviorLabel)}>{translateLiteral(entry.behaviorLabel)}</span>
                   <span role="cell">{formatBehaviorNumber(entry.hitboxRadius)}</span>
                   <span role="cell">{formatBehaviorNumber(entry.grassShakeRadius)}</span>
                   <span role="cell">
@@ -54286,7 +54292,7 @@ function IvScreenSection({
                 : 'Not loaded'
             }
           />
-          <Metric label="Build ID" value={workflow?.buildId ?? 'Not loaded'} />
+          <Metric label="Build ID" value={workflow?.buildId ?? 'Not loaded'} valueIsRaw={Boolean(workflow?.buildId)} />
           <Metric
             label="Reserved regions"
             value={workflow ? workflow.stats.reservedMainTextRegionCount.toString() : '0'}
@@ -54629,6 +54635,7 @@ function HyperTrainingSection({
           <Metric
             label="Build ID"
             value={workflow ? formatHyperTrainingBuildId(workflow.buildId) : 'Not loaded'}
+            valueIsRaw={Boolean(workflow && workflow.buildId !== 'unknown')}
           />
           <Metric
             label="NPC script cutoff"
