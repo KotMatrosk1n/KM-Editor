@@ -513,6 +513,30 @@ export const workbenchCapabilityRegistry = [
     icon: Clapperboard
   }),
   workflow({
+    id: 'mainMission35',
+    label: 'Main Mission 35',
+    description: 'Choose the three Pokémon in Lysandre Labs and their Alpha status.',
+    domain: 'workflow.main-mission-35',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
+    id: 'sideMission96',
+    label: 'Side Mission 96',
+    description: 'Change the artist’s team and the Pokémon in the victory scene.',
+    domain: 'workflow.side-mission-96',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
+    id: 'sideMission104',
+    label: 'Side Mission 104',
+    description: 'Change the Bug specialist’s team and the Pokémon in the victory scene.',
+    domain: 'workflow.side-mission-104',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
     description: 'Edit the verified Fairy Gym quiz boost and drop outcomes for every answer.',
     games: swordShieldGames,
     icon: Sparkles,

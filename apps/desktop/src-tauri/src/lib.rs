@@ -361,7 +361,9 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "shops.inventory.update",
     "shops.load",
     "side-mission-70.fields.stage",
+    "mission-pokemon.fields.stage",
     "side-mission-70.load",
+    "mission-pokemon.load",
     "spreadsheetImport.load",
     "spreadsheetImport.preview",
     "starBarrage.load",
@@ -2974,6 +2976,7 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "titan-swapper.load"
             | "main-mission-20.load"
             | "side-mission-70.load"
+            | "mission-pokemon.load"
             | "title-card.load"
             | "hyperspaceBypass.load"
             | "hyperTraining.load"
@@ -3162,6 +3165,7 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "titan-swapper.fields.stage"
             | "main-mission-20.fields.stage"
             | "side-mission-70.fields.stage"
+            | "mission-pokemon.fields.stage"
             | "title-card.fields.stage"
             | "heldItemChance.stage"
             | "shakingTrees.stage"

@@ -60,6 +60,9 @@ export function WorkflowsSection({
   isAngeFightLoading,
   isMainMission20Loading,
   isSideMission70Loading,
+  isMainMission35Loading,
+  isSideMission96Loading,
+  isSideMission104Loading,
   isTitleCardLoading,
   isRoyalCandyLoading,
   isStartingItemsLoading,
@@ -90,6 +93,9 @@ export function WorkflowsSection({
   onOpenAngeFightWorkflow,
   onOpenMainMission20,
   onOpenSideMission70,
+  onOpenMainMission35,
+  onOpenSideMission96,
+  onOpenSideMission104,
   onOpenTitleCard,
   onOpenItemsWorkflow,
   onOpenMovesWorkflow,
@@ -158,6 +164,9 @@ export function WorkflowsSection({
   isAngeFightLoading: boolean;
   isMainMission20Loading: boolean;
   isSideMission70Loading: boolean;
+  isMainMission35Loading: boolean;
+  isSideMission96Loading: boolean;
+  isSideMission104Loading: boolean;
   isTitleCardLoading: boolean;
   isRoyalCandyLoading: boolean;
   isStartingItemsLoading: boolean;
@@ -188,6 +197,9 @@ export function WorkflowsSection({
   onOpenAngeFightWorkflow: () => void;
   onOpenMainMission20: () => void;
   onOpenSideMission70: () => void;
+  onOpenMainMission35: () => void;
+  onOpenSideMission96: () => void;
+  onOpenSideMission104: () => void;
   onOpenTitleCard: () => void;
   onOpenItemsWorkflow: () => void;
   onOpenMovesWorkflow: () => void;
@@ -261,6 +273,9 @@ export function WorkflowsSection({
   const actions: Record<string, WorkflowActionConfig> = {
     mainMission20: action(t('mainMission20.open'), isMainMission20Loading, onOpenMainMission20),
     sideMission70: action(t('sideMission70.open'), isSideMission70Loading, onOpenSideMission70),
+    mainMission35: action(t('mainMission35.open'), isMainMission35Loading, onOpenMainMission35),
+    sideMission96: action(t('sideMission96.open'), isSideMission96Loading, onOpenSideMission96),
+    sideMission104: action(t('sideMission104.open'), isSideMission104Loading, onOpenSideMission104),
     titleCard: action(t('titleCard.open'), isTitleCardLoading, onOpenTitleCard),
     angeFight: action('Open Ange Fight', isAngeFightLoading, onOpenAngeFightWorkflow),
     bagHook: action('Open Bag Hook', isBagHookLoading, onOpenBagHookWorkflow),

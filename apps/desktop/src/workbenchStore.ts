@@ -51,6 +51,7 @@ import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
 import { type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
 import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
+import type { MissionPokemonWorkflow } from './bridge/missionPokemonContracts';
 import type { TitleCardWorkflow } from './bridge/titleCardContracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
@@ -219,6 +220,9 @@ type WorkbenchState = {
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
   sideMission70Workflow: SideMission70Workflow | null;
+  mainMission35Workflow: MissionPokemonWorkflow | null;
+  sideMission96Workflow: MissionPokemonWorkflow | null;
+  sideMission104Workflow: MissionPokemonWorkflow | null;
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
@@ -360,6 +364,9 @@ type WorkbenchState = {
   setTitanSwapperWorkflow: (titanSwapperWorkflow: TitanSwapperWorkflow) => void;
   setMainMission20Workflow: (mainMission20Workflow: MainMission20Workflow) => void;
   setSideMission70Workflow: (sideMission70Workflow: SideMission70Workflow) => void;
+  setMainMission35Workflow: (mainMission35Workflow: MissionPokemonWorkflow) => void;
+  setSideMission96Workflow: (sideMission96Workflow: MissionPokemonWorkflow) => void;
+  setSideMission104Workflow: (sideMission104Workflow: MissionPokemonWorkflow) => void;
   setTitleCardWorkflow: (titleCardWorkflow: TitleCardWorkflow) => void;
   setSummaryStatsWorkflow: (summaryStatsWorkflow: SummaryStatsWorkflow) => void;
   setRestorationWorkflow: (restoreMissingPokemonWorkflow: RestorationWorkflow) => void;
@@ -574,6 +581,9 @@ function createLoadedWorkflowResetState(): Partial<WorkbenchState> {
     titanSwapperWorkflow: null,
     mainMission20Workflow: null,
     sideMission70Workflow: null,
+    mainMission35Workflow: null,
+    sideMission96Workflow: null,
+    sideMission104Workflow: null,
     titleCardWorkflow: null,
     summaryStatsWorkflow: null,
     marnieBoostsWorkflow: null,
@@ -714,6 +724,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   titanSwapperWorkflow: null,
   mainMission20Workflow: null,
   sideMission70Workflow: null,
+  mainMission35Workflow: null,
+  sideMission96Workflow: null,
+  sideMission104Workflow: null,
   titleCardWorkflow: null,
   summaryStatsWorkflow: null,
   marnieBoostsWorkflow: null,
@@ -1125,6 +1138,15 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   })),
   setSideMission70Workflow: (sideMission70Workflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission70'), sideMission70Workflow
+  })),
+  setMainMission35Workflow: (mainMission35Workflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'mainMission35'), mainMission35Workflow
+  })),
+  setSideMission96Workflow: (sideMission96Workflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission96'), sideMission96Workflow
+  })),
+  setSideMission104Workflow: (sideMission104Workflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission104'), sideMission104Workflow
   })),
   setTitleCardWorkflow: (titleCardWorkflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'titleCard'), titleCardWorkflow

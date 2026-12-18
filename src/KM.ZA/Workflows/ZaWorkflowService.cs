@@ -15,6 +15,7 @@ using KM.Formats.ZA;
 using KM.ZA.Data;
 using KM.ZA.AngeFight;
 using KM.ZA.MainMissions;
+using KM.ZA.Missions;
 using KM.ZA.SideMissions;
 using KM.ZA.Behavior;
 using KM.ZA.DumpImport;
@@ -88,6 +89,9 @@ public sealed class ZaWorkflowService
     private readonly ZaAngeFightWorkflowService angeFightWorkflowService;
     private readonly ZaMainMission20WorkflowService mainMission20WorkflowService;
     private readonly ZaSideMission70WorkflowService sideMission70WorkflowService;
+    private readonly ZaMissionPokemonWorkflowService mainMission35WorkflowService;
+    private readonly ZaMissionPokemonWorkflowService sideMission96WorkflowService;
+    private readonly ZaMissionPokemonWorkflowService sideMission104WorkflowService;
     private readonly ZaMysteryGiftService mysteryGiftService;
     private readonly ZaTitleCardWorkflowService titleCardWorkflowService;
     private readonly ZaDumpImportWorkflowService dumpImportWorkflowService;
@@ -137,6 +141,9 @@ public sealed class ZaWorkflowService
         angeFightWorkflowService = new ZaAngeFightWorkflowService(fileSource);
         mainMission20WorkflowService = new ZaMainMission20WorkflowService(this.projectWorkspaceService, fileSource);
         sideMission70WorkflowService = new ZaSideMission70WorkflowService(this.projectWorkspaceService, fileSource);
+        mainMission35WorkflowService = new ZaMissionPokemonWorkflowService(this.projectWorkspaceService, fileSource, ZaWorkflowIds.MainMission35);
+        sideMission96WorkflowService = new ZaMissionPokemonWorkflowService(this.projectWorkspaceService, fileSource, ZaWorkflowIds.SideMission96);
+        sideMission104WorkflowService = new ZaMissionPokemonWorkflowService(this.projectWorkspaceService, fileSource, ZaWorkflowIds.SideMission104);
         mysteryGiftService = new(this.projectWorkspaceService, fileSource);
         titleCardWorkflowService = new ZaTitleCardWorkflowService(this.projectWorkspaceService, fileSource);
         dumpImportWorkflowService = new ZaDumpImportWorkflowService(itemsWorkflowService);
@@ -1312,6 +1319,9 @@ public sealed class ZaWorkflowService
             angeFightWorkflowService.CreateSummary(project),
             mainMission20WorkflowService.CreateSummary(project),
             sideMission70WorkflowService.CreateSummary(project),
+            mainMission35WorkflowService.CreateSummary(project),
+            sideMission96WorkflowService.CreateSummary(project),
+            sideMission104WorkflowService.CreateSummary(project),
             mysteryGiftService.CreateSummary(project),
             titleCardWorkflowService.CreateSummary(project),
             dumpImportWorkflowService.CreateSummary(project),
@@ -1510,6 +1520,21 @@ public sealed class ZaWorkflowService
         string sourceRevision, string? text, string? mask, int? fontSize = null, int? letterSpacing = null,
         string? fontId = null) =>
         titleCardWorkflowService.Stage(paths, session, sourceRevision, text, mask, fontSize, letterSpacing, fontId);
+
+    public ZaMissionPokemonWorkflow LoadMissionPokemon(ProjectPaths paths, string missionId) =>
+        MissionPokemonService(missionId).Load(paths);
+
+    public ZaMissionPokemonEditResult StageMissionPokemon(ProjectPaths paths, string missionId, EditSession? session,
+        string sourceRevision, IReadOnlyList<ZaMissionPokemonUpdate?>? updates) =>
+        MissionPokemonService(missionId).Stage(paths, session, sourceRevision, updates);
+
+    private ZaMissionPokemonWorkflowService MissionPokemonService(string id) => id switch
+    {
+        ZaWorkflowIds.MainMission35 => mainMission35WorkflowService,
+        ZaWorkflowIds.SideMission96 => sideMission96WorkflowService,
+        ZaWorkflowIds.SideMission104 => sideMission104WorkflowService,
+        _ => throw new ArgumentException("Unknown mission.", nameof(id)),
+    };
 
     public ZaSideMission70Workflow LoadSideMission70(ProjectPaths paths) =>
         sideMission70WorkflowService.Load(paths);
@@ -2027,6 +2052,9 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.Validate(paths, session),
             ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.Validate(paths, session),
+            ZaEditSessionDomain.MainMission35 => mainMission35WorkflowService.Validate(paths, session),
+            ZaEditSessionDomain.SideMission96 => sideMission96WorkflowService.Validate(paths, session),
+            ZaEditSessionDomain.SideMission104 => sideMission104WorkflowService.Validate(paths, session),
             ZaEditSessionDomain.MysteryGift => mysteryGiftService.Validate(paths, session),
             ZaEditSessionDomain.TitleCard => titleCardWorkflowService.Validate(paths, session),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedValidation(session),
@@ -2062,6 +2090,9 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.MainMission35 => mainMission35WorkflowService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.SideMission96 => sideMission96WorkflowService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.SideMission104 => sideMission104WorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.MysteryGift => mysteryGiftService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.TitleCard => titleCardWorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedChangePlan(session),
@@ -2098,6 +2129,9 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.MainMission20 => mainMission20WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.SideMission70 => sideMission70WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.MainMission35 => mainMission35WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.SideMission96 => sideMission96WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.SideMission104 => sideMission104WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.MysteryGift => mysteryGiftService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.TitleCard => titleCardWorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedApplyResult(session),
@@ -2484,6 +2518,9 @@ public sealed class ZaWorkflowService
             [ZaEditSessionSupport.AngeFightDomain] => ZaEditSessionDomain.AngeFight,
             [ZaMainMission20WorkflowService.Domain] => ZaEditSessionDomain.MainMission20,
             [ZaSideMission70WorkflowService.Domain] => ZaEditSessionDomain.SideMission70,
+            [ZaMissionPokemonWorkflowService.Main35] => ZaEditSessionDomain.MainMission35,
+            [ZaMissionPokemonWorkflowService.Side96] => ZaEditSessionDomain.SideMission96,
+            [ZaMissionPokemonWorkflowService.Side104] => ZaEditSessionDomain.SideMission104,
             [ZaMysteryGiftService.Domain] => ZaEditSessionDomain.MysteryGift,
             [ZaTitleCardWorkflowService.Domain] => ZaEditSessionDomain.TitleCard,
             _ => ZaEditSessionDomain.Mixed,
@@ -2536,6 +2573,9 @@ public sealed class ZaWorkflowService
             ZaEditSessionSupport.AngeFightDomain => ZaEditSessionDomain.AngeFight,
             ZaMainMission20WorkflowService.Domain => ZaEditSessionDomain.MainMission20,
             ZaSideMission70WorkflowService.Domain => ZaEditSessionDomain.SideMission70,
+            ZaMissionPokemonWorkflowService.Main35 => ZaEditSessionDomain.MainMission35,
+            ZaMissionPokemonWorkflowService.Side96 => ZaEditSessionDomain.SideMission96,
+            ZaMissionPokemonWorkflowService.Side104 => ZaEditSessionDomain.SideMission104,
             ZaMysteryGiftService.Domain => ZaEditSessionDomain.MysteryGift,
             ZaTitleCardWorkflowService.Domain => ZaEditSessionDomain.TitleCard,
             null or "" => ZaEditSessionDomain.None,
@@ -2558,6 +2598,9 @@ public sealed class ZaWorkflowService
             or ZaEditSessionDomain.GiftPokemon
             or ZaEditSessionDomain.MainMission20
             or ZaEditSessionDomain.SideMission70
+            or ZaEditSessionDomain.MainMission35
+            or ZaEditSessionDomain.SideMission96
+            or ZaEditSessionDomain.SideMission104
             or ZaEditSessionDomain.MysteryGift
             or ZaEditSessionDomain.TitleCard
             or ZaEditSessionDomain.TradePokemon;
@@ -2670,6 +2713,9 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.AngeFight => ZaEditSessionSupport.AngeFightDomain,
             ZaEditSessionDomain.MainMission20 => ZaMainMission20WorkflowService.Domain,
             ZaEditSessionDomain.SideMission70 => ZaSideMission70WorkflowService.Domain,
+            ZaEditSessionDomain.MainMission35 => ZaMissionPokemonWorkflowService.Main35,
+            ZaEditSessionDomain.SideMission96 => ZaMissionPokemonWorkflowService.Side96,
+            ZaEditSessionDomain.SideMission104 => ZaMissionPokemonWorkflowService.Side104,
             ZaEditSessionDomain.MysteryGift => ZaMysteryGiftService.Domain,
             ZaEditSessionDomain.TitleCard => ZaTitleCardWorkflowService.Domain,
             _ => string.Empty,
@@ -3125,6 +3171,9 @@ public sealed class ZaWorkflowService
         AngeFight,
         MainMission20,
         SideMission70,
+        MainMission35,
+        SideMission96,
+        SideMission104,
         MysteryGift,
         TitleCard,
         Mixed,

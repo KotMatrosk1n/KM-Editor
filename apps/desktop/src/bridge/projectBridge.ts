@@ -22,6 +22,10 @@ import {
   loadSideMission70RequestSchema, loadSideMission70ResponseSchema, stageSideMission70RequestSchema, stageSideMission70ResponseSchema
 } from './sideMission70Contracts';
 import {
+  type LoadMissionPokemonRequest, type LoadMissionPokemonResponse, type StageMissionPokemonRequest, type StageMissionPokemonResponse,
+  loadMissionPokemonRequestSchema, loadMissionPokemonResponseSchema, stageMissionPokemonRequestSchema, stageMissionPokemonResponseSchema
+} from './missionPokemonContracts';
+import {
   type LoadTitleCardRequest, type LoadTitleCardResponse, type StageTitleCardRequest, type StageTitleCardResponse,
   loadTitleCardRequestSchema, loadTitleCardResponseSchema, stageTitleCardRequestSchema, stageTitleCardResponseSchema
 } from './titleCardContracts';
@@ -907,9 +911,11 @@ export type ProjectBridge = {
   loadTitanSwapper: (request: LoadTitanSwapperRequest) => Promise<LoadTitanSwapperResponse>;
   loadMainMission20: (request: LoadMainMission20Request) => Promise<LoadMainMission20Response>;
   loadSideMission70: (request: LoadSideMission70Request) => Promise<LoadSideMission70Response>;
+  loadMissionPokemon: (request: LoadMissionPokemonRequest) => Promise<LoadMissionPokemonResponse>;
   loadTitleCard: (request: LoadTitleCardRequest) => Promise<LoadTitleCardResponse>;
   stageMainMission20: (request: StageMainMission20Request) => Promise<StageMainMission20Response>;
   stageSideMission70: (request: StageSideMission70Request) => Promise<StageSideMission70Response>;
+  stageMissionPokemon: (request: StageMissionPokemonRequest) => Promise<StageMissionPokemonResponse>;
   stageTitleCard: (request: StageTitleCardRequest) => Promise<StageTitleCardResponse>;
   loadSummaryStats: (request: LoadSummaryStatsRequest) => Promise<LoadSummaryStatsResponse>;
   loadMarnieBoosts: (request: LoadMarnieBoostsRequest) => Promise<LoadMarnieBoostsResponse>;
@@ -1808,6 +1814,10 @@ export function createProjectBridge(
       loadSideMission70RequestSchema.parse(request), loadSideMission70ResponseSchema),
     stageSideMission70: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageSideMission70,
       stageSideMission70RequestSchema.parse(request), stageSideMission70ResponseSchema),
+    loadMissionPokemon: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadMissionPokemon,
+      loadMissionPokemonRequestSchema.parse(request), loadMissionPokemonResponseSchema),
+    stageMissionPokemon: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageMissionPokemon,
+      stageMissionPokemonRequestSchema.parse(request), stageMissionPokemonResponseSchema),
     loadTitleCard: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadTitleCard,
       loadTitleCardRequestSchema.parse(request), loadTitleCardResponseSchema),
     stageTitleCard: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageTitleCard,

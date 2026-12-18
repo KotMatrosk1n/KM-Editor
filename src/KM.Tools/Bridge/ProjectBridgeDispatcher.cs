@@ -5,7 +5,9 @@ using KM.Api.Diagnostics;
 using KM.Api.AngeFight;
 using KM.Api.MainMissions;
 using KM.ZA.MainMissions;
+using KM.ZA.Missions;
 using KM.ZA.SideMissions;
+using KM.Api.Missions;
 using KM.Api.SideMissions;
 using KM.Api.TitleCard;
 using KM.Api.BagHook;
@@ -761,9 +763,11 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.LoadAngeFightWorkflow => DispatchLoadAngeFightWorkflow(requestJson),
                 KmCommandNames.LoadMainMission20 => DispatchLoadMainMission20(requestJson),
                 KmCommandNames.LoadSideMission70 => DispatchLoadSideMission70(requestJson),
+                KmCommandNames.LoadMissionPokemon => DispatchLoadMissionPokemon(requestJson),
                 KmCommandNames.LoadTitleCard => DispatchLoadTitleCard(requestJson),
                 KmCommandNames.StageMainMission20 => DispatchStageMainMission20(requestJson),
                 KmCommandNames.StageSideMission70 => DispatchStageSideMission70(requestJson),
+                KmCommandNames.StageMissionPokemon => DispatchStageMissionPokemon(requestJson),
                 KmCommandNames.StageTitleCard => DispatchStageTitleCard(requestJson),
                 KmCommandNames.StageAngeFight => DispatchStageAngeFight(requestJson),
                 KmCommandNames.StageAngeFightUninstall => DispatchStageAngeFightUninstall(requestJson),
@@ -5002,6 +5006,14 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         return SerializeSuccess(new LoadSideMission70Response(workflow), request.RequestId);
     }
 
+    private string DispatchLoadMissionPokemon(string requestJson)
+    {
+        var request = DeserializeRequest<LoadMissionPokemonRequest>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var workflow = ZaBridgeMapper.ToDto(zaWorkflowService.LoadMissionPokemon(paths, request.Payload.MissionId));
+        return SerializeSuccess(new LoadMissionPokemonResponse(workflow), request.RequestId);
+    }
+
     private string DispatchStageMainMission20(string requestJson)
     {
         var request = DeserializeRequest<StageMainMission20Request>(requestJson);
@@ -5022,6 +5034,18 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             ?.Select(update => update is null ? null : new ZaSideMission70Update(update.SlotId, update.Species, update.Form)).ToArray();
         var result = zaWorkflowService.StageSideMission70(paths, session, request.Payload.SourceRevision, updates);
         return SerializeSuccess(new StageSideMission70Response(EditSessionBridgeMapper.ToDto(result.Session),
+            result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+    }
+
+    private string DispatchStageMissionPokemon(string requestJson)
+    {
+        var request = DeserializeRequest<StageMissionPokemonRequest>(requestJson);
+        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
+        var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+        var updates = request.Payload.Updates
+            ?.Select(update => update is null ? null : new ZaMissionPokemonUpdate(update.SlotId, update.Species, update.Form, update.Alpha)).ToArray();
+        var result = zaWorkflowService.StageMissionPokemon(paths, request.Payload.MissionId, session, request.Payload.SourceRevision, updates);
+        return SerializeSuccess(new StageMissionPokemonResponse(EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }
 
@@ -8981,9 +9005,11 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageEncounterSlotVanilla or
             KmCommandNames.LoadMainMission20 or
             KmCommandNames.LoadSideMission70 or
+            KmCommandNames.LoadMissionPokemon or
             KmCommandNames.LoadTitleCard or
             KmCommandNames.StageMainMission20 or
             KmCommandNames.StageSideMission70 or
+            KmCommandNames.StageMissionPokemon or
             KmCommandNames.StageTitleCard or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or
@@ -9071,9 +9097,11 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageTypeChartUninstall or
             KmCommandNames.LoadMainMission20 or
             KmCommandNames.LoadSideMission70 or
+            KmCommandNames.LoadMissionPokemon or
             KmCommandNames.LoadTitleCard or
             KmCommandNames.StageMainMission20 or
             KmCommandNames.StageSideMission70 or
+            KmCommandNames.StageMissionPokemon or
             KmCommandNames.StageTitleCard or
             KmCommandNames.LoadAngeFightWorkflow or
             KmCommandNames.StageAngeFight or

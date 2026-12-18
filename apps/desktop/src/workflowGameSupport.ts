@@ -43,6 +43,7 @@ import { type StarmobilesWorkflow } from './bridge/starmobilesContracts';
 import { type StarBarrageWorkflow } from './bridge/starBarrageContracts';
 import type { MainMission20Workflow } from './bridge/mainMission20Contracts';
 import type { SideMission70Workflow } from './bridge/sideMission70Contracts';
+import type { MissionPokemonWorkflow } from './bridge/missionPokemonContracts';
 import type { TitleCardWorkflow } from './bridge/titleCardContracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
@@ -125,14 +126,14 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     label: 'Main Missions',
     labelKey: 'workbench.navigation.mainMissions',
     games: ['za'],
-    sectionIds: ['mainMission20']
+    sectionIds: ['mainMission20', 'mainMission35']
   },
   {
     id: 'sideMissions',
     label: 'Side Missions',
     labelKey: 'workbench.navigation.sideMissions',
     games: ['za'],
-    sectionIds: ['sideMission70']
+    sectionIds: ['sideMission70', 'sideMission96', 'sideMission104']
   },
   {
     id: 'economy',
@@ -223,6 +224,9 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'titanSwapper',
   'mainMission20',
   'sideMission70',
+  'mainMission35',
+  'sideMission96',
+  'sideMission104',
   'titleCard',
   'summaryStats',
   'marnieBoosts',
@@ -374,6 +378,9 @@ export type LoadedWorkflowStateBySection = {
   titanSwapperWorkflow: TitanSwapperWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
   sideMission70Workflow: SideMission70Workflow | null;
+  mainMission35Workflow: MissionPokemonWorkflow | null;
+  sideMission96Workflow: MissionPokemonWorkflow | null;
+  sideMission104Workflow: MissionPokemonWorkflow | null;
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
@@ -530,6 +537,12 @@ export function getLoadedWorkflowStateForSection(
       return state.mainMission20Workflow !== null;
     case 'sideMission70':
       return state.sideMission70Workflow !== null;
+    case 'mainMission35':
+      return state.mainMission35Workflow !== null;
+    case 'sideMission96':
+      return state.sideMission96Workflow !== null;
+    case 'sideMission104':
+      return state.sideMission104Workflow !== null;
     case 'titleCard':
       return state.titleCardWorkflow !== null;
     case 'titanSwapper':
