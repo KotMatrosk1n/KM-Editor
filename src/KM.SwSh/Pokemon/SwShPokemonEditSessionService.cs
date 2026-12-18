@@ -49,7 +49,7 @@ public sealed partial class SwShPokemonEditSessionService
     }
 
     private SwShPokemonWorkflow LoadForSession(OpenedProject project, EditSession session,
-        IEnumerable<int>? incoming = null, IEnumerable<string>? incomingFields = null)
+        IEnumerable<int>? incoming = null, IEnumerable<string>? incomingFields = null, int? syncBaseFor = null)
     {
         var edits = session.PendingEdits.Where(IsPokemonDomainEdit).ToArray();
         var fields = edits.Select(edit => edit.Field).Concat(incomingFields ?? []);
@@ -63,7 +63,7 @@ public sealed partial class SwShPokemonEditSessionService
         var ids = (incoming ?? []).ToHashSet();
         foreach (var edit in edits)
             if (int.TryParse(edit.RecordId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) ids.Add(id);
-        return pokemonWorkflowService.LoadForEditing(project, ids);
+        return pokemonWorkflowService.LoadForEditing(project, ids, syncBaseFor);
     }
 
     public EditSession StartSession()
@@ -562,7 +562,9 @@ public sealed partial class SwShPokemonEditSessionService
         ClearMemoryCaches();
         var currentSession = session ?? StartSession();
         var project = projectWorkspaceService.Open(paths);
-        var loadedWorkflow = LoadForSession(project, currentSession, [personalId]);
+        // Sync needs the corresponding base form, including any staged edits to it.
+        var syncBase = string.Equals(action, "syncBase", StringComparison.Ordinal);
+        var loadedWorkflow = LoadForSession(project, currentSession, [personalId], syncBaseFor: syncBase ? personalId : null);
         var workflow = OverlayPendingEdits(project, loadedWorkflow, currentSession.PendingEdits);
         var diagnostics = new List<ValidationDiagnostic>();
 
@@ -594,7 +596,7 @@ public sealed partial class SwShPokemonEditSessionService
             return new SwShPokemonEditResult(workflow, currentSession, diagnostics);
         }
 
-        if (string.Equals(action, "syncBase", StringComparison.Ordinal))
+        if (syncBase)
             return SyncMegaLearnset(workflow, currentSession, selectedPokemon, source, diagnostics);
 
         var pendingEdit = CreateLearnsetPendingEdit(

@@ -10,12 +10,17 @@ public static class SwShMegaLearnsetSync
     {
         // Native forms can occupy the same identity as a planned restoration.
         // Require restored assets as well as a canonical Mega identity.
-        if (!pokemon.HasRestoredAssets || pokemon.Personal.IsRegionalForm
-            || SwShRestorationFormCandidates.ResolveFormLabel(pokemon.SpeciesId, pokemon.CanonicalForm)
+        return !pokemon.HasRestoredAssets || pokemon.Personal.IsRegionalForm
+            ? null : BaseForm(pokemon.SpeciesId, pokemon.CanonicalForm);
+    }
+
+    internal static int? BaseForm(int species, int form)
+    {
+        if (SwShRestorationFormCandidates.ResolveFormLabel(species, form)
                 ?.StartsWith("Mega", StringComparison.Ordinal) != true)
             return null;
 
-        return (pokemon.SpeciesId, pokemon.CanonicalForm) switch
+        return (species, form) switch
         {
             (670, 6) => 5, // Eternal Flower Floette
             (678, 3) => 1, // Female Meowstic

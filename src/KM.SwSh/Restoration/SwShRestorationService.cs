@@ -59,11 +59,12 @@ public sealed partial class SwShRestorationService
     public static bool IsBehaviorRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == BehaviorRepairId;
     private static bool IsCryVolumeRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == CryVolumeRepairId;
     public static bool IsIntegrityRepair(PendingEdit edit) =>
-        IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit) || IsBehaviorRepair(edit) || IsCryVolumeRepair(edit);
+        IsTrackingUpdate(edit) || IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit) || IsBehaviorRepair(edit) || IsCryVolumeRepair(edit);
 
     public static string IntegrityRepairSummary(IReadOnlyList<PendingEdit> edits)
     {
         var repairs = edits.Where(IsIntegrityRepair).ToArray();
+        if (repairs.Length == 1 && IsTrackingUpdate(repairs[0])) return repairs[0].Summary;
         if (repairs.Length == 1) return RepairSummary(repairs[0].RecordId);
         if (repairs.Any(IsRecoveryRepair) || repairs.Any(IsBehaviorRepair) || repairs.Any(IsCryVolumeRepair)) return "Repair restored Pokémon compatibility.";
         if (!repairs.Any(IsBattleRepair)) return "Repair restored Pokemon audio and shared Pokédex and Town Map memory.";
@@ -454,6 +455,13 @@ public sealed partial class SwShRestorationService
         var staged = UpgradeSession(paths, session).PendingEdits.Where(e => e.Domain == Domain).ToArray();
         if (staged.Length == 0 || staged.Select(e => e.RecordId).Distinct(StringComparer.Ordinal).Count() != staged.Length)
             throw new InvalidDataException("Restoration selections are missing, duplicated, or excessive.");
+        if (staged.Any(IsTrackingUpdate))
+        {
+            var (preview, expected) = InspectTracking(paths);
+            if (session.PendingEdits.Count != 1 || staged[0] with { Sources = expected.Sources } != expected || staged[0].Sources.Count != 0)
+                throw new InvalidDataException("Tracking changed or other edits are pending. Review current files separately.");
+            return preview;
+        }
         foreach (var repair in staged.Where(IsIntegrityRepair))
             if ((repair.Summary != RepairSummary(repair.RecordId)
                     && !(IsPokedexRepair(repair) && repair.Summary == "Repair the Pokédex model memory."))

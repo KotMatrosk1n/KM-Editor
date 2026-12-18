@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using KM.Core.Projects;
@@ -52,7 +53,11 @@ internal sealed partial class OutputMetadataStore
             .ConfigureAwait(false);
     }
 
-    public async Task WriteJsonAtomicAsync<T>(string path, T value, CancellationToken cancellationToken)
+    public async Task WriteJsonAtomicAsync<T>(
+        string path,
+        T value,
+        CancellationToken cancellationToken,
+        bool verifyPublication = false)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -85,10 +90,43 @@ internal sealed partial class OutputMetadataStore
             paths.ValidateMetadataFile(path);
             paths.ValidateMetadataFile(temporaryPath);
             OutputFileSystemDurability.Move(temporaryPath, path, overwrite: true);
+            if (verifyPublication)
+            {
+                var expected = serialized.GetBuffer().AsMemory(0, checked((int)serialized.Length));
+                await VerifyPublishedBytesAsync(path, expected, cancellationToken).ConfigureAwait(false);
+            }
         }
         finally
         {
             TryDelete(temporaryPath);
+        }
+    }
+
+    private async Task VerifyPublishedBytesAsync(
+        string path,
+        ReadOnlyMemory<byte> expected,
+        CancellationToken cancellationToken)
+    {
+        await using var published = OpenPrivateFile(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (published.Length != expected.Length)
+            throw new OutputCoordinatorException("The published output metadata has an unexpected length.");
+
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            while (!expected.IsEmpty)
+            {
+                var count = Math.Min(buffer.Length, expected.Length);
+                await published.ReadExactlyAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                if (!expected.Span[..count].SequenceEqual(buffer.AsSpan(0, count)))
+                    throw new OutputCoordinatorException("The published output metadata failed verification.");
+                expected = expected[count..];
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
         }
     }
 

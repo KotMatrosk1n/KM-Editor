@@ -109,15 +109,17 @@ public sealed partial class ProjectBridgeDispatcher
         var paths = ProjectBridgeMapper.ToCore(stage.Payload.Paths);
         var payload = stage.Payload;
         if (!payload.ReportProgress) reportProgress = null;
-        if (payload.CheckIntegrity)
+        if (payload.CheckIntegrity || payload.AcceptCurrentFiles)
         {
-            if (payload.RepairAudio || payload.Selections is not null || payload.DefinitionId is not null
+            if (payload.CheckIntegrity && payload.AcceptCurrentFiles || payload.RepairAudio || payload.Selections is not null || payload.DefinitionId is not null
                 || payload.PreparedHash is not null || payload.Enabled is not null
                 || payload.RemoveAssets || payload.UpdateAssets || payload.AdoptExternal)
                 return SerializeFailure(SwShRestorationService.SessionCode, "Check restoration integrity without a Pokemon selection.", stage.RequestId);
-            var state = SwShRestorationStateStore.Read(paths).State;
-            var repair = new SwShRestorationService().StageIntegrity(paths,
-                payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session), state.Selections.Any(selection => selection.Enabled));
+            var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
+            var service = new SwShRestorationService();
+            var repair = payload.AcceptCurrentFiles
+                ? service.StageTrackingUpdate(paths, session)
+                : service.StageIntegrity(paths, session, SwShRestorationStateStore.Read(paths).State.Selections.Any(selection => selection.Enabled));
             reportProgress?.Invoke(new("refreshing"));
             return SerializeSuccess(new StageRestorationResponse(LoadRestoration(paths, repair.Session),
                 EditSessionBridgeMapper.ToDto(repair.Session), repair.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), stage.RequestId);
@@ -228,6 +230,8 @@ public sealed partial class ProjectBridgeDispatcher
             if (domains.Any(d => !IsNormalSwShDomain(d) && d != EditSessionDomain.DynamaxAdventures))
                 throw new InvalidDataException("This editor cannot be combined with a Pokemon restoration. Apply its changes separately.");
             OrderDomainsBySourceDependencies(domains);
+            if (restoration.PendingEdits.Any(SwShRestorationService.IsTrackingUpdate) && ordinary.PendingEdits.Count > 0)
+                throw new InvalidDataException("Review and apply current files separately from gameplay edits.");
             var initial = service.Preview(paths, restoration);
             var enable = restoration with { PendingEdits = restoration.PendingEdits.Where(IsEnable).ToArray() };
             if (domains.Count == 0 && enable.PendingEdits.Count == restoration.PendingEdits.Count)
