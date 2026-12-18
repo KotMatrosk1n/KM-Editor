@@ -210,7 +210,7 @@ function MergeWorkspaceEditor({ paths, active, onExportingChange, armWriteGuard 
       </div>
     </header>
     <details className="merge-workspace-help advanced-editor-details">
-      <summary>{label('support')}</summary>
+      <summary>{label('overview')}</summary>
       <div className="advanced-editor-details-content">
         <p>{label('intro')}</p><p>{label(`${mode}Help`)}</p><p>{label('formatHelp')}</p>
         <p>{label('limits')}</p>

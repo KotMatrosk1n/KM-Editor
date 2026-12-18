@@ -5,8 +5,20 @@
 }
 
 .moves-editor .moves-row {
-  grid-template-columns: minmax(2.5rem, .4fr) minmax(7rem, 2fr) minmax(5rem, 1fr) minmax(5rem, 1fr) repeat(4, minmax(2.75rem, .55fr));
+  grid-template-columns:
+    minmax(2.25rem, .4fr) minmax(5rem, 1.9fr) minmax(3.5rem, .95fr) minmax(5.25rem, 1fr)
+    minmax(5rem, .78fr) minmax(2.75rem, .5fr) minmax(7.75rem, 1fr) minmax(4rem, .7fr);
   gap: .5rem;
+}
+
+.moves-editor .moves-row [aria-colspan="2"] {
+  grid-column: span 2;
+}
+
+.moves-editor .moves-row-heading span {
+  padding-block: .35rem;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .move-flag-count {

@@ -91,11 +91,15 @@
   border-radius: 4px; color: var(--color-accent); background: var(--color-control); font-size: .75rem;
 }
 .static-encounter-toolbar,
+.pokemon-instance-toolbar,
 .static-encounter-toolbar .editor-quiet-counts,
 .pokemon-instance-record,
 .pokemon-instance-record-context {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0;
 }
+.pokemon-instance-toolbar .items-search { flex: 1 1 16rem; min-width: 0; }
+.pokemon-instance-toolbar > .muted { display: inline-flex; align-items: baseline; gap: .35rem; }
+.pokemon-instance-toolbar > .muted strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
 .static-encounter-toolbar .items-search { flex: 1 1 14rem; min-width: 0; }
 .static-encounter-toolbar .editor-quiet-counts,
 .pokemon-instance-record-context {

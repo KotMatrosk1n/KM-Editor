@@ -67,14 +67,14 @@
 }
 .species-matrix-field .editable-field-control {
   display: grid;
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, .9fr) minmax(0, 1fr);
   align-items: center;
   gap: 3px 7px;
   margin: 0;
   padding: 0;
 }
 .species-matrix-field .editable-field-label-row { font-size: .76rem; }
-.species-matrix-field .editable-field-label-row > label { font-size: inherit; font-weight: 500; }
+.species-matrix-field .editable-field-label-row > label { font-size: inherit; font-weight: 500; overflow-wrap: normal; }
 .species-matrix-field .editable-field-control > small { grid-column: 1 / -1; }
 .species-matrix-field .editable-field-changed:not(.editable-field-disabled) > .editable-field-status,
 .species-matrix-stat-field .editable-field-label-row > label {
@@ -102,14 +102,14 @@
 .species-matrix-stat-table { padding: 4px 8px 7px; }
 .species-matrix-stat-row {
   display: grid;
-  grid-template-columns: minmax(3rem, 1fr) minmax(1.3rem, 1fr) minmax(3.65rem, auto) minmax(3.65rem, auto);
+  grid-template-columns: minmax(6rem, 1fr) minmax(1.3rem, 1fr) minmax(3.65rem, auto) minmax(3.65rem, auto);
   align-items: center;
   gap: 4px;
   min-height: 31px;
   font-size: .76rem;
 }
 .species-matrix-stat-table[data-has-yield='false'] .species-matrix-stat-row {
-  grid-template-columns: minmax(3rem, 1fr) minmax(1.3rem, 1fr) minmax(3.65rem, auto);
+  grid-template-columns: minmax(6rem, 1fr) minmax(1.3rem, 1fr) minmax(3.65rem, auto);
 }
 .species-matrix-stat-table[data-has-base='false'] .species-matrix-stat-row {
   grid-template-columns: minmax(3rem, 1fr) minmax(3.65rem, auto);
@@ -209,9 +209,9 @@
 }
 .species-matrix-results button:hover { background: var(--color-control-hover); }
 .species-matrix-results small { color: var(--color-text-muted); }
-@container speciesMatrix (max-width: 790px) {
+@container speciesMatrix (max-width: 60rem) {
   .species-matrix-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@container speciesMatrix (max-width: 510px) {
+@container speciesMatrix (max-width: 40rem) {
   .species-matrix-lanes { grid-template-columns: minmax(0, 1fr); }
 }

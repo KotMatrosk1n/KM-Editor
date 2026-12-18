@@ -18,7 +18,10 @@
   overflow-wrap: anywhere;
 }
 .editor-record-table th:first-child { width: 45%; }
-.editor-record-table thead th { color: var(--color-text-muted); font-size: .8125rem; }
+.editor-record-table thead th { color: var(--color-text-muted); font-size: .8125rem; overflow-wrap: normal; }
+.shop-workspace .editor-record-table th:first-child { width: auto; }
+.shop-workspace .editor-record-table td,
+.royal-candy-workspace .editor-record-table td { overflow-wrap: normal; }
 .editor-record-table tbody th { padding: 0; border-inline-start: 3px solid transparent; }
 .editor-record-table tbody tr { cursor: pointer; }
 .editor-record-table tbody tr:hover { background: color-mix(in srgb, var(--color-text) 4%, transparent); }
@@ -88,6 +91,12 @@
   gap: 4px 10px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--color-border);
+}
+.pokemon-instance-field-list { container: instanceFields / inline-size; }
+@container instanceFields (max-width: 32rem) {
+  .pokemon-instance-field-list > .editable-field-control:is(.shop-slot-detail-field, :has(.searchable-option-input)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .pokemon-instance-field-list > :last-child { border-bottom: 0; }
 .pokemon-instance-field-list > .editable-field-control > small,

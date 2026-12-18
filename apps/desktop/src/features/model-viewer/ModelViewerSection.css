@@ -6,7 +6,7 @@
 .model-workspace__lighting-help { font-size: .85rem; line-height: 1.5; }
 .model-viewer__note, .model-viewer__error { padding: .8rem; border: 1px solid currentColor; border-radius: .5rem; }
 .model-viewer__error code { white-space: nowrap; }
-.model-viewer__workspace { display: grid; grid-template-columns: minmax(13rem, 24%) minmax(0, 1fr); gap: .75rem; align-items: start; }
+.model-viewer__workspace { display: grid; grid-template-columns: minmax(17rem, 24%) minmax(0, 1fr); gap: .75rem; align-items: start; }
 .model-viewer__browser, .model-viewer__stage { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
 .model-viewer__browser { border: 1px solid var(--color-border); border-radius: .5rem; padding: .55rem; background: var(--color-surface); }
 .model-viewer__browser > .model-viewer__toolbar { justify-content: space-between; gap: .3rem; }
@@ -109,5 +109,6 @@
   background: var(--color-control);
 }
 .model-viewer__catalog .editor-record-table { --editor-row-height: 36px; table-layout: fixed; }
-.model-viewer__catalog .editor-record-table th:first-child { width: 70%; }
+.model-viewer__catalog .editor-record-table th:first-child { width: auto; }
+.model-viewer__catalog .editor-record-table th:last-child { width: 6.5rem; }
 .model-viewer__viewport { border-radius: .5rem; }

@@ -99,51 +99,53 @@ function MoveFilterDialog({ mode, rows, searchResults, filters, onApply, onClose
           <X aria-hidden="true" size={18} />
         </button>
       </header>
-      <div className="move-filter-toggles">
-        <label>
-          <input type="checkbox" checked={pla || draft.available} disabled={pla}
-            onChange={event => setDraft({ ...draft, available: event.target.checked })} />
-          {t('moves.filter.available')}
-        </label>
-        {pla && <label>
-          <input type="checkbox" checked={draft.styles}
-            onChange={event => setDraft({ ...draft, styles: event.target.checked })} />
-          {t('moves.filter.styles')}
-        </label>}
-        {runtime && <label>
-          <input type="checkbox" checked={draft.boss}
-            onChange={event => setDraft({ ...draft, boss: event.target.checked })} />
-          {t('moves.filter.boss')}
-        </label>}
-        {!runtime && <label>
-          <input type="checkbox" checked={draft.alwaysHits}
-            onChange={event => setDraft({ ...draft, alwaysHits: event.target.checked, accuracyMin: '', accuracyMax: '' })} />
-          {translateLiteral('Always hits')}
-        </label>}
-        {pla && <p className="field-note">{t('moves.filter.pla')}</p>}
-      </div>
-      <div className="move-filter-choices">
-        {choice('type', translateLiteral('Type'))}
-        {choice('category', translateLiteral('Category'))}
-        {!runtime && choice('priority', translateLiteral('Priority'))}
-        {mode === 'standard' && choice('target', translateLiteral('Target'))}
-        {!pla && choice('flag', translateLiteral('Flag'))}
-      </div>
-      <div className="move-filter-ranges">
-        <div aria-hidden="true"><span /><span>{t('moves.filter.min')}</span><span>{t('moves.filter.max')}</span></div>
-        {rangeKeys.map(key => <div key={key} className="path-field">
-          <span>{rangeLabels[key]}</span>
-          {(['Min', 'Max'] as const).map(bound => {
-            const field = `${key}${bound}` as const;
-            const label = bound === 'Min' ? t('moves.filter.min') : t('moves.filter.max');
-            return <input key={bound} type="number" min="0" step={runtime && key === 'cost' ? 'any' : 1}
-              max={key === 'accuracy' && !runtime ? 100 : undefined} disabled={key === 'accuracy' && draft.alwaysHits}
-              placeholder={translateLiteral('Any')} aria-label={rangeLabels[key] + ' ' + label}
-              aria-invalid={invalid.includes(key) || undefined} value={draft[field]}
-              onChange={event => setDraft({ ...draft, [field]: event.target.value })} />;
-          })}
-        </div>)}
-        {invalid.length > 0 && <p className="editable-field-error" role="alert">{t('moves.filter.invalid')}</p>}
+      <div className="move-filter-body">
+        <div className="move-filter-toggles">
+          <label>
+            <input type="checkbox" checked={pla || draft.available} disabled={pla}
+              onChange={event => setDraft({ ...draft, available: event.target.checked })} />
+            {t('moves.filter.available')}
+          </label>
+          {pla && <label>
+            <input type="checkbox" checked={draft.styles}
+              onChange={event => setDraft({ ...draft, styles: event.target.checked })} />
+            {t('moves.filter.styles')}
+          </label>}
+          {runtime && <label>
+            <input type="checkbox" checked={draft.boss}
+              onChange={event => setDraft({ ...draft, boss: event.target.checked })} />
+            {t('moves.filter.boss')}
+          </label>}
+          {!runtime && <label>
+            <input type="checkbox" checked={draft.alwaysHits}
+              onChange={event => setDraft({ ...draft, alwaysHits: event.target.checked, accuracyMin: '', accuracyMax: '' })} />
+            {translateLiteral('Always hits')}
+          </label>}
+          {pla && <p className="field-note">{t('moves.filter.pla')}</p>}
+        </div>
+        <div className="move-filter-choices">
+          {choice('type', translateLiteral('Type'))}
+          {choice('category', translateLiteral('Category'))}
+          {!runtime && choice('priority', translateLiteral('Priority'))}
+          {mode === 'standard' && choice('target', translateLiteral('Target'))}
+          {!pla && choice('flag', translateLiteral('Flag'))}
+        </div>
+        <div className="move-filter-ranges">
+          <div aria-hidden="true"><span /><span>{t('moves.filter.min')}</span><span>{t('moves.filter.max')}</span></div>
+          {rangeKeys.map(key => <div key={key} className="path-field">
+            <span>{rangeLabels[key]}</span>
+            {(['Min', 'Max'] as const).map(bound => {
+              const field = `${key}${bound}` as const;
+              const label = bound === 'Min' ? t('moves.filter.min') : t('moves.filter.max');
+              return <input key={bound} type="number" min="0" step={runtime && key === 'cost' ? 'any' : 1}
+                max={key === 'accuracy' && !runtime ? 100 : undefined} disabled={key === 'accuracy' && draft.alwaysHits}
+                placeholder={translateLiteral('Any')} aria-label={rangeLabels[key] + ' ' + label}
+                aria-invalid={invalid.includes(key) || undefined} value={draft[field]}
+                onChange={event => setDraft({ ...draft, [field]: event.target.value })} />;
+            })}
+          </div>)}
+          {invalid.length > 0 && <p className="editable-field-error" role="alert">{t('moves.filter.invalid')}</p>}
+        </div>
       </div>
       <div className="move-filter-summary">
         <strong role="status">{t('moves.filter.matches', { count: matches, total: rows.length })}</strong>

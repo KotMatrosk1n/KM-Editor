@@ -69,6 +69,18 @@
   }
 }
 
+@container workspace (760px < width <= 1040px) {
+  .toolbar.workspace-header {
+    grid-template-columns: minmax(0, 1fr) fit-content(14rem) minmax(max-content, 1fr);
+    column-gap: 10px;
+    padding-inline: 16px;
+  }
+
+  .workspace-header .toolbar-actions {
+    gap: 6px;
+  }
+}
+
 @container workspace (max-width: 760px) {
   .toolbar.workspace-header {
     grid-template-columns: minmax(0, 1fr);
