@@ -15,7 +15,12 @@ import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../com
 import { useLocalization } from '../../localization';
 import './mainMission20Section.css';
 
-type MissionSection = 'mainMission20' | 'sideMission70';
+const missionSlugs = {
+  mainMission20: 'main-mission-20', mainMission35: 'main-mission-35',
+  sideMission70: 'side-mission-70', sideMission96: 'side-mission-96',
+  sideMission104: 'side-mission-104'
+} as const;
+type MissionSection = keyof typeof missionSlugs;
 type MissionUpdate<SlotId extends string> = MainMission20Pokemon & { slotId: SlotId };
 type MissionWorkflow<SlotId extends string> = Omit<MainMission20Workflow, 'slots'> & {
   slots: Array<Omit<MainMission20Workflow['slots'][number], 'id'> & { id: SlotId }>;
@@ -39,7 +44,7 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
   const { t, translateLiteral } = useLocalization();
   const id = useId();
   const [drafts, setDrafts] = useState<Partial<Record<SlotId, MainMission20Pokemon>>>({});
-  const slug = section === 'mainMission20' ? 'main-mission-20' : 'side-mission-70';
+  const slug = missionSlugs[section];
   const title = t('workbench.section.' + slug + '.label');
   const sceneLabel = t(section + '.scene');
   const speciesLabel = translateLiteral('Species');
@@ -57,7 +62,8 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
   const updates = slots.flatMap(slot => {
     const pokemon = drafts[slot.id];
     return pokemon && (slot.needsSceneSync || !sameMainMission20Pokemon(pokemon, slot.staged))
-      ? [{ slotId: slot.id, ...pokemon }] : [];
+      ? [{ slotId: slot.id, species: pokemon.species, form: pokemon.form,
+          ...(pokemon.alpha == null ? {} : { alpha: pokemon.alpha }) }] : [];
   });
   const dirty = updates.length > 0;
 
@@ -115,8 +121,8 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
               {section === 'mainMission20' ? <p>{t('mainMission20.sceneHelp')}</p> : null}
             </ContextHelp>
           }>
-            {section === 'sideMission70' ? (
-              <p className="side-mission-70-description">{t('sideMission70.description')}</p>
+            {section !== 'mainMission20' ? (
+              <p className="mission-pokemon-description">{t(section + '.description')}</p>
             ) : null}
             <div className={'editor-detail-columns main-mission-20-fields ' + slug + '-grid'}>
               {slots.map(slot => {
@@ -130,7 +136,7 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
                 const originalLabel = `${original?.label ?? slot.originalSpecies} (${translateLiteral(originalForm)})`;
                 return (
                   <EditorFieldGroup key={slot.id} label={label} headingValue={
-                    <ContextHelp label={label}><p>{t('mainMission20.original', { pokemon: originalLabel })}</p></ContextHelp>
+                    <ContextHelp label={label}><p>{t('mainMission20.original', { pokemon: slot.originalAlpha ? originalLabel + ' (' + translateLiteral('Alpha') + ')' : originalLabel })}</p></ContextHelp>
                   }>
                     <div className="main-mission-20-slot-fields">
                       <div className={`path-field editable-field-control${value.species !== slot.staged.species ? ' editable-field-changed' : ''}`}>
@@ -141,7 +147,7 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
                           onChange={next => {
                             const species = options.find(option => String(option.value) === next);
                             if (!species || species.value === value.species) return;
-                            selectPokemon(slot.id, { species: species.value, form: species.formOptions[0].value }, slot.staged);
+                            selectPokemon(slot.id, { species: species.value, form: species.formOptions[0].value, alpha: value.alpha }, slot.staged);
                           }} />
                       </div>
                       <div className={`path-field editable-field-control${value.form !== slot.staged.form ? ' editable-field-changed' : ''}`}>
@@ -150,15 +156,23 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
                           data-km-source-site={slug + '-form'} isFiniteCatalog options={forms}
                           value={String(value.form)} wrapSelectedValue onChange={next => {
                             const form = forms.find(option => String(option.value) === next);
-                            if (form) selectPokemon(slot.id, { species: value.species, form: form.value }, slot.staged);
+                            if (form) selectPokemon(slot.id, { species: value.species, form: form.value, alpha: value.alpha }, slot.staged);
                           }} />
                       </div>
+                      {value.alpha != null ? (
+                        <label className={`mission-pokemon-alpha editable-field-control${value.alpha !== slot.staged.alpha ? ' editable-field-changed' : ''}`}>
+                          <input type="checkbox" checked={value.alpha} disabled={!session || !canEdit}
+                            onChange={event => selectPokemon(slot.id, { species: value.species, form: value.form,
+                              alpha: event.target.checked }, slot.staged)} />
+                          {translateLiteral('Alpha')}
+                        </label>
+                      ) : null}
                     </div>
                     {slot.needsSceneSync && session ? (
                       <button type="button" className="secondary-button"
                         disabled={!canEdit || isStaging || Boolean(drafts[slot.id])}
                         onClick={() => setDrafts(current => ({ ...current, [slot.id]: slot.staged }))}>
-                        {t('sideMission70.syncScene')}
+                        {t(section === 'mainMission35' ? 'mainMission35.syncScene' : 'sideMission70.syncScene')}
                       </button>
                     ) : null}
                   </EditorFieldGroup>

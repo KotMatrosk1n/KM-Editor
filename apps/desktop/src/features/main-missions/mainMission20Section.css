@@ -9,7 +9,7 @@
   margin: .6rem;
 }
 
-.side-mission-70-description {
+.mission-pokemon-description {
   margin: .6rem .65rem;
   color: var(--color-text-muted);
   font-size: .875rem;
@@ -18,6 +18,22 @@
 @container (min-width: 35rem) {
   .main-mission-20-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mission-pokemon-alpha {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2rem;
+  font-weight: 600;
+}
+
+@container (min-width: 54rem) {
+  .main-mission-35-grid,
+  .side-mission-96-grid,
+  .side-mission-104-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

@@ -104,7 +104,15 @@ internal sealed class ZaPokemonDataGroup
 internal class ZaPokemonDataEntry
 {
     public int SourceIndex { get; init; }
-    public string? Id { get; init; }
+    public string? Id { get; set; }
+
+    internal ZaPokemonDataEntry CopyWithId(string id)
+    {
+        var copy = (ZaPokemonDataEntry)MemberwiseClone();
+        copy.Id = id;
+        return copy;
+    }
+
     public int DevNo { get; set; }
     public int MinLevel { get; set; }
     public int MaxLevel { get; set; }

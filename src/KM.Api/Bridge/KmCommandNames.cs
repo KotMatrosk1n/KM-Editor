@@ -135,8 +135,10 @@ public static class KmCommandNames
     public const string LoadTitleCard = "title-card.load";
     public const string StageTitleCard = "title-card.fields.stage";
     public const string LoadSideMission70 = "side-mission-70.load";
+    public const string LoadMissionPokemon = "mission-pokemon.load";
     public const string StageMainMission20 = "main-mission-20.fields.stage";
     public const string StageSideMission70 = "side-mission-70.fields.stage";
+    public const string StageMissionPokemon = "mission-pokemon.fields.stage";
     public const string StageAngeFight = "angeFight.stage";
     public const string StageAngeFightUninstall = "angeFight.uninstall.stage";
     public const string LoadFairyGymBoostsWorkflow = "fairyGymBoosts.load";

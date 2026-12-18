@@ -26,6 +26,9 @@ public static class ZaWorkflowIds
     public const string MainMission20 = "mainMission20";
     public const string TitleCard = "titleCard";
     public const string SideMission70 = "sideMission70";
+    public const string MainMission35 = "mainMission35";
+    public const string SideMission96 = "sideMission96";
+    public const string SideMission104 = "sideMission104";
     public const string FashionUnlock = "fashionUnlock";
     public const string SpreadsheetImport = "spreadsheetImport";
     public const string ModMerger = "modMerger";
