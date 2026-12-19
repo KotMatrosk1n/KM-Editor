@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -42,6 +43,10 @@ internal sealed class OutputPathSafety
     private bool metadataClaimVerified;
     private readonly OutputPathSafety? workingPaths;
     private readonly bool portableMetadata;
+
+    // Only workspace migration can collect untrusted legacy manifests for
+    // preservation. A regular reader must never accept these as deletion claims.
+    internal ISet<string>? ManifestsToPreserve { get; init; }
 
     public OutputPathSafety(string outputRoot, string? metadataRoot = null, string? workingRoot = null,
         bool allowPortableMetadata = false)
@@ -327,18 +332,84 @@ internal sealed class OutputPathSafety
         ValidateDirectory(path);
     }
 
-    public void EnsurePrivateMetadataFile(FileStream stream)
+    public FileStream OpenPrivateMetadataFile(string path, FileStreamOptions options,
+        WindowsMetadataVerification? verification = null)
     {
-        if (IsWorkingPath(stream.Name)) { workingPaths!.EnsurePrivateMetadataFile(stream); return; }
-        ArgumentNullException.ThrowIfNull(stream);
-        ValidateMetadataFile(stream.Name);
+        if (IsWorkingPath(path)) return workingPaths!.OpenPrivateMetadataFile(path, options, verification);
+        ValidateMetadataFile(path);
         if (OperatingSystem.IsWindows())
+            OutputDiagnosticJournal.Object(Path.GetFileName(path) == MetadataMarkerPendingName
+                ? OutputDiagnosticObject.MarkerTemporaryFile : OutputDiagnosticObject.MetadataFile);
+        var stream = OpenStorageFile(path, options, portableMetadata, currentUserSid);
+        try
         {
-            EnsurePrivateWindowsFile(stream);
+            // ACL based creation returns a handle without a path in FileStream.Name.
+            ValidateMetadataFile(path);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(stream.SafeFileHandle, PrivateFileUnixMode);
+            else if (options.Mode != FileMode.CreateNew && !portableMetadata)
+                EnsurePrivateWindowsFile(path, stream, verification);
+            return stream;
         }
-        else
+        catch
         {
-            File.SetUnixFileMode(stream.SafeFileHandle, PrivateFileUnixMode);
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    internal static FileStream OpenStorageFile(string path, FileStreamOptions options, bool portable) =>
+        OpenStorageFile(path, options, portable, null);
+
+    internal static void ValidateStorageCopySource(FileStream source)
+    {
+        // A private destination must not give foreign metadata a new trusted owner.
+        // Legacy stores on volumes without persistent ACLs are excluded before import.
+        if (OperatingSystem.IsWindows())
+            ValidateCurrentWindowsOwner(source.GetAccessControl(), GetCurrentWindowsUserSid());
+    }
+
+    private static FileStream OpenStorageFile(string path, FileStreamOptions options,
+        bool portable, SecurityIdentifier? user)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            if (options.Mode != FileMode.Open) options.UnixCreateMode = PrivateFileUnixMode;
+            return new FileStream(path, options);
+        }
+        if (portable || options.Mode == FileMode.Open) return new FileStream(path, options);
+
+        // An elevated token may default to the Administrators group. Set the individual
+        // owner and private permissions atomically. Windows ignores this descriptor
+        // when opening an existing file, whose ownership must still be checked.
+        user ??= GetCurrentWindowsUserSid();
+        var security = CreatePrivateWindowsFileSecurity(user);
+        security.SetOwner(user);
+        var rights = options.Access switch
+        {
+            FileAccess.Write => FileSystemRights.Write,
+            FileAccess.ReadWrite => FileSystemRights.Read | FileSystemRights.Write,
+            _ => throw new ArgumentOutOfRangeException(nameof(options)),
+        };
+        var mode = options.Mode == FileMode.Create ? FileMode.OpenOrCreate : options.Mode;
+        var stream = new FileInfo(path).Create(mode, rights | FileSystemRights.ReadPermissions | FileSystemRights.Synchronize,
+            options.Share, options.BufferSize, options.Options, security);
+        try
+        {
+            if (options.Mode == FileMode.CreateNew)
+                ValidatePrivateWindowsAcl(stream.GetAccessControl(), user);
+            else if (options.Mode == FileMode.Create)
+            {
+                // A previous interrupted write may have left the temporary file in place.
+                ValidateCurrentWindowsOwner(stream.GetAccessControl(), user);
+                stream.SetLength(0);
+            }
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
         }
     }
 
@@ -719,7 +790,12 @@ internal sealed class OutputPathSafety
         }
         else
         {
-            ValidateUnclaimedMetadataRoot(pendingPath);
+            var onlyPendingMarker = ValidateUnclaimedMetadataRoot(pendingPath);
+            if (OperatingSystem.IsWindows() && !portableMetadata && onlyPendingMarker)
+            {
+                // Check the original inherited permissions before hardening the directory.
+                WindowsPendingMarker.DiscardFailedCreation(MetadataRoot, pendingPath, currentUserSid!);
+            }
             EnsurePrivateMetadataDirectoryPermissions(MetadataRoot);
             EnsurePrivateUnclaimedMetadataEntries(pendingPath);
             ValidateUnclaimedMetadataRoot(pendingPath);
@@ -733,7 +809,7 @@ internal sealed class OutputPathSafety
         ValidateMetadataMarker(markerPath);
     }
 
-    private void ValidateUnclaimedMetadataRoot(string pendingPath)
+    private bool ValidateUnclaimedMetadataRoot(string pendingPath)
     {
         var maximumEntryCount = checked(
             RecognizedManifestNames.Length
@@ -745,7 +821,7 @@ internal sealed class OutputPathSafety
             .ToArray();
         if (entries.Length == 0)
         {
-            return;
+            return false;
         }
 
         if (entries.Length > maximumEntryCount)
@@ -812,6 +888,8 @@ internal sealed class OutputPathSafety
         {
             ValidateRecognizedPendingMarkerWithRetry(pendingPath);
         }
+
+        return hasPendingMarker && entries.Length == 1 && entries[0] == pendingPath;
     }
 
     private void EnsurePrivateUnclaimedMetadataEntries(string pendingPath)
@@ -1013,14 +1091,8 @@ internal sealed class OutputPathSafety
                     Share = FileShare.None,
                     Options = FileOptions.WriteThrough,
                 };
-                if (!OperatingSystem.IsWindows())
+                using (var marker = OpenPrivateMetadataFile(pendingPath, streamOptions))
                 {
-                    streamOptions.UnixCreateMode = PrivateFileUnixMode;
-                }
-
-                using (var marker = new FileStream(pendingPath, streamOptions))
-                {
-                    EnsurePrivateMetadataFile(marker);
                     marker.Write(MetadataMarkerContent);
                     marker.Flush(flushToDisk: true);
                 }
@@ -1336,12 +1408,16 @@ internal sealed class OutputPathSafety
         try
         {
             var directory = new DirectoryInfo(path);
-            ValidateCurrentWindowsOwner(
-                directory.GetAccessControl(AccessControlSections.Owner));
+            var existing = directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+            var group = WindowsMetadataOwner.IsGroup(existing, currentUserSid!);
+            if (HasPrivateWindowsRules(existing, currentUserSid!)) return;
+            if (group && directory.EnumerateFileSystemInfos().Any())
+                throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.PermissionsMismatch);
             var security = CreatePrivateWindowsDirectorySecurity(setOwner: false);
             directory.SetAccessControl(security);
             ValidatePrivateWindowsAcl(
-                directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner));
+                directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner),
+                currentUserSid!, group ? existing.GetOwner(typeof(SecurityIdentifier)) : null);
         }
         catch (Exception exception) when (IsAclFailure(exception))
         {
@@ -1386,20 +1462,75 @@ internal sealed class OutputPathSafety
     }
 
     [SupportedOSPlatform("windows")]
-    private void EnsurePrivateWindowsFile(string path)
+    public void ProtectReviewedWindowsOutput(string path, OutputFileState reviewed)
     {
-        OutputDiagnosticJournal.Object(Path.GetFileName(path) == ".output-store.marker.pending.tmp"
+        if (IsWorkingPath(path)) { workingPaths!.ProtectReviewedWindowsOutput(path, reviewed); return; }
+        ValidateMetadataFile(path);
+        using var input = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        ValidateMetadataFile(path);
+        EnsurePrivateWindowsFile(path, input, reviewed: reviewed);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void EnsurePrivateWindowsFile(string path, FileStream? opened = null,
+        WindowsMetadataVerification? verification = null, OutputFileState? reviewed = null)
+    {
+        OutputDiagnosticJournal.Object(Path.GetFileName(path) == MetadataMarkerPendingName
             ? OutputDiagnosticObject.MarkerTemporaryFile : OutputDiagnosticObject.MetadataFile);
         if (portableMetadata) { ValidateMetadataFile(path); return; }
         try
         {
             var file = new FileInfo(path);
-            ValidateCurrentWindowsOwner(
-                file.GetAccessControl(AccessControlSections.Owner));
-            var security = CreatePrivateWindowsFileSecurity();
-            file.SetAccessControl(security);
+            var existing = opened?.GetAccessControl() ?? file.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            var group = WindowsMetadataOwner.IsGroup(existing, currentUserSid!);
+            if (group && reviewed is not null)
+            {
+                // The transaction has moved an output into private storage and
+                // checked its reviewed fingerprint. This includes nested editor
+                // snapshots created with the elevated token's default owner.
+                var directory = file.Directory!.Name;
+                if (opened is null || opened.CanWrite || !reviewed.Exists || opened.Length != reviewed.LengthBytes
+                    || directory is not ("capture" or "discard")
+                    || !file.Name.EndsWith("." + directory + ".bin", StringComparison.Ordinal)
+                    || !WindowsPendingMarker.HasSingleDataStream(opened.SafeFileHandle))
+                    throw new OutputPathSecurityException();
+            }
+            else if (group)
+            {
+                // A marker contains a fixed string and a lock carries no instructions.
+                // Never accept a pending file, an unverified journal or a claim on that basis.
+                var name = file.Name;
+                if (name == MetadataMarkerPendingName || !HasPrivateWindowsRules(existing, currentUserSid!))
+                    throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.PermissionsMismatch);
+                using var inspection = opened is null ? file.Open(FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+                var input = opened ?? inspection!;
+                if (!WindowsPendingMarker.HasSingleDataStream(input.SafeFileHandle))
+                    throw new OutputPathSecurityException();
+                if (name == MetadataMarkerName || (name == "output.lock" && input.Length == 0)) return;
+                if (opened is null && ManifestsToPreserve is not null
+                    && RecognizedManifestNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    ValidateRecognizedManifest(path);
+                    ManifestsToPreserve.Add(path);
+                    return;
+                }
+                if (verification is null || !verification.Verify(path, input))
+                    throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.UnverifiedGroupMetadata);
+                return;
+            }
+            if (HasPrivateWindowsRules(existing, currentUserSid!)) return;
+            var security = CreatePrivateWindowsFileSecurity(currentUserSid!);
+            try { file.SetAccessControl(security); }
+            catch (UnauthorizedAccessException) when (group && reviewed is not null)
+            {
+                // A normal launch may have permission to replace an earlier admin
+                // output but not to change its ACL. Keep a private rollback copy.
+                ReplaceReviewedWindowsOutput(path, opened!, reviewed);
+                return;
+            }
             ValidatePrivateWindowsAcl(
-                file.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner));
+                opened?.GetAccessControl() ?? file.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner),
+                currentUserSid!, group ? existing.GetOwner(typeof(SecurityIdentifier)) : null);
         }
         catch (Exception exception) when (IsAclFailure(exception))
         {
@@ -1408,25 +1539,51 @@ internal sealed class OutputPathSafety
     }
 
     [SupportedOSPlatform("windows")]
-    private void EnsurePrivateWindowsFile(FileStream stream)
+    private void ReplaceReviewedWindowsOutput(string path, FileStream input, OutputFileState reviewed)
     {
-        EnsurePrivateWindowsFile(stream.Name);
+        var temporary = Path.Combine(Path.GetDirectoryName(path)!, Guid.NewGuid().ToString("N") + ".tmp");
+        var output = OpenPrivateMetadataFile(temporary, new FileStreamOptions
+            { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None });
+        try
+        {
+            using (output)
+            {
+                input.CopyTo(output);
+                output.Flush(true);
+                output.Position = 0;
+                if (output.Length != reviewed.LengthBytes
+                    || Convert.ToHexStringLower(SHA256.HashData(output)) != reviewed.Sha256
+                    || !WindowsPendingMarker.HasSingleDataStream(input.SafeFileHandle))
+                    throw new OutputPathSecurityException();
+            }
+            // Windows requires the destination handle to be closed for replacement.
+            // Both names are confined to the same private transaction directory.
+            ValidateMetadataFile(temporary);
+            ValidateMetadataFile(path);
+            input.Dispose();
+            OutputFileSystemDurability.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
     }
 
     [SupportedOSPlatform("windows")]
-    private FileSecurity CreatePrivateWindowsFileSecurity()
+    private static FileSecurity CreatePrivateWindowsFileSecurity(SecurityIdentifier user)
     {
         var security = new FileSecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.AddAccessRule(new FileSystemAccessRule(
-            currentUserSid!,
+            user,
             FileSystemRights.FullControl,
             AccessControlType.Allow));
         return security;
     }
 
     [SupportedOSPlatform("windows")]
-    private void ValidateCurrentWindowsOwner(FileSystemSecurity security)
+    private static void ValidateCurrentWindowsOwner(FileSystemSecurity security, SecurityIdentifier currentUserSid)
     {
         var owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
         OutputDiagnosticJournal.ObserveOwner(owner, currentUserSid);
@@ -1437,7 +1594,22 @@ internal sealed class OutputPathSafety
     }
 
     [SupportedOSPlatform("windows")]
-    private void ValidatePrivateWindowsAcl(FileSystemSecurity security)
+    private void ValidatePrivateWindowsAcl(FileSystemSecurity security) =>
+        ValidatePrivateWindowsAcl(security, currentUserSid!);
+
+    [SupportedOSPlatform("windows")]
+    internal static void ValidatePrivateWindowsAcl(FileSystemSecurity security, SecurityIdentifier currentUserSid,
+        IdentityReference? expectedOwner = null)
+    {
+        var owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (owner != (expectedOwner ?? currentUserSid))
+            throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.OwnerMismatch);
+        if (!HasPrivateWindowsRules(security, currentUserSid))
+            throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.PermissionsMismatch);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool HasPrivateWindowsRules(FileSystemSecurity security, SecurityIdentifier currentUserSid)
     {
         var owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
         var rules = security.GetAccessRules(
@@ -1447,16 +1619,13 @@ internal sealed class OutputPathSafety
             .Cast<FileSystemAccessRule>()
             .ToArray();
         OutputDiagnosticJournal.ObserveOwner(owner, currentUserSid, security.AreAccessRulesProtected, rules.Length);
-        if (owner != currentUserSid)
-            throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.OwnerMismatch);
-        if (!security.AreAccessRulesProtected
-            || rules.Length != 1
-            || rules[0].IdentityReference != currentUserSid
-            || rules[0].AccessControlType != AccessControlType.Allow
-            || (rules[0].FileSystemRights & FileSystemRights.FullControl) != FileSystemRights.FullControl)
-        {
-            throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.PermissionsMismatch);
-        }
+        return security.AreAccessRulesProtected && rules.Length == 1
+            && rules[0].IdentityReference == currentUserSid
+            && rules[0].AccessControlType == AccessControlType.Allow
+            && rules[0].PropagationFlags == PropagationFlags.None
+            && rules[0].InheritanceFlags == (security is DirectorySecurity
+                ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None)
+            && rules[0].FileSystemRights == FileSystemRights.FullControl;
     }
 
     private static bool IsAclFailure(Exception exception)

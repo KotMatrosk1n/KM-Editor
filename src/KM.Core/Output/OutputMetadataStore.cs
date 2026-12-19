@@ -9,8 +9,8 @@ namespace KM.Core.Output;
 
 internal sealed partial class OutputMetadataStore
 {
-    private const UnixFileMode PrivateFileUnixMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private readonly OutputPathSafety paths;
+    private readonly WindowsMetadataVerification? verification;
     private readonly JsonSerializerOptions serializerOptions = new(JsonSerializerDefaults.Web)
     {
         MaxDepth = 64,
@@ -24,9 +24,10 @@ internal sealed partial class OutputMetadataStore
         },
     };
 
-    public OutputMetadataStore(OutputPathSafety paths)
+    public OutputMetadataStore(OutputPathSafety paths, WindowsMetadataVerification? verification = null)
     {
         this.paths = paths;
+        this.verification = verification;
     }
 
     public async Task<T?> ReadJsonAsync<T>(string path, CancellationToken cancellationToken)
@@ -89,12 +90,16 @@ internal sealed partial class OutputMetadataStore
             cancellationToken.ThrowIfCancellationRequested();
             paths.ValidateMetadataFile(path);
             paths.ValidateMetadataFile(temporaryPath);
+            var expected = serialized.GetBuffer().AsMemory(0, checked((int)serialized.Length));
+            // Stage evidence before replacing a document. A failed replace must
+            // leave the previous document and its verification record together.
+            using var receipt = OperatingSystem.IsWindows() ? verification?.Prepare(path, expected.Span) : null;
             OutputFileSystemDurability.Move(temporaryPath, path, overwrite: true);
             if (verifyPublication)
             {
-                var expected = serialized.GetBuffer().AsMemory(0, checked((int)serialized.Length));
                 await VerifyPublishedBytesAsync(path, expected, cancellationToken).ConfigureAwait(false);
             }
+            receipt?.Publish();
         }
         finally
         {
@@ -146,50 +151,30 @@ internal sealed partial class OutputMetadataStore
         FileShare share,
         FileOptions options)
     {
-        paths.ValidateMetadataFile(path);
-        var streamOptions = new FileStreamOptions
+        return paths.OpenPrivateMetadataFile(path, new FileStreamOptions
         {
             Mode = mode,
             Access = access,
             Share = share,
             Options = options,
             BufferSize = 81920,
-        };
-        if (!OperatingSystem.IsWindows())
-        {
-            streamOptions.UnixCreateMode = PrivateFileUnixMode;
-        }
-
-        var stream = new FileStream(path, streamOptions);
-        try
-        {
-            paths.ValidateMetadataFile(path);
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(stream.SafeFileHandle, PrivateFileUnixMode);
-            }
-            else
-            {
-                paths.EnsurePrivateMetadataFile(stream);
-            }
-
-            return stream;
-        }
-        catch
-        {
-            stream.Dispose();
-            throw;
-        }
+        }, verification);
     }
 
-    public void ProtectExistingFile(string path)
+    public void ProtectExistingFile(string path, OutputFileState? reviewed = null)
     {
-        using var stream = OpenPrivateFile(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            FileOptions.SequentialScan);
+        if (OperatingSystem.IsWindows() && reviewed is not null)
+        {
+            paths.ProtectReviewedWindowsOutput(path, reviewed);
+            return;
+        }
+        using var stream = paths.OpenPrivateMetadataFile(path, new FileStreamOptions
+        {
+            Mode = FileMode.Open,
+            Access = FileAccess.Read,
+            Share = FileShare.Read,
+            Options = FileOptions.SequentialScan,
+        }, verification);
     }
 
     private static void TryDelete(string path)

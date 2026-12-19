@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using KM.Core.Files;
@@ -43,6 +46,12 @@ public sealed class OutputWorkspaceStorage
         workspaceKey = game + ":" + rootKey;
         MetadataRoot = Path.Combine(gameRoot, "store");
         if (Overlaps(MetadataRoot, OutputRoot)) throw new OutputPathSecurityException();
+        if (OperatingSystem.IsWindows())
+        {
+            var verificationRoot = Path.Combine(appDataRoot, "OutputVerification", rootKey, game.ToString());
+            if (Overlaps(verificationRoot, OutputRoot)) throw new OutputPathSecurityException();
+            Verification = new WindowsMetadataVerification(verificationRoot);
+        }
         WorkingRoot = Path.Combine(OutputRoot, WorkingDirectoryName);
         legacyRoot = Path.Combine(OutputRoot, ".km");
     }
@@ -50,6 +59,7 @@ public sealed class OutputWorkspaceStorage
     public string OutputRoot { get; }
     public string MetadataRoot { get; }
     public string WorkingRoot { get; }
+    internal WindowsMetadataVerification? Verification { get; }
 
     internal void ValidatePlanScope(OutputApplyPlan plan)
     {
@@ -103,7 +113,7 @@ public sealed class OutputWorkspaceStorage
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            try { gate = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); break; }
+            try { gate = OpenLock(lockPath, FileShare.None, portable: false); break; }
             catch (IOException exception) when (IsLockContention(exception) && Stopwatch.GetElapsedTime(started) < options.WriterLockTimeout)
             { OutputDiagnosticJournal.RetryLock(); await Task.Delay(options.WriterLockRetryDelay, cancellationToken).ConfigureAwait(false); }
             catch (IOException exception) when (IsLockContention(exception)) { throw new OutputRootLockTimeoutException(options.WriterLockTimeout); }
@@ -112,14 +122,15 @@ public sealed class OutputWorkspaceStorage
         try
         {
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.ClaimLegacyMetadata, OutputDiagnosticObject.LegacyMetadataDirectory);
-            var legacySafety = new OutputPathSafety(OutputRoot, allowPortableMetadata: true);
+            var legacySafety = new OutputPathSafety(OutputRoot, allowPortableMetadata: true)
+                { ManifestsToPreserve = new HashSet<string>(StringComparer.OrdinalIgnoreCase) };
             // Legacy journals on a volume without ownership cannot establish write authority.
             // Preserve them for resolution instead of importing them as trusted workspace state.
             if (legacySafety.HasPortableMetadata && Directory.Exists(legacyRoot) && HasLegacyData())
                 throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.PortableLegacyOwnership);
             legacySafety.EnsureMetadataLayout();
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.AcquireLegacyLock, OutputDiagnosticObject.LegacyLock);
-            legacyGate = new FileStream(Path.Combine(legacyRoot, "output.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Delete);
+            legacyGate = OpenLock(Path.Combine(legacyRoot, "output.lock"), FileShare.Delete, legacySafety.HasPortableMetadata);
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.CreateGameWorkspace, OutputDiagnosticObject.GameWorkspaceDirectory);
             OutputPathSafety.CreatePrivateStorageDirectory(gameRoot);
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.ResumePublication, OutputDiagnosticObject.MetadataStore);
@@ -129,13 +140,19 @@ public sealed class OutputWorkspaceStorage
                 if (Directory.Exists(storage.gameRoot)) storage.ResumePublication();
             }
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.MigrateLegacy, OutputDiagnosticObject.MetadataStore);
-            MigrateLegacy(cancellationToken);
+            if (legacySafety.ManifestsToPreserve.Count != 0) RequireInactive(legacyRoot);
+            else MigrateLegacy(cancellationToken);
             if (File.Exists(Path.Combine(root, "migration.blocked")))
                 throw new OutputWorkspaceMigrationException(ReadMigrationFailure());
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.ValidateStore, OutputDiagnosticObject.MetadataStore);
             if (File.Exists(MetadataRoot) || File.Exists(WorkingRoot)) throw new OutputPathSecurityException();
             if (Directory.Exists(MetadataRoot))
-                new OutputPathSafety(OutputRoot, MetadataRoot, WorkingRoot).EnsureMetadataLayout();
+            {
+                var safety = new OutputPathSafety(OutputRoot, MetadataRoot, WorkingRoot)
+                    { ManifestsToPreserve = new HashSet<string>(StringComparer.OrdinalIgnoreCase) };
+                safety.EnsureMetadataLayout();
+                if (OperatingSystem.IsWindows()) PreserveUnverifiedStore(safety.ManifestsToPreserve);
+            }
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.CheckOtherGames, OutputDiagnosticObject.MetadataStore);
             foreach (var game in Enum.GetValues<ProjectGame>().Where(game => game != projectPaths.SelectedGame))
             {
@@ -173,7 +190,15 @@ public sealed class OutputWorkspaceStorage
     {
         RequireSafe(legacyRoot);
         if (!Directory.Exists(legacyRoot)) return;
-        if (!HasLegacyData()) return;
+        var inventory = Inventory(legacyRoot, hashFiles: false);
+        if (!HasLegacyData(inventory)) return;
+        if (OperatingSystem.IsWindows() && ContainsGroupFiles(legacyRoot, inventory))
+        {
+            // Never import group claims as user-owned files. Leave the old tree
+            // intact and use the separate workspace for new reviewed operations.
+            RequireInactive(legacyRoot);
+            return;
+        }
         var detectedGame = DetectLegacyGame();
         if (detectedGame is { } game && game != projectPaths.SelectedGame)
         {
@@ -439,11 +464,12 @@ public sealed class OutputWorkspaceStorage
             RequireSafe(binding);
             if (!File.Exists(binding))
             {
-                new OutputPathSafety(OutputRoot, WorkingRoot, allowPortableMetadata: true).EnsureMetadataLayout();
+                var working = new OutputPathSafety(OutputRoot, WorkingRoot, allowPortableMetadata: true);
+                working.EnsureMetadataLayout();
                 var unbound = Inventory(WorkingRoot);
                 if (unbound.Keys.Any(name => name is not ("output-store.marker" or "transactions" or "checkpoints")))
                     throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.UnboundWorkingMetadata);
-                WriteDurable(binding, workspaceKey);
+                WriteDurable(binding, workspaceKey, working.HasPortableMetadata);
             }
             if (File.ReadAllText(binding) != workspaceKey)
             {
@@ -479,9 +505,11 @@ public sealed class OutputWorkspaceStorage
                     safety.ValidateMetadataFile(temporary);
                     File.Delete(temporary);
                     using (var input = new FileStream(sourceJournal, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    using (var output = new OutputMetadataStore(safety).OpenPrivateFile(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.WriteThrough))
                     {
+                        OutputPathSafety.ValidateStorageCopySource(input);
                         if (input.Length > OutputLimits.MaximumMetadataDocumentBytes) throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.MetadataDocumentTooLarge);
+                        using var output = new OutputMetadataStore(safety).OpenPrivateFile(
+                            temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.WriteThrough);
                         input.CopyTo(output);
                         output.Flush(true);
                     }
@@ -514,11 +542,75 @@ public sealed class OutputWorkspaceStorage
         var safety = new OutputPathSafety(OutputRoot, WorkingRoot, allowPortableMetadata: true);
         safety.EnsureMetadataLayout();
         var binding = Path.Combine(WorkingRoot, "workspace.id");
-        if (!File.Exists(binding)) WriteDurable(binding, workspaceKey);
+        if (!File.Exists(binding)) WriteDurable(binding, workspaceKey, safety.HasPortableMetadata);
         else if (File.ReadAllText(binding) != workspaceKey) throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.WorkingBindingMismatch);
     }
 
-    private bool HasLegacyData() => Inventory(legacyRoot).Keys.Any(name =>
+    [SupportedOSPlatform("windows")]
+    private void PreserveUnverifiedStore(ISet<string> manifests)
+    {
+        // Only pre-verification stores can be set aside. Missing or mismatched
+        // evidence in a known workspace must not silently reset its inventory.
+        var preserveStore = false;
+        if (!Verification!.HasRecords)
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            preserveStore = IsGroupFile(Path.Combine(MetadataRoot, "ownership.json"), identity.User!)
+                || IsGroupFile(Path.Combine(MetadataRoot, "history.json"), identity.User!);
+        }
+        if (!preserveStore && manifests.Count == 0) return;
+        RequireInactive(MetadataRoot);
+        RequireInactive(WorkingRoot);
+        var preserved = Path.Combine(gameRoot, "unverified-" + Guid.NewGuid().ToString("N"));
+        if (preserveStore)
+        {
+            _ = ContainsGroupFiles(MetadataRoot, Inventory(MetadataRoot, hashFiles: false));
+            OutputFileSystemDurability.MoveDirectory(MetadataRoot, preserved);
+            return;
+        }
+
+        OutputPathSafety.CreatePrivateStorageDirectory(preserved);
+        foreach (var manifest in manifests)
+        {
+            RequireSafe(manifest);
+            OutputFileSystemDurability.Move(manifest, Path.Combine(preserved, Path.GetFileName(manifest)), overwrite: false);
+        }
+    }
+
+    private static void RequireInactive(string store)
+    {
+        foreach (var name in new[] { "transactions", "transaction-journals" })
+        {
+            var directory = Path.Combine(store, name);
+            RequireSafe(directory);
+            if (File.Exists(directory) || Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+                throw new OutputMetadataSecurityException(OutputMetadataSecurityFailure.UnverifiedGroupMetadata);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool ContainsGroupFiles(string store, SortedDictionary<string, string> inventory)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var group = false;
+        foreach (var (relative, fingerprint) in inventory)
+        {
+            if (fingerprint == "directory") continue;
+            group |= IsGroupFile(Path.Combine(store, relative), identity.User!);
+        }
+        return group;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsGroupFile(string path, SecurityIdentifier user)
+    {
+        RequireSafe(path);
+        return File.Exists(path) && WindowsMetadataOwner.IsGroup(new FileInfo(path).GetAccessControl(AccessControlSections.Owner), user);
+    }
+
+    private bool HasLegacyData() => HasLegacyData(Inventory(legacyRoot, hashFiles: false));
+
+    private static bool HasLegacyData(SortedDictionary<string, string> inventory) => inventory.Keys.Any(name =>
         name is not ("output-store.marker" or "transactions" or "checkpoints"));
 
     private void RetireLegacyContents()
@@ -565,7 +657,7 @@ public sealed class OutputWorkspaceStorage
                 foreach (var nested in Properties(item)) yield return nested;
     }
 
-    private static SortedDictionary<string, string> Inventory(string root)
+    private static SortedDictionary<string, string> Inventory(string root, bool hashFiles = true)
     {
         RequireSafe(root);
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -586,7 +678,7 @@ public sealed class OutputWorkspaceStorage
                 {
                     total = checked(total + new FileInfo(path).Length);
                     if (total > MaximumBytes) throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.MetadataSizeLimit);
-                    result.Add(relative, HashFile(path));
+                    result.Add(relative, hashFiles ? HashFile(path) : "file");
                 }
             }
         }
@@ -623,8 +715,13 @@ public sealed class OutputWorkspaceStorage
             RequireSafe(original);
             CreateDestinationDirectory(Path.GetDirectoryName(target)!);
             using (var input = new FileStream(original, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { input.CopyTo(output); output.Flush(true); }
+            {
+                OutputPathSafety.ValidateStorageCopySource(input);
+                using var output = OutputPathSafety.OpenStorageFile(target, new FileStreamOptions
+                    { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None }, portableDestination);
+                input.CopyTo(output);
+                output.Flush(true);
+            }
             if (HashFile(target) != fingerprint) throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.CopyVerificationFailed);
         }
         if (Signature(Inventory(destination)) != Signature(inventory) || Signature(Inventory(source)) != Signature(inventory))
@@ -651,12 +748,17 @@ public sealed class OutputWorkspaceStorage
         OutputFileSystemDurability.FlushParent(path);
     }
 
-    private static void WriteDurable(string path, string content)
+    private static FileStream OpenLock(string path, FileShare share, bool portable) =>
+        OutputPathSafety.OpenStorageFile(path, new FileStreamOptions
+            { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = share }, portable);
+
+    private static void WriteDurable(string path, string content, bool portable = false)
     {
         RequireSafe(path);
         var temporary = path + ".pending";
         RequireSafe(temporary);
-        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var stream = OutputPathSafety.OpenStorageFile(temporary, new FileStreamOptions
+            { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None }, portable))
         { stream.Write(Encoding.UTF8.GetBytes(content)); stream.Flush(true); }
         OutputFileSystemDurability.Move(temporary, path, overwrite: true);
     }
