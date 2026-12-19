@@ -36,7 +36,7 @@ public sealed partial class OutputTransactionCoordinator
             throw new OutputPathSecurityException();
         this.workspace = workspace;
         paths = new OutputPathSafety(workspace?.OutputRoot ?? outputRoot, workspace?.MetadataRoot, workspace?.WorkingRoot);
-        metadata = new OutputMetadataStore(paths);
+        metadata = new OutputMetadataStore(paths, workspace?.Verification);
     }
 
     public static OutputTransactionCoordinator ForProject(ProjectPaths paths, OutputTransactionCoordinatorOptions? options = null)
@@ -1378,6 +1378,7 @@ public sealed partial class OutputTransactionCoordinator
         paths.MoveMetadataDirectory(checkpointDirectory, tombstone, paths.CheckpointsRoot);
         try
         {
+            workspace?.Verification?.Forget(Path.Combine(checkpointDirectory, "manifest.json"));
             paths.DeleteMetadataTree(tombstone);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -2366,7 +2367,7 @@ public sealed partial class OutputTransactionCoordinator
                 throw new OutputPreimageConflictException(entry.Path);
             }
 
-            metadata.ProtectExistingFile(capturePath);
+            metadata.ProtectExistingFile(capturePath, entry.Preimage);
         }
         else
         {
@@ -2541,7 +2542,7 @@ public sealed partial class OutputTransactionCoordinator
             return false;
         }
 
-        metadata.ProtectExistingFile(discardPath);
+        metadata.ProtectExistingFile(discardPath, entry.Postimage);
         if (!await TryRestoreRollbackPreimageAsync(
                 entry,
                 targetPath,
@@ -4048,6 +4049,7 @@ public sealed partial class OutputTransactionCoordinator
         paths.MoveMetadataDirectory(transactionDirectory, tombstone, paths.TransactionsRoot);
         try
         {
+            workspace?.Verification?.Forget(paths.GetTransactionJournalPath(transactionDirectory));
             paths.DeleteMetadataTree(tombstone);
         }
         catch (Exception exception) when (!IsFatal(exception))

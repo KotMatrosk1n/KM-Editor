@@ -11,6 +11,7 @@ public enum OutputMetadataSecurityFailure
     DirectoryCreationUnavailable,
     FilePermissionsUnavailable,
     WorkspaceStorageUnsafe,
+    UnverifiedGroupMetadata,
 }
 
 /// <summary>Retains the failed security check without exposing filesystem paths.</summary>
@@ -28,6 +29,7 @@ public sealed class OutputMetadataSecurityException : OutputPathSecurityExceptio
     {
         OutputMetadataSecurityFailure.CurrentWindowsAccountUnavailable => "KM Editor could not identify the current Windows account.",
         OutputMetadataSecurityFailure.OwnerMismatch => "Output metadata is owned by a different Windows account.",
+        OutputMetadataSecurityFailure.UnverifiedGroupMetadata => "KM Editor could not verify group-owned output metadata. Keep the existing files and restore a trusted copy of the workspace before retrying recovery.",
         OutputMetadataSecurityFailure.PermissionsMismatch => "Output metadata permissions could not be verified as private to the current Windows account.",
         OutputMetadataSecurityFailure.DirectoryPermissionsUnavailable => "Windows permissions for an output metadata directory could not be read or updated.",
         OutputMetadataSecurityFailure.DirectoryCreationUnavailable => "A private output metadata directory could not be created or verified.",
