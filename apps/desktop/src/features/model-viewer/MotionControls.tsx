@@ -10,8 +10,10 @@ import { offset, pin } from './motionRig';
 import { MotionNumber } from './MotionNumber';
 import { MotionTracks } from './MotionTracks';
 
-export function MotionControls({ rig, sheet, update, preview, timeline, disabled, options, onOptions, viewer, paths: projectPaths }: MotionProps & {
+export function MotionControls({ rig, sheet, update, preview, timeline, disabled, options, onOptions, viewer, paths: projectPaths,
+  showOriginal, setShowOriginal }: MotionProps & {
   preview: (change?: ReturnType<typeof bake>) => void;
+  showOriginal: boolean; setShowOriginal: (show: boolean) => void;
   rig: Rig; sheet: Sheet; update: (s: Sheet, group?: string) => void;
 }) {
   const { t } = useLocalization();
@@ -123,12 +125,14 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   });
-  if (!name) return <small>{t('motion.choose')}</small>;
+  const motionSheet = timeline && createPortal(<MotionSheet keys={layer.keys} channel={channel} frame={frame} last={last} selected={selected}
+    rig={rig} bone={bone ?? rig.clip.tracks[0]?.bone} transform={path} showOriginal={showOriginal} setShowOriginal={setShowOriginal}
+    markers={sheet.markers} disabled={disabled || !name} select={select} change={keys => revise({ keys })} seek={seek}
+    focus={k => { setPath(k.path); setBone(rig.bones.findIndex(b => b.name === k.bone)); }} />, timeline);
+  if (!name) return <>{motionSheet}<small>{t('motion.choose')}</small></>;
   const append = (l: Layer) => { setLevel(sheet.layers.length); select([]); update({ ...sheet, layers: [...sheet.layers, l] }); };
   return <>
-    {timeline && createPortal(<MotionSheet keys={layer.keys} channel={channel} frame={frame} last={last} selected={selected}
-      markers={sheet.markers} disabled={disabled} select={select} change={keys => revise({ keys })} seek={seek}
-      focus={k => { setPath(k.path); setBone(rig.bones.findIndex(b => b.name === k.bone)); }} />, timeline)}
+    {motionSheet}
     <div className="motion-controls">
       <select aria-label={t('modelWorkspace.findBone')} value={bone} onChange={e => { setBone(+e.target.value); select([]); }}>
         {targets.map(i => <option key={i} value={i}>{rig.bones[i].name}</option>)}

@@ -48,6 +48,7 @@ export function MotionEditor(props: MotionProps) {
   const [failure, setFailure] = useState('');
   const [trial, setTrial] = useState<AssetChange>();
   const [busy, setBusy] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(true);
   const library = useSyncExternalStore(subscribe, () => shelf);
   const clip = viewer.info?.clip;
   const rig = loaded?.clip.id === clip ? loaded : undefined;
@@ -139,7 +140,8 @@ export function MotionEditor(props: MotionProps) {
       <MotionGround {...props} rig={rig} sheet={sheet} update={update} />
       <MotionCompose key={'compose'+rig.id} rig={rig} sheet={sheet} update={update} clip={segment} copy={setSegment}
         frame={Math.min(frames-1, Math.round(viewer.position*rate))} bone={props.options.bone ?? -1} />
-      <MotionControls key={rig.id} {...props} disabled={locked} rig={rig} sheet={sheet} update={update} preview={setTrial} />
+      <MotionControls key={rig.id} {...props} disabled={locked} rig={rig} sheet={sheet} update={update} preview={setTrial}
+        showOriginal={showOriginal} setShowOriginal={setShowOriginal} />
       <MotionFiles key={'files' + rig.id} project={project} paths={paths} library={library} setLibrary={setLibrary}
         update={update} invalid={!!current?.error} invalidSignals={!!extra?.error}
         signalChange={extra ? extra.change : saved.find(c => c.asset === companion?.id)} change={current ? current.change : saved.find(c => c.asset === rig.id)} />
