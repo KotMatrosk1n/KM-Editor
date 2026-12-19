@@ -47,6 +47,7 @@ export type Sheet = z.infer<typeof sheetSchema>;
 export type Layer = Sheet['layers'][number];
 export const blankLayer = (name: string): Layer => ({ name, muted: false, weight: 1, keys: [] });
 export const keyId = (k: Key) => JSON.stringify([k.bone, k.path, k.frame]);
+export const channelId = (bone: string, path: Path) => JSON.stringify([bone, path]);
 export function upsert(keys: Key[], additions: Key[]) {
   const byId = new Map(keys.map(k => [keyId(k), k]));
   for (const k of additions) byId.set(keyId(k), k);
@@ -55,7 +56,7 @@ export function upsert(keys: Key[], additions: Key[]) {
 export function groupKeys(keys: Key[]) {
   const groups = new Map<string, Key[]>();
   for (const k of keys) {
-    const id = JSON.stringify([k.bone, k.path]);
+    const id = channelId(k.bone, k.path);
     const group = groups.get(id) ?? [];
     group.push(k);
     groups.set(id, group);
@@ -104,7 +105,7 @@ export function evaluator(rig: Rig, sheet: Sheet) {
   return (bone: number, path: Path, frame: number): number[] => {
     const rest = rig.bones[bone];
     const base = sample(tracks.get(bone)?.[path] ?? [], frame, path === 'rotation', rest[path]);
-    const id = JSON.stringify([rest.name, path]);
+    const id = channelId(rest.name, path);
     const value = path === 'rotation' ? new Quaternion().fromArray(base).normalize() : new Vector3().fromArray(base);
     for (const group of groups) {
       const keys = group.curves.get(id);

@@ -23,6 +23,17 @@
   border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 15%, var(--color-surface));
 }
 .motion-scroll { max-height: 6.2rem; overflow: auto; background: var(--color-surface); }
+.motion-scroll--comparison { max-height: calc(182px + .75rem); }
+.motion-original-keys, .motion-original-curve, .motion-edit-curve {
+  position: absolute; inset-inline: 0; pointer-events: none; overflow: visible;
+}
+.motion-original-curve, .motion-edit-curve { inset-block-start: 0; }
+.motion-original-keys path, .motion-original-curve path { fill: none; stroke: currentColor; opacity: .65; }
+.motion-original-curve path { stroke-width: 1.5; stroke-dasharray: 4 2; }
+.motion-curve-label {
+  position: absolute; inset-inline: 0; inset-block-start: 0; pointer-events: none; font-size: .72rem; opacity: .85;
+}
+.motion-curve-label--edits { border-block-start: 1px solid var(--color-border); }
 .motion-grid { position: relative; touch-action: none; user-select: none; cursor: crosshair;
   background: repeating-linear-gradient(to right, var(--color-border) 0 1px, transparent 1px 10%); }
 .motion-grid small { position: absolute; height: 22px; line-height: 22px; inset-inline: 0; pointer-events: none;
