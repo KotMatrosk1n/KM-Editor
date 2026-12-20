@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+import { observeDiagnosticCode } from '../supportReport';
 import {
   createContext,
   type ReactNode,
@@ -99,6 +100,7 @@ export function usePublishCommonEditorDiagnostics(
     if (!enabled || !publishingScopeEnabled || !registration) {
       return undefined;
     }
+    for (const diagnostic of latestDiagnosticsRef.current) observeDiagnosticCode(diagnostic.code);
     registration.publish(sourceId, latestDiagnosticsRef.current);
     return () => registration.withdraw(sourceId);
   }, [enabled, fingerprint, publishingScopeEnabled, registration, sourceId]);

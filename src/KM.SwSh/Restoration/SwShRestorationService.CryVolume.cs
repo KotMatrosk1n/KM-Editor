@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using KM.Core.Diagnostics;
 using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
@@ -37,7 +38,7 @@ public sealed partial class SwShRestorationService
     private static void ValidateVoiceBankSize(byte[] voices)
     {
         if (voices.Length > SwShRestorationSourceBudget.MaximumVoiceBankBytes)
-            throw new InvalidDataException(
+            throw DiagnosticFailure.Invalid("KM-SWSH-RESTORATION-SOUND-BANK-TOO-LARGE",
                 $"The shared sound bank Common.bnk would be {voices.Length:N0} bytes. The editor can save up to {SwShRestorationSourceBudget.MaximumVoiceBankBytes:N0} bytes in that file.");
     }
 }

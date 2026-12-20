@@ -144,7 +144,7 @@ public sealed class SwShTextEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Text edit before reviewing a change plan.",
-                expected: "Pending text edit"));
+                expected: "Pending text edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -196,7 +196,7 @@ public sealed class SwShTextEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Text change plan"));
+                expected: "Current reviewed Text change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));
@@ -381,7 +381,7 @@ public sealed class SwShTextEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Text edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 
@@ -404,7 +404,7 @@ public sealed class SwShTextEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Text edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 

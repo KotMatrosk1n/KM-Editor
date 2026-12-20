@@ -203,7 +203,7 @@ internal sealed class SvTradePokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Create a pending Trade Pokemon edit before reviewing a change plan.",
                 SvEditSessionSupport.TradePokemonDomain,
-                expected: "Pending Trade Pokemon edit"));
+                expected: "Pending Trade Pokemon edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -285,7 +285,7 @@ internal sealed class SvTradePokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 SvEditSessionSupport.TradePokemonDomain,
-                expected: "Current reviewed Trade Pokemon change plan"));
+                expected: "Current reviewed Trade Pokemon change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

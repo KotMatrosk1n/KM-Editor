@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { useRef, useState } from 'react';
-import { createBugReport, observeDiagnosticCode, openBugReport, saveBugReport } from '../supportReport';
+import { createBugReport, openBugReport, saveBugReport } from '../supportReport';
 import { useLocalization } from '../localization';
 import { usePublishCommonEditorError } from './CommonEditorDiagnostics';
 
@@ -21,8 +21,7 @@ export function BugReportActions({ codes = [] }: { codes?: readonly (string | nu
     setFailure(null);
     let operation: 'generate' | 'save' = 'generate';
     try {
-      codes.forEach(observeDiagnosticCode);
-      const report = await createBugReport();
+      const report = await createBugReport(codes);
       operation = 'save';
       setFileName(await saveBugReport(report));
     } catch { setFailure(operation); }

@@ -92,6 +92,14 @@ internal static class ZaGiftCards
         return library;
     }
 
+    internal static string ChangedKind(ZaGiftLibrary before, ZaGiftLibrary after)
+    {
+        bool Changed(bool preset) =>
+            !before.Gifts.Where(g => Events.Contains(g.Claim) == preset).Select(g => JsonSerializer.Serialize(g, Json))
+                .SequenceEqual(after.Gifts.Where(g => Events.Contains(g.Claim) == preset).Select(g => JsonSerializer.Serialize(g, Json)));
+        return Changed(true) ? Changed(false) ? "mixed" : "builtInEvent" : "customGift";
+    }
+
     internal static void Validate(ZaGiftLibrary library, ZaGiftLibrary? before = null, ZaGiftChoices? choices = null)
     {
         if (library is not { Version: 1, Access.Length: 3, Gifts.Length: >= 3 and <= 128, Reservations.Count: <= 500 }
@@ -112,16 +120,19 @@ internal static class ZaGiftCards
         {
             if (gift is not { Name.Length: > 0 and <= 80, Code: not null, Key: not null, Variants.Length: > 0 and <= 64 }
                 || string.IsNullOrWhiteSpace(gift.Name) || gift.Name.Any(char.IsControl)
-                || (uint)gift.Selected >= gift.Variants.Length || !claims.Add(gift.Claim)
-                || (!gift.Listed && gift.Code.Length == 0)) throw Invalid();
-            if (gift.Code.Length > 0 && (gift.Code.Length is < 5 or > 16 ||
+                || (uint)gift.Selected >= gift.Variants.Length || !claims.Add(gift.Claim)) throw Invalid();
+            if (!gift.Listed && gift.Code.Length == 0 ||
+                gift.Code.Length > 0 && (gift.Code.Length is < 5 or > 16 ||
                 gift.Code.Any(c => !"ABCDEFGHJKLMNPQRSTUVWXYZ0123456789".Contains(c)) || !codes.Add(gift.Code)))
-                throw new InvalidDataException("Choose a unique code of 5 to 16 uppercase letters or digits, excluding I and O.");
+                throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-CODE-INVALID",
+                    "Choose a unique code of 5 to 16 uppercase letters or digits, excluding I and O.",
+                    Events.Contains(gift.Claim) ? "builtInEvent" : "customGift");
 
             var preset = Events.Contains(gift.Claim);
             if (gift.AfterMission is { } mission && !ZaGiftProgress.Missions.ContainsKey(mission)
                 || gift.UnlockEvent != 0 && (preset || !Events.Contains(gift.UnlockEvent)))
-                throw new InvalidDataException("Choose a supported mission and event for this gift.");
+                throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-REQUIREMENT-INVALID",
+                    "Choose a supported mission and event for this gift.", preset ? "builtInEvent" : "customGift");
             var imported = KnownImports.Contains(gift.Claim);
             if (preset ? gift.Key != $"event-{gift.Claim}" || gift.Variants.Length != 1
                 : imported ? gift.Key != $"import-{gift.Claim}"
@@ -140,7 +151,11 @@ internal static class ZaGiftCards
                     imported && (variant.Original == null || !card.AsSpan().SequenceEqual(variant.Original)) ||
                     !imported && (card[16] != 1 || card[18] != 0 || card[19] != 0 || card[20] != 0))
                     throw Invalid();
-                ValidateReward(card, choices);
+                try { ValidateReward(card, choices); }
+                catch (InvalidDataException ex)
+                {
+                    throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-REWARD-INVALID", ex.Message, "customGift", ex);
+                }
             }
         }
         if (Events.Any(id => !claims.Contains(id))) throw Invalid();
@@ -206,5 +221,6 @@ internal static class ZaGiftCards
             default: throw Invalid();
         }
     }
-    private static InvalidDataException Invalid() => new("Check the Mystery Gift format, reward, variants, and claim IDs.");
+    private static InvalidDataException Invalid() => DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-LIBRARY-INVALID",
+        "Check the Mystery Gift format, reward, variants, and claim IDs.");
 }

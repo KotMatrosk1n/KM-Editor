@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Security.Cryptography;
+using KM.Core.Diagnostics;
 using KM.Core.Editing;
 using KM.Core.Files;
 using KM.Core.Output;
@@ -29,7 +30,7 @@ public sealed partial class SwShRestorationService
             var (_, edit) = InspectTracking(paths);
             return new(current with { PendingEdits = [edit] }, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
     }
 
     // Only the two shared tables can be accepted. Never synthesize a missing

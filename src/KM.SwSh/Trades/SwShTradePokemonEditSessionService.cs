@@ -255,7 +255,7 @@ public sealed class SwShTradePokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Trade Pokemon edit before reviewing a change plan.",
-                expected: "Pending Trade Pokemon edit"));
+                expected: "Pending Trade Pokemon edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -343,7 +343,7 @@ public sealed class SwShTradePokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Trade Pokemon change plan"));
+                expected: "Current reviewed Trade Pokemon change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));
@@ -1414,7 +1414,7 @@ public sealed class SwShTradePokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Trade Pokemon edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 

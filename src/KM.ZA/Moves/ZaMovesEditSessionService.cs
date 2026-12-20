@@ -438,7 +438,8 @@ internal sealed partial class ZaMovesEditSessionService
                 DiagnosticSeverity.Error,
                 "Create a pending Moves edit before reviewing a change plan.",
                 ZaEditSessionSupport.MovesDomain,
-                expected: "Pending Moves edit"));
+                expected: "Pending Moves edit",
+                code: EditDiagnosticCodes.SessionEmpty));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -461,7 +462,7 @@ internal sealed partial class ZaMovesEditSessionService
                     diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(
                         DiagnosticSeverity.Error,
                         "Select Standalone to pack boss timeline edits automatically. Loose timelines can crash the game.",
-                        ZaEditSessionSupport.MovesDomain));
+                        ZaEditSessionSupport.MovesDomain, field: "timeline", code: ZaMovesDiagnosticCodes.HitboxMode));
                     return new ChangePlan(session.Id, [], diagnostics);
                 }
 
@@ -616,13 +617,15 @@ internal sealed partial class ZaMovesEditSessionService
                         outputMode)));
             }
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
+            || DiagnosticFailure.From(exception) is not null)
         {
+            var failure = DiagnosticFailure.From(exception);
             diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 $"Moves change plan could not resolve the output target: {exception.Message}",
                 ZaEditSessionSupport.MovesDomain,
-                expected: "Writable output root"));
+                expected: "Writable output root", field: failure?.Field, code: failure?.Code));
             return new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics);
         }
     }
@@ -673,7 +676,8 @@ internal sealed partial class ZaMovesEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 ZaEditSessionSupport.MovesDomain,
-                expected: "Current reviewed Moves change plan"));
+                expected: "Current reviewed Moves change plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -861,7 +865,7 @@ internal sealed partial class ZaMovesEditSessionService
                 var edits = group.ToArray();
                 if (!RuntimeSourceMatchesPlan(paths, currentPlan, path, source, original, [], edits, outputMode))
                 {
-                    throw new InvalidDataException("Boss hitbox data changed since review. Review the plan again.");
+                    throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxSourceStale, "Boss hitbox data changed since review. Review the plan again.", group.Key.Target);
                 }
 
                 var result = group.Key.Apply(original.Bytes, source.Bytes, edits);
@@ -872,7 +876,7 @@ internal sealed partial class ZaMovesEditSessionService
                     if (!result.AsSpan().SequenceEqual(original.Bytes)
                         || !ZaWorkflowFileSource.CanDeleteStandaloneOutput(paths, source, original.Bytes))
                     {
-                        throw new InvalidDataException("The restored timeline changed since review.");
+                        throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxSourceStale, "The restored timeline changed since review.", group.Key.Target);
                     }
 
                     deletes.Add(path);
@@ -990,8 +994,9 @@ internal sealed partial class ZaMovesEditSessionService
                 DiagnosticSeverity.Error,
                 $"Moves output could not be written: {exception.Message}",
                 ZaEditSessionSupport.MovesDomain,
-                file: $"romfs/{ZaDataPaths.BattleMoveParameterArray}",
-                expected: "Readable source and writable output root"));
+                file: DiagnosticFailure.From(exception) is null ? $"romfs/{ZaDataPaths.BattleMoveParameterArray}" : null,
+                expected: "Readable source and writable output root",
+                field: DiagnosticFailure.From(exception)?.Field, code: DiagnosticFailure.From(exception)?.Code));
         }
 
         return ZaEditSessionSupport.CreateApplyResult(applyId, appliedAt, currentPlan, writtenFiles, diagnostics);
@@ -1005,6 +1010,8 @@ internal sealed partial class ZaMovesEditSessionService
         ICollection<ValidationDiagnostic> diagnostics)
     {
         var normalizedField = field.Trim();
+        if (ZaBossHitboxes.IsField(normalizedField) && !IsFieldPresent(move, normalizedField, diagnostics))
+            return null;
         var normalizedValue = TryNormalizeEditableValue(workflow, normalizedField, value, diagnostics);
         if (normalizedValue is null)
         {
@@ -1102,7 +1109,8 @@ internal sealed partial class ZaMovesEditSessionService
             {
                 diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(DiagnosticSeverity.Error,
                     "The boss hitbox source has changed. Restage this field.", ZaEditSessionSupport.MovesDomain,
-                    field: edit.Field, expected: source.RelativePath));
+                    field: ZaBossHitboxes.TargetFor(moveId, edit.Field), expected: source.RelativePath,
+                    code: ZaMovesDiagnosticCodes.HitboxSourceStale));
             }
 
             var isPlayerDamageField = ZaMovePlayerDamageDataDocument.TryParseField(edit.Field, out _);
@@ -1969,7 +1977,8 @@ internal sealed partial class ZaMovesEditSessionService
 
             diagnostics.Add(ZaEditSessionSupport.CreateDiagnostic(DiagnosticSeverity.Error,
                 "No verified boss hitbox for this move.", ZaEditSessionSupport.MovesDomain,
-                field: field, expected: "An exact boss bullet or launch timeline"));
+                field: ZaBossHitboxes.TargetFor(move.MoveId, field), expected: "An exact boss bullet or launch timeline",
+                code: move.InvalidPackFields.Contains(field) ? ZaMovesDiagnosticCodes.HitboxPack : ZaMovesDiagnosticCodes.HitboxUnavailable));
             return false;
         }
 

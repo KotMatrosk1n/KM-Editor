@@ -235,7 +235,8 @@ internal sealed class ZaTradePokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 ZaEditSessionSupport.TradePokemonDomain,
-                expected: "Current reviewed Trade Pokemon change plan"));
+                expected: "Current reviewed Trade Pokemon change plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

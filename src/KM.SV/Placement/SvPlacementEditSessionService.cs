@@ -222,7 +222,7 @@ internal sealed class SvPlacementEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Placement edit before reviewing a change plan.",
-                expected: "Pending Placement edit"));
+                expected: "Pending Placement edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -312,7 +312,7 @@ internal sealed class SvPlacementEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Placement change plan"));
+                expected: "Current reviewed Placement change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

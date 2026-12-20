@@ -938,7 +938,8 @@ internal sealed class ZaEncountersEditSessionService
                 DiagnosticSeverity.Error,
                 "Create a pending Wild Encounters edit before reviewing a change plan.",
                 ZaEditSessionSupport.EncountersDomain,
-                expected: "Pending Wild Encounters edit"));
+                expected: "Pending Wild Encounters edit",
+                code: EditDiagnosticCodes.SessionEmpty));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -1150,7 +1151,8 @@ internal sealed class ZaEncountersEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 ZaEditSessionSupport.EncountersDomain,
-                expected: "Current reviewed Wild Encounters change plan"));
+                expected: "Current reviewed Wild Encounters change plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

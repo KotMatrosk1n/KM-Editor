@@ -139,7 +139,7 @@ public sealed class ZaTextEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Pokemon Legends Z-A Text edit before reviewing a change plan.",
-                expected: "Pending Pokemon Legends Z-A text edit"));
+                expected: "Pending Pokemon Legends Z-A text edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -194,7 +194,7 @@ public sealed class ZaTextEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Pokemon Legends Z-A Text change plan"));
+                expected: "Current reviewed Pokemon Legends Z-A Text change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

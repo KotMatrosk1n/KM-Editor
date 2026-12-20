@@ -233,7 +233,7 @@ internal sealed partial class SvEncountersEditSessionService
             diagnostics.Add(SvEditSessionSupport.CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Wild Encounters edit before reviewing a change plan.",
-                SvEditSessionSupport.EncountersDomain));
+                SvEditSessionSupport.EncountersDomain) with { Code = EditDiagnosticCodes.SessionEmpty });
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
             return new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics);
@@ -294,7 +294,7 @@ internal sealed partial class SvEncountersEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 SvEditSessionSupport.EncountersDomain,
-                expected: "Current reviewed Wild Encounters change plan"));
+                expected: "Current reviewed Wild Encounters change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

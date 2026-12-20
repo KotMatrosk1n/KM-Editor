@@ -2176,7 +2176,8 @@ internal sealed partial class ZaPokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 ZaEditSessionSupport.PokemonDomain,
-                expected: "Current reviewed Pokemon Data change plan"));
+                expected: "Current reviewed Pokemon Data change plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -2561,7 +2562,8 @@ internal sealed partial class ZaPokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 ZaEditSessionSupport.PokemonDomain,
-                expected: "Current reviewed Mega Pokédex synchronization plan"));
+                expected: "Current reviewed Mega Pokédex synchronization plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -3928,7 +3930,8 @@ internal sealed partial class ZaPokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Create a pending Pokemon Data edit before reviewing a change plan.",
                 ZaEditSessionSupport.PokemonDomain,
-                expected: "Pending Pokemon Data edit"));
+                expected: "Pending Pokemon Data edit",
+                code: EditDiagnosticCodes.SessionEmpty));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

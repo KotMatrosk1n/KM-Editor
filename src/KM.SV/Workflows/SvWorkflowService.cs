@@ -2024,7 +2024,7 @@ public sealed partial class SvWorkflowService
                 DiagnosticSeverity.Error,
                 "Create a pending Scarlet/Violet edit before reviewing a change plan.",
                 "sv.editor",
-                expected: "Pending Scarlet/Violet edit"));
+                expected: "Pending Scarlet/Violet edit") with { Code = EditDiagnosticCodes.SessionEmpty });
             return new NormalDomainChangePlanSnapshot(
                 new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics),
                 new Dictionary<SvEditSessionDomain, ChangePlan>(),
@@ -2128,7 +2128,7 @@ public sealed partial class SvWorkflowService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 "sv.editor",
-                expected: "Current reviewed Scarlet/Violet change plan"));
+                expected: "Current reviewed Scarlet/Violet change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

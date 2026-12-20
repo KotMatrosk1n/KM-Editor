@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import type { CheckPokemonIntegrityResponse, EditSession, ProjectPaths } from '../../bridge/contracts';
 import type { ProjectBridge } from '../../bridge/projectBridge';
+import { usePublishCommonEditorDiagnostics } from '../../components/CommonEditorDiagnostics';
+import { formatDiagnosticSummary } from '../../diagnostics';
 import { useLocalization } from '../../localization';
 import './ItemEvolutionIntegrity.css';
 
@@ -36,6 +38,8 @@ export function ItemEvolutionIntegrity({ check, paths, session, canStage, onStag
     return () => { current = false; };
   }, [check, paths, session, revision]);
 
+  const diagnostic = result?.diagnostics.find(item => item.severity === 'error');
+  usePublishCommonEditorDiagnostics(result?.diagnostics ?? []);
   const checking = !failed && !result;
   const state = failed ? 'Blocked' : result?.state;
   const refresh = () => setRevision(previous => previous + 1);
@@ -57,7 +61,7 @@ export function ItemEvolutionIntegrity({ check, paths, session, canStage, onStag
       </div>
     </div>
     <p className="field-note">{t('pokemon.itemLevels.help')}</p>
-    {failed || result?.detail ? <p role="alert">{result?.detail || t('pokemon.itemLevels.failed')}</p> : null}
+    {failed || result?.detail ? <p role="alert">{diagnostic ? formatDiagnosticSummary(diagnostic, translateLiteral, t) : result?.detail || t('pokemon.itemLevels.failed')}</p> : null}
     {result ? <>
       <div className="item-integrity-count">{t('pokemon.itemLevels.count')} <strong>{result.rows.length}</strong></div>
       <ul className="item-integrity-rows">

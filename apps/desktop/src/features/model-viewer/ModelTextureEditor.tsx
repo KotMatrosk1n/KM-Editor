@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import type { EditSession, ProjectPaths } from '../../bridge/contracts';
 import { LoadingProgress } from '../../components/LoadingProgress';
 import { useLocalization } from '../../localization';
-import { usePublishCommonEditorDiagnostics } from '../../components/CommonEditorDiagnostics';
+import { cancelled, useModelFailure } from './useModelFailure';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { ViewerColorPicker } from './ViewerColorPicker';
 import { useModelDraft, useModelHistory } from './ModelEditHistory';
@@ -48,7 +48,7 @@ function TextureImage({ texture, onColor, disabled }: { texture: ModelTexture; o
 export function ModelTextureEditor({ paths, model, session, disabled, onPreview, onStage, onDirtyChange, picker, highlight, onHighlight, onMaterial, onInspect, onTextureChange, selectedMaterial, selectionRevision, actionsTarget, actionsVisible = true }: Props) {
   const { t } = useLocalization();
   const [textures, setTextures] = useState<ModelTexture[]>([]);
-  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const [state, editState, applyState] = useModelDraft({ drafts: {} as Record<string, TextureRule[]>, selected: '', from: '#ffffff', to: '#ffffff', tolerance: 15, connected: false, links: [] as string[], seed: null as number | null }, 'texture');
   const [fileError, setFileError] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -59,10 +59,10 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   const setTolerance = (tolerance: number) => editState(old => ({ ...old, tolerance }), t('modelViewer.texture.title'), 'texture-tolerance');
   const pathKey = JSON.stringify(paths);
   useEffect(() => {
-    let live = true; setLoading(true); setError(false);
+    let live = true; setLoading(true); setError(null);
     void loadModelTextures(JSON.parse(pathKey) as ProjectPaths, model).then(items => {
       if (live) { setTextures(items); const color = items[0]?.colors[0] ?? '#ffffff'; applyState({ ...state, selected: items[0]?.id ?? '', from: color, to: color }); }
-    }).catch(() => { if (live) setError(true); }).finally(() => { if (live) setLoading(false); });
+    }).catch(cause => { if (live && !cancelled(cause)) setError('KM-MODEL-TEXTURE-LOAD-FAILED'); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [pathKey, model]);
   const texture = textures.find(item => item.id === selected);
@@ -114,7 +114,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
     const timer = setTimeout(() => {
       void loadTextureSample(JSON.parse(pathKey), model, texture, rules).then(value => {
         if (live) setSample({ source: texture, rules, result: { ...texture, ...value } });
-      }).catch(() => { if (live) setError(true); });
+      }).catch(cause => { if (live && !cancelled(cause)) setError('KM-MODEL-TEXTURE-PREVIEW-FAILED'); });
     }, 140);
     return () => { live = false; clearTimeout(timer); };
   }, [pathKey, model, texture, rules, actionsVisible]);
@@ -129,7 +129,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
   };
   const transfer = async (png?: File) => {
     if (!texture || locked) return;
-    setBusy(true); history?.lock(true); setFileError(false); setError(false);
+    setBusy(true); history?.lock(true); setFileError(false); setError(null);
     try {
       if (png) {
         const layer = await importTexturePng(texture, png);
@@ -143,14 +143,20 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
         const image = await loadTextureImage(paths, model, texture, current);
         await exportTexturePng(texture, image.pixels);
       }
-    } catch { if (png) setFileError(true); else setError(true); }
+    } catch (cause) {
+      if (cancelled(cause)) return;
+      if (png) setFileError(true);
+      else setError('KM-MODEL-TEXTURE-EXPORT-FAILED');
+    }
     finally { setBusy(false); history?.lock(false); }
   };
   useEffect(() => setFileError(false), [selected]);
   useEffect(() => { onPreview(pending); }, [pending, onPreview]);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
-  usePublishCommonEditorDiagnostics(error ? [{ code: 'KM-MODEL-TEXTURE-EDIT-INVALID', domain: 'workflow.modelTextures', severity: 'error', message: t('modelViewer.texture.error') }] : []);
+  useModelFailure(error, t('modelViewer.texture.error'));
+  useModelFailure(fileError ? 'KM-MODEL-TEXTURE-IMPORT-FAILED' : null,
+    t('modelWorkspace.pngError', { width: texture?.width ?? 0, height: texture?.height ?? 0 }));
   const pick = (color: string, pixel?: number) => {
     if (colorLocked || current.length >= 32 || (connected && pixel == null)) return;
     editState(old => ({ ...old, drafts: kept(),
@@ -166,7 +172,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
     editState(old => ({ ...old, drafts: kept(), from: to, seed: null }), t('modelViewer.texture.keep'), 'texture-keep');
   };
   const stage = async () => {
-    if (!texture || !changes.length) return; setBusy(true); setError(false); history?.lock(true);
+    if (!texture || !changes.length) return; setBusy(true); setError(null); history?.lock(true);
     try {
       if (await onStage(model, changes.length === 1 ? changes[0] : changes)) {
         const next = { ...drafts };
@@ -174,8 +180,8 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
         applyState({ ...state, drafts: next, from: to, seed: null });
         history?.clear();
       }
-      else setError(true);
-    } catch { setError(true); }
+      else setError('KM-MODEL-TEXTURE-STAGE-FAILED');
+    } catch (cause) { if (!cancelled(cause)) setError('KM-MODEL-TEXTURE-STAGE-FAILED'); }
     finally { setBusy(false); history?.lock(false); }
   };
   const actions = <div className="model-viewer__toolbar">
@@ -261,6 +267,6 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
         {actionsVisible ? actionsTarget ? createPortal(actions, actionsTarget) : actionsTarget === undefined ? actions : null : null}
       </> : null}
     </>}
-    {error ? <p role="alert">{t('modelViewer.texture.error')} <code>KM-MODEL-TEXTURE-EDIT-INVALID</code></p> : null}
+    {error ? <p role="alert">{t('modelViewer.texture.error')} <code>{error}</code></p> : null}
   </section>;
 }

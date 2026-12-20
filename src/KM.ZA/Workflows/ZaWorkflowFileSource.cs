@@ -1059,7 +1059,7 @@ internal sealed class ZaWorkflowFileSource
                 effectiveFile.VirtualPath,
                 ZaOutputMode.Standalone);
             var pack = ZaBossHitboxes.FindTimelinePack(effectiveFile.VirtualPath);
-            var expected = pack?.Encode(effectiveFile.Bytes) ?? effectiveFile.Bytes;
+            var expected = pack is null ? effectiveFile.Bytes : EncodeTimeline(pack, effectiveFile.Bytes);
             if (!File.Exists(standalonePath)
                 || !File.ReadAllBytes(standalonePath).AsSpan().SequenceEqual(expected))
             {
@@ -1476,7 +1476,7 @@ internal sealed class ZaWorkflowFileSource
                         isolateTrinityModManagerRomFs),
                     outputMode == ZaOutputMode.Standalone
                         && ZaBossHitboxes.FindTimelinePack(write.VirtualPath) is { } pack
-                            ? pack.Encode(write.Bytes)
+                            ? EncodeTimeline(pack, write.Bytes)
                             : write.Bytes,
                     DeleteFallbackBytes: null,
                     write.ApplyContext ?? applyContext))
@@ -2796,8 +2796,24 @@ internal sealed class ZaWorkflowFileSource
         ProjectFileGraphEntryState? state)
     {
         var pack = output.IsStandalone ? ZaBossHitboxes.FindTimelinePack(virtualPath) : null;
-        var bytes = ReadAllBytesWithContext(output.Path, relativePath, ProjectFileLayer.Layered, state, pack?.Size);
-        return pack?.Decode(bytes) ?? bytes;
+        try
+        {
+            var bytes = ReadAllBytesWithContext(output.Path, relativePath, ProjectFileLayer.Layered, state, pack?.Size);
+            return pack?.Decode(bytes) ?? bytes;
+        }
+        catch (InvalidDataException ex) when (pack is not null && !IsBoundedSemanticLimit(ex))
+        {
+            throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxPack, ex.Message, "timeline", ex);
+        }
+    }
+
+    private static byte[] EncodeTimeline(ZaTrinityStandalonePack pack, byte[] bytes)
+    {
+        try { return pack.Encode(bytes); }
+        catch (InvalidDataException ex)
+        {
+            throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxPack, ex.Message, "timeline", ex);
+        }
     }
 
     private byte[] ReadAllBytesWithContext(

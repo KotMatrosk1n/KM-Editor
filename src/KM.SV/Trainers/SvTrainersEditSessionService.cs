@@ -343,7 +343,7 @@ internal sealed partial class SvTrainersEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 SvEditSessionSupport.TrainersDomain,
-                expected: "Current reviewed Trainers change plan"));
+                expected: "Current reviewed Trainers change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

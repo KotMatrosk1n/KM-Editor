@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import type { ApiDiagnostic } from './bridge/contracts';
+import { featureDiagnosticKeys } from './featureDiagnosticKeys';
 import { projectBridgeErrorCodes } from './errorCodes';
 
 const projectSetupConfirmationCodes: ReadonlySet<string> = new Set([
@@ -41,6 +42,7 @@ const reviewDiagnosticLocalizationKeys: Readonly<Record<string, string>> = {
 };
 
 const diagnosticLocalizationKeys: Readonly<Record<string, string>> = {
+  ...featureDiagnosticKeys,
   'KM-SWSH-POKE-JOBS-SOURCE-INVALID': 'pokeJobs.diagnostic.source',
   'KM-SWSH-Y-COMM-SOURCE-INVALID': 'yComm.diagnostic.source',
   'KM-SWSH-CUSTOM-GIFTS-SOURCE-INVALID': 'customGifts.diagnostic.source',
@@ -392,7 +394,7 @@ export function formatDiagnosticSummary(
     const summary = translateKey ? message : normalizeSentence(translateLiteral(prefix));
     return !detail || summary === detail ? summary : `${summary} ${detail}`;
   }
-  if (diagnostic.code?.startsWith('KM-SWSH-RESTORATION-')) {
+  if (diagnostic.code?.startsWith('KM-SWSH-RESTORATION-') && !Object.hasOwn(featureDiagnosticKeys, diagnostic.code)) {
     const reason = normalizeSentence(translateLiteral(diagnostic.message));
     return message === reason ? message : `${message} ${reason}`;
   }
@@ -467,8 +469,7 @@ function translateDiagnosticCode(code: string, translateKey: DiagnosticKeyTransl
 }
 
 export function getDiagnosticLocalizationKey(code: string) {
-  const exactKey = diagnosticLocalizationKeys[code];
-  if (exactKey) return exactKey;
+  if (Object.hasOwn(diagnosticLocalizationKeys, code)) return diagnosticLocalizationKeys[code];
   if (code.startsWith('KM-OUTPUT-')) {
     return 'outputSafety.diagnostic.genericOutput';
   }

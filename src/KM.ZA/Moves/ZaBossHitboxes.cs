@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using KM.Core.Diagnostics;
 using KM.Core.Editing;
 using KM.Core.Files;
 using KM.Core.Projects;
@@ -63,6 +64,7 @@ internal static partial class ZaBossHitboxes
         }
 
         public ZaTrinityStandalonePack? Pack { get; }
+        public string Target => Pack is null ? "bullet" : "timeline";
         private string Digest { get; } = "";
 
         public bool TryRead(byte[] original, byte[] active, out byte[] bytes, out int species)
@@ -110,7 +112,7 @@ internal static partial class ZaBossHitboxes
         {
             if (!TryRead(original, active, out var source, out var species))
             {
-                throw new InvalidDataException("Boss hitbox source changed. Reload the move.");
+                throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxSourceStale, "Boss hitbox source changed. Reload the move.", Target);
             }
 
             var output = source.ToArray();
@@ -130,7 +132,7 @@ internal static partial class ZaBossHitboxes
                 {
                     if (assigned.TryGetValue(offset, out var other) && other != value)
                     {
-                        throw new InvalidDataException("Conflicting edits to a shared boss hitbox.");
+                        throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxConflict, "Conflicting edits to a shared boss hitbox.", Target);
                     }
 
                     assigned[offset] = value;
@@ -147,7 +149,7 @@ internal static partial class ZaBossHitboxes
                 || actualSpecies != species
                 || assigned.Any(pair => BinaryPrimitives.ReadSingleLittleEndian(verified.AsSpan(pair.Key)) != pair.Value))
             {
-                throw new InvalidDataException("Could not verify the updated boss hitboxes.");
+                throw DiagnosticFailure.Invalid(ZaMovesDiagnosticCodes.HitboxVerification, "Could not verify the updated boss hitboxes.", Target);
             }
 
             return output;
@@ -233,6 +235,9 @@ internal static partial class ZaBossHitboxes
         }
     }
 
+    public static string? TargetFor(int move, string field) =>
+        Layouts.FirstOrDefault(layout => layout.Parameters.Any(p => p.Move == move && p.Field == field))?.Target;
+
     public static bool IsField(string? field) => field?.StartsWith("hitbox.", StringComparison.Ordinal) == true;
 
     public static IEnumerable<IGrouping<Layout, PendingEdit>> Group(IEnumerable<PendingEdit> edits) =>
@@ -292,7 +297,15 @@ internal static partial class ZaBossHitboxes
             catch (Exception exception) when ((exception is IOException or InvalidDataException or UnauthorizedAccessException)
                 && !fileSource.IsBoundedSemanticLimit(exception))
             {
-                // Partial game dumps can omit effect files. Other controls remain usable.
+                // Keep optional failures quiet until the user requests one of the affected fields.
+                if (DiagnosticFailure.From(exception)?.Code == ZaMovesDiagnosticCodes.HitboxPack)
+                {
+                    foreach (var parameter in layout.Parameters)
+                    {
+                        if (targets.TryGetValue(parameter.Move, out var move))
+                            move.InvalidPackFields.Add(parameter.Field);
+                    }
+                }
             }
         }
 

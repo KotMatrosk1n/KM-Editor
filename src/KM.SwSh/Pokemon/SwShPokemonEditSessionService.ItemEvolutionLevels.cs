@@ -9,7 +9,8 @@ using KM.SwSh.ExeFs;
 namespace KM.SwSh.Pokemon;
 
 public sealed record SwShItemEvolutionBranch(int PersonalId, SwShPokemonEvolutionRecord Evolution);
-public sealed record SwShItemEvolutionIntegrity(string State, IReadOnlyList<SwShItemEvolutionBranch> Rows, string? Detail);
+public sealed record SwShItemEvolutionIntegrity(string State, IReadOnlyList<SwShItemEvolutionBranch> Rows, string? Detail,
+    IReadOnlyList<ValidationDiagnostic> Diagnostics);
 
 public sealed partial class SwShPokemonEditSessionService
 {
@@ -17,7 +18,7 @@ public sealed partial class SwShPokemonEditSessionService
     private const string MainPath = SwShExeFsPatchWorkflowService.ExeFsMainPath;
     private const string ItemEvolutionSummary = "Enforce minimum levels for item evolutions.";
 
-    private sealed record ItemEvolutionCheck(bool Installed, bool HasOutput, IReadOnlyList<ProjectFileReference> Sources, string? Error);
+    private sealed record ItemEvolutionCheck(bool Installed, bool HasOutput, IReadOnlyList<ProjectFileReference> Sources, ValidationDiagnostic? Error);
 
     private static bool IsItemEvolutionEdit(PendingEdit edit) => IsPokemonDomainEdit(edit) && edit.Field == ItemEvolutionField;
 
@@ -54,14 +55,14 @@ public sealed partial class SwShPokemonEditSessionService
             .OrderByDescending(branch => branch.Evolution.Level > 0).ToArray();
         var diagnostics = new List<ValidationDiagnostic>();
         if (!CanEditPokemon(project, effective, diagnostics))
-            return new("Blocked", rows, diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message);
+            return new("Blocked", rows, diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message, diagnostics);
 
         var check = InspectItemEvolutionLevels(paths);
         var state = check.Error is not null ? "Blocked"
             : check.Installed ? "Installed"
             : RequiresItemEvolutionCheck(original, effective, edits) ? "Staged"
             : rows.Any(branch => branch.Evolution.Level > 0) ? "Available" : "NotApplicable";
-        return new(state, rows, check.Error);
+        return new(state, rows, check.Error?.Message, check.Error is { } error ? [error] : []);
     }
 
     private static SwShPokemonEditResult StageItemEvolutionLevels(ProjectPaths paths, EditSession session,
@@ -73,7 +74,7 @@ public sealed partial class SwShPokemonEditSessionService
         {
             var check = InspectItemEvolutionLevels(paths);
             if (check.Error is { } error)
-                diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error, error, file: MainPath));
+                diagnostics.Add(error);
             else if (!check.Installed)
                 session = ReplacePendingPokemonEdit(session, new PendingEdit(PokemonEditDomain, ItemEvolutionSummary,
                     check.Sources, GlobalEvYieldRecordId, ItemEvolutionField, value));
@@ -85,17 +86,18 @@ public sealed partial class SwShPokemonEditSessionService
     {
         if (paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield)
             || string.IsNullOrWhiteSpace(paths.BaseExeFsPath) || !File.Exists(Path.Combine(paths.BaseExeFsPath, "main")))
-            throw new InvalidDataException("Select the game's original 1.3.2 Base ExeFS folder to check item evolution levels.");
+            throw DiagnosticFailure.Invalid("KM-SWSH-ITEM-EVOLUTION-BASE-MISSING", "Select the game's original 1.3.2 Base ExeFS folder to check item evolution levels.");
         var target = SwShPokemonWorkflowService.ResolveOutputPath(paths, MainPath)
             ?? throw new InvalidDataException("Select a valid output folder to check item evolution levels.");
-        var baseline = Read(Path.Combine(paths.BaseExeFsPath, "main"));
+        var baseline = Read(Path.Combine(paths.BaseExeFsPath, "main"), true);
         return (baseline, File.Exists(target) ? Read(target) : baseline, target, paths.SelectedGame.Value);
 
-        static byte[] Read(string path)
+        static byte[] Read(string path, bool original = false)
         {
             using var stream = File.OpenRead(path);
             if (stream.Length is < 1 or > 64 * 1024 * 1024)
-                throw new InvalidDataException("Unexpected executable size for item evolution levels.");
+                throw DiagnosticFailure.Invalid(original ? "KM-SWSH-ITEM-EVOLUTION-BASE-UNSUPPORTED" : "KM-SWSH-ITEM-EVOLUTION-PATCH-CONFLICT",
+                    "Unexpected executable size for item evolution levels.");
             var bytes = new byte[checked((int)stream.Length)];
             stream.ReadExactly(bytes);
             return bytes;
@@ -117,7 +119,10 @@ public sealed partial class SwShPokemonEditSessionService
         }
         catch (Exception error) when (IsExecutableFailure(error))
         {
-            return new(false, false, [], error.Message);
+            return new(false, false, [], CreateDiagnostic(DiagnosticSeverity.Error, error.Message, file: MainPath) with
+            {
+                Code = DiagnosticFailure.From(error)?.Code ?? "KM-SWSH-ITEM-EVOLUTION-SOURCE-UNAVAILABLE"
+            });
         }
     }
 
@@ -134,7 +139,10 @@ public sealed partial class SwShPokemonEditSessionService
         }
         catch (Exception error) when (IsExecutableFailure(error))
         {
-            diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error, error.Message, file: MainPath));
+            diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error, error.Message, file: MainPath) with
+            {
+                Code = DiagnosticFailure.From(error)?.Code ?? "KM-SWSH-ITEM-EVOLUTION-APPLY-FAILED"
+            });
         }
     }
 }

@@ -242,7 +242,7 @@ internal sealed class SvShopsEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending S/V Shops edit before reviewing a change plan.",
-                expected: "Pending S/V Shops edit"));
+                expected: "Pending S/V Shops edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -318,7 +318,7 @@ internal sealed class SvShopsEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed S/V Shops change plan"));
+                expected: "Current reviewed S/V Shops change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

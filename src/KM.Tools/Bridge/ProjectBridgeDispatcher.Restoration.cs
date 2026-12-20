@@ -177,6 +177,13 @@ public sealed partial class ProjectBridgeDispatcher
         var cleanupDiagnostics = CleanupRemovedRestoration(paths).Select(ProjectBridgeMapper.ToDto).ToArray();
         var catalog = SwShRestorationCatalog.Discover(paths);
         var pending = session?.PendingEdits ?? [];
+        var repairs = SwShRestorationService.InspectIntegrity(paths, pending, state.State.Selections.Any(selection => selection.Enabled));
+        foreach (var repair in repairs.Where(repair => repair.Code is not null && repair.Detail is not null))
+        {
+            var warning = new ValidationDiagnostic(DiagnosticSeverity.Warning, repair.Detail!, Domain: SwShRestorationDefinitions.Domain)
+                { Code = repair.Code };
+            cleanupDiagnostics = [.. cleanupDiagnostics, ProjectBridgeMapper.ToDto(warning)];
+        }
         var intents = pending.Where(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsIntegrityRepair(e)).ToDictionary(e => e.RecordId!,
             e => JsonSerializer.Deserialize<SwShRestorationIntent>(e.NewValue!)!);
         return new(paths.SelectedGame is ProjectGame.Sword or ProjectGame.Shield && !string.IsNullOrWhiteSpace(paths.OutputRootPath)
@@ -200,7 +207,7 @@ public sealed partial class ProjectBridgeDispatcher
         {
             CanRepairAudio = SwShRestorationService.CanRepairAudio(paths),
             AudioRepairStaged = pending.Any(SwShRestorationService.IsAudioRepair),
-            Repairs = SwShRestorationService.InspectIntegrity(paths, pending, state.State.Selections.Any(selection => selection.Enabled))
+            Repairs = repairs
                 .Select(repair => new RestorationRepairStatusDto(repair.Id, repair.State.ToString(), repair.Detail)).ToArray(),
             CanRepairPokedex = !pending.Any(SwShRestorationService.IsPokedexRepair)
                 && !intents.Values.Any(intent => intent.Enabled || intent.UpdateAssets)

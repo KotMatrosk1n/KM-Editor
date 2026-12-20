@@ -2299,7 +2299,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
         var check = pokemonEditSessionService.CheckIntegrity(paths, session);
         var rows = check.Rows.Select(row => new ItemEvolutionBranchDto(row.PersonalId, SwShBridgeMapper.ToDto(row.Evolution))).ToArray();
-        return SerializeSuccess(new CheckPokemonIntegrityResponse(check.State, rows, check.Detail), request.RequestId);
+        return SerializeSuccess(new CheckPokemonIntegrityResponse(check.State, rows, check.Detail,
+            check.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }
 
     private string DispatchLoadPokemonWorkflow(string requestJson)
@@ -6717,7 +6718,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             DiagnosticSeverity.Error,
             "Reviewed change plan is stale. Its files, sources, or planned changes no longer match.",
             Domain: "workflow.changePlan",
-            Expected: "Review the current Sword/Shield change plan before applying");
+            Expected: "Review the current Sword/Shield change plan before applying") { Code = EditDiagnosticCodes.PlanStale };
     }
 
     private static ApplyResult CreateStaleSourceApplyResult(

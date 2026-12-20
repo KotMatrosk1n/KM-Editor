@@ -231,7 +231,7 @@ internal sealed class SvStaticEncountersEditSessionService
                 [CreateDiagnostic(
                     DiagnosticSeverity.Error,
                     "Create a pending Static Encounter edit before reviewing a change plan.",
-                    expected: "Pending Static Encounter edit")]);
+                    expected: "Pending Static Encounter edit") with { Code = EditDiagnosticCodes.SessionEmpty }]);
         }
 
         var placementSession = TranslateToPlacementSession(paths, session, out var translationDiagnostics);

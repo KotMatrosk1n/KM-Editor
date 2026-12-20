@@ -232,7 +232,7 @@ internal sealed class SvGiftPokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 SvEditSessionSupport.GiftPokemonDomain,
-                expected: "Current reviewed Gift Pokemon change plan"));
+                expected: "Current reviewed Gift Pokemon change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
