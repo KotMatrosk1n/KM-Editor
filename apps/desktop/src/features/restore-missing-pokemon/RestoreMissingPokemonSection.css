@@ -3,6 +3,19 @@
 .restoration-browser-controls { justify-content: flex-start; gap: 4px 8px; }
 .restoration-browser-controls .items-search { flex: 1 1 14rem; min-width: 0; max-width: 24rem; min-height: 36px; padding: 5px 9px; }
 .restoration-browser-controls .editor-record-action-rail { gap: 4px 8px; }
+.restoration-workspace .editor-record-table-select {
+  justify-content: flex-start;
+  padding-inline-start: 7px;
+}
+.restoration-workspace .pokemon-row-sprite { flex: none; }
+/* These 32px party icons are centered on transparent 68 by 56 canvases. */
+.restoration-workspace .restoration-party-sprite { object-fit: none; }
+.restoration-workspace .editor-record-table-select .editor-record-id {
+  flex: 0 0 4.5em;
+  max-width: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .restoration-browser-count {
   margin-inline-start: auto;
   color: var(--color-text-muted);

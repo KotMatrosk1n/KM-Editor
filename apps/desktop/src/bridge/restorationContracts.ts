@@ -4,6 +4,7 @@ import { apiDiagnosticSchema, editSessionSchema, projectPathsSchema } from './co
 
 export const restorationWorkflowSchema = z.strictObject({ canEdit: z.boolean(), revision: z.string(),
   entries: z.array(z.strictObject({ speciesId: z.number().int(), name: z.string(), definitionId: z.string().nullable(),
+    spriteName: z.string().nullable().default(null),
     form: z.number().int().min(0).max(255).default(0),
     plannedPersonalId: z.number().int().min(899).max(4095).nullable().default(null),
     formLabel: z.string().min(1).nullable().default(null),

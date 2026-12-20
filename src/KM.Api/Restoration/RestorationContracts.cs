@@ -10,6 +10,7 @@ public sealed record RestorationEntryDto(int SpeciesId, string Name, string? Def
 {
     public int Form { get; init; }
     public string? FormLabel { get; init; }
+    public string? SpriteName { get; init; }
     public int? PlannedPersonalId { get; init; }
     public string? Donor { get; init; }
     public string? AssetsRemoved { get; init; }
