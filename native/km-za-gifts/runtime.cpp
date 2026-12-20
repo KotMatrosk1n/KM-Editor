@@ -13,10 +13,12 @@ bool granting;
 struct Entry {
     uint8_t code[16];
     uint8_t listed;
-    uint8_t reserved[7];
+    uint8_t unlockEvent;
+    uint8_t reserved[6];
+    uint64_t quest;
     uint8_t card[712];
 };
-static_assert(sizeof(Entry) == 736);
+static_assert(sizeof(Entry) == 744);
 
 template<class T> T& Field(uintptr_t address, size_t offset = 0) {
     return *reinterpret_cast<T*>(address + offset);
@@ -34,13 +36,14 @@ uint32_t Count() { return Field<uint32_t>(reinterpret_cast<uintptr_t>(km_za_cata
 const Entry& Gift(size_t i) { return reinterpret_cast<const Entry*>(km_za_catalog + 32)[i]; }
 bool ValidCatalog() {
     const auto p = reinterpret_cast<uintptr_t>(km_za_catalog);
-    if (Field<uint32_t>(p) != 0x415A4D4B || Field<uint32_t>(p, 4) != 0x31304647 ||
+    if (Field<uint32_t>(p) != 0x415A4D4B || Field<uint32_t>(p, 4) != 0x32304647 ||
         !Count() || Count() > 128 || Field<uint32_t>(p, 12) > sizeof(km_za_catalog) - 32 - Count() * sizeof(Entry)
         || Field<uint64_t>(p, 16) != Digest(km_za_catalog, sizeof(km_za_catalog), true)) return false;
     for (size_t i = 0; i < Count(); ++i) {
         const auto& gift = Gift(i);
         auto id = Field<uint32_t>(reinterpret_cast<uintptr_t>(gift.card), 8);
-        if (!id || id >= 2048 || gift.card[16] != 1 || gift.card[17] < 1 || gift.card[17] > 6 ||
+        if (gift.unlockEvent > 3 || (gift.unlockEvent && (id == 2004 || id == 2002 || id == 2003)) ||
+            !id || id >= 2048 || gift.card[16] != 1 || gift.card[17] < 1 || gift.card[17] > 6 ||
             gift.card[18] || gift.card[19] || (!gift.listed && !gift.code[0])) return false;
         for (size_t j = 0; j < i; ++j)
             if (id == Field<uint32_t>(reinterpret_cast<uintptr_t>(Gift(j).card), 8) ||
@@ -50,11 +53,49 @@ bool ValidCatalog() {
 }
 
 // Reuse the normal parser, eligibility filter, confirmation screen, and receipt list.
+struct Name { uint64_t hash; const char* text; size_t length; uintptr_t owner; };
+constexpr Name Key(const char* text) {
+    uint64_t hash = 0xCBF29CE484222645ULL; // Z-A name seed differs from the catalog seed.
+    size_t length = 0;
+    while (text[length]) hash = (hash ^ text[length++]) * 1099511628211ULL;
+    return {hash, text, length, 0};
+}
+
+// These are the gift receipt flags. Quest progress is only ever read.
+Name EventFlag(uint8_t event) {
+    switch (event) {
+        case 1: return Key("flag_Fushigina_Okurimono_dim_MgabuZ");
+        case 2: return Key("flag_Fushigina_Okurimono_sub_0119");
+        case 3: return Key("flag_Fushigina_Okurimono_sub_0120");
+        default: return {};
+    }
+}
+
+constexpr uintptr_t progress = 0x610DF00;
+uintptr_t Lookup(size_t first, size_t end, uint64_t hash) {
+    for (size_t offset = first; offset < end; offset += 0x38) {
+        auto node = Native<uintptr_t>(0x92DDE0, base + progress + offset, &hash);
+        if (node) return node;
+    }
+    return 0;
+}
+
+bool Available(const Entry& entry) {
+    if (!entry.quest && !entry.unlockEvent) return true;
+    if (!Field<uint32_t>(base, progress + 0x200)) return false;
+    if (entry.quest) {
+        auto work = Lookup(0xF0, 0x1D0, entry.quest);
+        if (!work || Field<uint32_t>(work, 0x18) != 255) return false;
+    }
+    return !entry.unlockEvent || Lookup(0x48, 0xF0, EventFlag(entry.unlockEvent).hash);
+}
+
 int Populate(uintptr_t model, const uint8_t* code) {
     auto list = model + 0x1B8;
     Native<void>(0x2DB78A4, list);
     for (size_t i = 0; i < Count(); ++i) {
         const auto& entry = Gift(i);
+        if (!Available(entry)) continue;
         if (code ? entry.code[0] && !km::MemoryCompare(code, entry.code, 16) : entry.listed)
             Native<void>(0x2DB7300, list, entry.card, sizeof(entry.card));
     }
@@ -154,14 +195,6 @@ Status CheckReward(uintptr_t model, uintptr_t card, uint16_t* blockedItem = null
 
 // The game may defer a notice. Keep the reason and item in its by-value
 // key, so there is no global "last error" to clear when the player backs out.
-struct Name { uint64_t hash; const char* text; size_t length; uintptr_t owner; };
-constexpr Name Key(const char* text) {
-    uint64_t hash = 0xCBF29CE484222645ULL; // Z-A name seed differs from the catalog seed.
-    size_t length = 0;
-    while (text[length]) hash = (hash ^ text[length++]) * 1099511628211ULL;
-    return {hash, text, length, 0};
-}
-
 constexpr char noticeTag[] = "km_gift_capacity";
 void Select(uintptr_t context, const uint32_t* selection) {
     auto screen = Field<uintptr_t>(context);
@@ -261,8 +294,12 @@ bool Grant(uintptr_t model, uint32_t index) {
     // must match an enabled entry. Never infer eligibility from the rolling receipts.
     for (size_t i = 0; i < Count(); i++) {
         if (km::MemoryCompare(Gift(i).card + 8, reinterpret_cast<const void*>(card + 8), 704)) continue;
-        if (!Native<bool>(0x2DC02F0, manager, card) || CheckReward(model, card) != Status::Ready
+        if (!Available(Gift(i)) || !Native<bool>(0x2DC02F0, manager, card) || CheckReward(model, card) != Status::Ready
             || !Native<bool>(0x2DBFFE8, manager, card)) return false;
+        if (auto event = Gift(i).unlockEvent) {
+            const auto flag = EventFlag(event);
+            Native<bool>(0x9D0114, base + progress, &flag, 1u);
+        }
         Field<uint8_t>(display + index * 0x88, 0xD) = 0;
         return true;
     }
@@ -294,7 +331,9 @@ extern "C" void km_runtime_initialize() {
         const auto& m = modules[i];
         if (m.ro_base - m.base != 0x3164000 || m.data_base - m.base != 0x3BC2000) continue;
         base = m.base;
-        if (Digest(reinterpret_cast<const uint8_t*>(base + 0x2C65000), 0x10000) != 0xAC153C5E02D37801ULL ||
+        if (Digest(reinterpret_cast<const uint8_t*>(base + 0x92DDE0), 0xEC) != 0xBF1921D0772CF18CULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0x9D0114), 0x13C) != 0x21B073D395723D99ULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0x2C65000), 0x10000) != 0xAC153C5E02D37801ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2C751A0), 0x54) != 0xD24751D7AC466EA8ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2DB7000), 0x10000) != 0x63C42297ADC3F38FULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2A54A00), 0x800) != 0x9678A3BC52D9D6C9ULL) return;

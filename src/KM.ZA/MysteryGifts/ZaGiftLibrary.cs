@@ -11,10 +11,13 @@ namespace KM.ZA.MysteryGifts;
 
 public sealed record ZaGiftVariant(Guid Key, byte[] Card, byte[]? Original = null);
 public sealed record ZaLocalGift(string Key, int Claim, string Name, bool Enabled, bool Listed, string Code,
-    int Selected, ZaGiftVariant[] Variants);
+    int Selected, ZaGiftVariant[] Variants,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AfterMission = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int UnlockEvent = 0);
 public sealed record ZaGiftLibrary(int Version, int[] Access, Dictionary<string, int> Reservations, ZaLocalGift[] Gifts);
 public sealed record ZaGiftChoices(Dictionary<int, string> Items, Dictionary<int, string> Moves,
-    Dictionary<int, string> Species, Dictionary<int, int[]> Forms, Dictionary<uint, string> Fashion, Dictionary<int, string> Titles, IReadOnlyList<string> Natures);
+    Dictionary<int, string> Species, Dictionary<int, int[]> Forms, Dictionary<uint, string> Fashion, Dictionary<int, string> Titles, IReadOnlyList<string> Natures,
+    Dictionary<string, string> Missions);
 public sealed record ZaMysteryGiftWorkflow(string Revision, bool CanEdit, ZaGiftLibrary Library, ZaGiftChoices Choices,
     string? ReceiverIssue, string?[] EventIssues, IReadOnlyList<ValidationDiagnostic> Diagnostics);
 
@@ -116,6 +119,9 @@ internal static class ZaGiftCards
                 throw new InvalidDataException("Choose a unique code of 5 to 16 uppercase letters or digits, excluding I and O.");
 
             var preset = Events.Contains(gift.Claim);
+            if (gift.AfterMission is { } mission && !ZaGiftProgress.Missions.ContainsKey(mission)
+                || gift.UnlockEvent != 0 && (preset || !Events.Contains(gift.UnlockEvent)))
+                throw new InvalidDataException("Choose a supported mission and event for this gift.");
             var imported = KnownImports.Contains(gift.Claim);
             if (preset ? gift.Key != $"event-{gift.Claim}" || gift.Variants.Length != 1
                 : imported ? gift.Key != $"import-{gift.Claim}"
