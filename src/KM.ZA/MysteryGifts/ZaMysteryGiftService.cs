@@ -40,7 +40,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         try { return Read(workspace.Open(paths)).Workflow; }
         catch (Exception ex) when (Expected(ex))
         {
-            return new("", false, ZaGiftCards.Empty(), new([], [], [], [], [], [], []), null, new string?[3], [Error(Message(ex))]);
+            return new("", false, ZaGiftCards.Empty(), new([], [], [], [], [], [], [], []), null, new string?[3], [Error(Message(ex))]);
         }
     }
 
@@ -58,7 +58,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             Enumerable.Range(1, Math.Max(0, count - 1)).ToDictionary(i => i, label)
                 .Where(x => !string.IsNullOrWhiteSpace(x.Value) && !x.Value.Contains("???")).ToDictionary();
         return new(Options(names.ItemNameCount, names.Item), Options(names.MoveNameCount, names.Move), species, forms, fashion,
-            ZaTextLabelLookup.GiftTitles(project, files, diagnostics), ZaNatureLabels.NamesWithStatEffects);
+            ZaTextLabelLookup.GiftTitles(project, files, diagnostics), ZaNatureLabels.NamesWithStatEffects, ZaGiftProgress.Titles(names));
     }
 
     private Source Read(OpenedProject project)
