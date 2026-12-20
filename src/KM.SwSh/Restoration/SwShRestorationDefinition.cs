@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using KM.Core.Pokemon;
 using KM.Core.Projects;
 using KM.SwSh.Pokemon;
 using KM.Formats.SwSh;
@@ -473,6 +474,26 @@ public sealed record SwShRestorationCatalogEntry(int SpeciesId, string Name, str
 {
     public int Form { get; init; }
     public string? FormLabel { get; init; }
+    public string SpriteName
+    {
+        get
+        {
+            // The artwork keys stay in English even when the game text is translated or edited.
+            var species = PKHeX.Core.SpeciesName.GetSpeciesName((ushort)SpeciesId, (int)PKHeX.Core.LanguageID.English);
+            if (string.IsNullOrWhiteSpace(species)) species = Name;
+            var label = (PKHeX.Core.Species)SpeciesId switch
+            {
+                // The pattern only becomes visible on Vivillon. Its default artwork is Meadow.
+                PKHeX.Core.Species.Scatterbug or PKHeX.Core.Species.Spewpa => null,
+                PKHeX.Core.Species.Vivillon when Form == 6 => null,
+                PKHeX.Core.Species.Vivillon => PokemonFormLabels.ResolveFormLabel(SpeciesId, species, Form, PokemonFormLabelFamily.ScarletViolet)
+                    ?.Replace(" Pattern", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal),
+                PKHeX.Core.Species.Minior when Form == 0 => "Red Meteor",
+                _ => SwShRestorationFormCandidates.ResolveFormLabel(SpeciesId, Form),
+            };
+            return label is null ? species : $"{species} ({label})";
+        }
+    }
     public int? PlannedPersonalId { get; init; }
     public SwShRestorationDonor? Donor { get; init; }
     public bool AvailableForAssignment { get; init; }

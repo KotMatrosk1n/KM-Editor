@@ -5341,7 +5341,7 @@
     "restoration.excludedMoves": "{count} source move assignments are unavailable in the target game and were excluded.",
     "restoration.search": "Search species or number",
     "restoration.enabled": "Enabled",
-    "restoration.pokemon": "Pokémon",
+    "restoration.pokemon": "Pokemon",
     "restoration.availability": "Availability",
     "restoration.actions": "Actions",
     "restoration.staged": "Staged",

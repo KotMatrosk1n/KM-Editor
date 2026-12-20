@@ -188,7 +188,7 @@ public sealed partial class ProjectBridgeDispatcher
                 return new RestorationEntryDto(e.SpeciesId, e.Name, e.DefinitionId, e.Support.ToString(), e.Installation.ToString(), e.Family,
                     intent?.RemovalId is not null ? null : intent?.PreparedHash ?? (selected?.RemovalId is null ? selected?.PreparedHash : null),
                     intent?.Enabled ?? selected?.Enabled == true, intent is not null)
-                    { Form = e.Form, FormLabel = e.FormLabel, PlannedPersonalId = e.PlannedPersonalId, Donor = e.Donor?.ToString(),
+                    { Form = e.Form, FormLabel = e.FormLabel, SpriteName = e.SpriteName, PlannedPersonalId = e.PlannedPersonalId, Donor = e.Donor?.ToString(),
                         AssetsRemoved = selected?.RemovalId, RemovalStaged = intent?.RemovalId is not null,
                         AvailableForAssignment = e.AvailableForAssignment,
                         UpdateAvailable = intent?.RemovalId is null && e.DefinitionId is { } definitionId
