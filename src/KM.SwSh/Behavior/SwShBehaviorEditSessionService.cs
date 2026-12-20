@@ -358,7 +358,7 @@ public sealed class SwShBehaviorEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Behavior change plan"));
+                expected: "Current reviewed Behavior change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));

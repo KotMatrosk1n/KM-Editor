@@ -25,7 +25,7 @@ public sealed record SwShRestorationIntent(string DefinitionId, string PreparedH
 }
 public sealed record SwShRestorationStageResult(EditSession Session, IReadOnlyList<ValidationDiagnostic> Diagnostics);
 public enum SwShRestorationRepairState { NotApplicable, Available, Installed, Staged, Blocked }
-public sealed record SwShRestorationRepairStatus(string Id, SwShRestorationRepairState State, string? Detail = null);
+public sealed record SwShRestorationRepairStatus(string Id, SwShRestorationRepairState State, string? Detail = null, string? Code = null);
 public sealed record SwShRestorationStageProgress(string Phase, int? Completed = null, int? Total = null);
 public sealed record SwShRestorationStageSelection(string DefinitionId, string PreparedHash, bool Enabled,
     bool RemoveAssets = false, string? RemovalId = null, IReadOnlyCollection<string>? PreparedAssets = null,
@@ -130,7 +130,7 @@ public sealed partial class SwShRestorationService
             }
             catch (Exception exception) when (SourceError(exception))
             {
-                return new(id, SwShRestorationRepairState.Blocked, exception.Message);
+                return new(id, SwShRestorationRepairState.Blocked, exception.Message, DiagnosticFailure.From(exception)?.Code);
             }
         }
 
@@ -195,7 +195,7 @@ public sealed partial class SwShRestorationService
             _ = PreviewIntegrityRepairs(paths, next.PendingEdits);
             return new(next, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
     }
 
     public static bool CanRepairPokedex(ProjectPaths paths)
@@ -232,7 +232,7 @@ public sealed partial class SwShRestorationService
             var edits = upToDate ? remaining : remaining.Append(repair);
             return new(current with { PendingEdits = edits.ToArray() }, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
     }
 
     private static SwShRestorationPreview PreviewIntegrityRepairs(ProjectPaths paths, IReadOnlyList<PendingEdit> staged)
@@ -343,7 +343,7 @@ public sealed partial class SwShRestorationService
             _ = Preview(paths, next, reportProgress);
             return new(next, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
     }
 
     private static EditSession StageSelection(ProjectPaths paths, SwShRestorationStageSelection selection, EditSession session, string? stateHash)
@@ -406,7 +406,7 @@ public sealed partial class SwShRestorationService
                 repairOnly ? IntegrityRepairSummary(session.PendingEdits) : "Update restored Pokemon while retaining unrelated resources and project customizations.")).ToArray();
             return SwShChangePlanSourceGuard.Capture(paths, new(session.Id, writes, []) { EffectivePendingEdits = session.PendingEdits }, preserveExplicitSourceLayers: true);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(session.Id, [], [Error(SourceCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(session.Id, [], [Error(DiagnosticFailure.From(exception)?.Code ?? SourceCode, exception.Message)]); }
     }
 
     public static IReadOnlyList<ValidationDiagnostic> ReferenceDiagnostics(SwShPokemonReferences references) => references.References.Select(r =>
@@ -443,7 +443,7 @@ public sealed partial class SwShRestorationService
             var written = WritePreview(verified.ApplyPaths, preview);
             return verified.Commit(Result(prepared, written, []));
         }
-        catch (Exception exception) when (SourceError(exception)) { return Result(reviewed, [], [Error(ConflictCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return Result(reviewed, [], [Error(DiagnosticFailure.From(exception)?.Code ?? ConflictCode, exception.Message)]); }
     }
 
     public SwShRestorationPreview Preview(ProjectPaths paths, EditSession session) => Preview(paths, session, null);

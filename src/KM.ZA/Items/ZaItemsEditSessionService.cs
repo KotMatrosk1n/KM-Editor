@@ -668,7 +668,8 @@ internal sealed partial class ZaItemsEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 ZaEditSessionSupport.ItemsDomain,
-                expected: "Current reviewed Items change plan"));
+                expected: "Current reviewed Items change plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

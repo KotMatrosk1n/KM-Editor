@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using KM.Core.Diagnostics;
 using KM.Core.Projects;
 using KM.ZA.Data;
 using KM.ZA.Missions;
@@ -52,7 +53,7 @@ internal sealed partial class ZaTrainersEditSessionService
         {
             var (id, species, call) = slots[index];
             if (original[index] is not { FormId: 0 } baseRow || baseRow.SpeciesId != species)
-                throw new InvalidDataException("The original side mission team is unsupported.");
+                throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-SCRIPT-MISMATCH", "The original side mission team is unsupported.");
 
             var row = party[index];
             ZaMissionPokemon? scene = null;
@@ -60,7 +61,7 @@ internal sealed partial class ZaTrainersEditSessionService
             {
                 var actor = script.ReadActor(actorCall);
                 if (actor.Original != (species, 0))
-                    throw new InvalidDataException("The original side mission scene is unsupported.");
+                    throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-SCRIPT-MISMATCH", "The original side mission scene is unsupported.");
                 scene = new(actor.Current.Species, actor.Current.Form);
             }
 

@@ -731,7 +731,7 @@ internal sealed partial class SvPokemonEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 SvEditSessionSupport.PokemonDomain,
-                expected: "Current reviewed Pokemon Data change plan"));
+                expected: "Current reviewed Pokemon Data change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

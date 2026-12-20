@@ -268,7 +268,7 @@ public sealed class SwShRaidBattlesEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Raid Battles edit before reviewing a change plan.",
-                expected: "Pending raid battle edit"));
+                expected: "Pending raid battle edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -380,7 +380,7 @@ public sealed class SwShRaidBattlesEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Raid Battles change plan"));
+                expected: "Current reviewed Raid Battles change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));

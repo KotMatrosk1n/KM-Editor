@@ -2294,7 +2294,8 @@ public sealed class ZaWorkflowService
                 DiagnosticSeverity.Error,
                 "Create a pending Pokemon Legends Z-A edit before reviewing a change plan.",
                 "za.editor",
-                expected: "Pending Pokemon Legends Z-A edit"));
+                expected: "Pending Pokemon Legends Z-A edit",
+                code: EditDiagnosticCodes.SessionEmpty));
             return new NormalDomainChangePlanSnapshot(
                 new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics)
                 {
@@ -2387,7 +2388,8 @@ public sealed class ZaWorkflowService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 "za.editor",
-                expected: "Current reviewed Pokemon Legends Z-A change plan"));
+                expected: "Current reviewed Pokemon Legends Z-A change plan",
+                code: EditDiagnosticCodes.PlanStale));
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

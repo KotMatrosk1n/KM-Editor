@@ -216,6 +216,7 @@ public sealed record ZaMoveRecord(
 
     public IReadOnlyDictionary<string, double> Hitboxes { get; init; } = new Dictionary<string, double>();
 
+    internal HashSet<string> InvalidPackFields { get; } = [];
     internal IReadOnlyDictionary<string, ProjectFileReference> HitboxSources { get; init; } = new Dictionary<string, ProjectFileReference>();
 
     public IReadOnlyList<ZaMoveVanillaFieldValue> VanillaValues { get; init; } = [];

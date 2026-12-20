@@ -2,6 +2,7 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using KM.Core.Diagnostics;
 using KM.Core.Projects;
 using KM.ZA.Data;
 using KM.ZA.Workflows;
@@ -36,7 +37,7 @@ internal static class ZaMainMission35
         var originalBattles = ZaEncounterDataDocument.Parse(files.ReadBase(project, ZaDataPaths.EncountDataArray).Bytes, 100_000, 1_000_000);
         var originalPlacements = files.ReadBase(project, Placements).Bytes;
         if (Convert.ToHexString(SHA256.HashData(originalPlacements)) != PlacementHash || placements.Length != originalPlacements.Length)
-            throw new InvalidDataException("Unsupported Main Mission 35 placements.");
+            throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-PLACEMENT-MISMATCH", "Unsupported Main Mission 35 placements.");
 
         var group = field.Groups.Single(g => g.Rows.Any(row => row?.Id == Honedge));
         var rows = group.Rows.ToList();
@@ -50,7 +51,7 @@ internal static class ZaMainMission35
             var original = new ZaMissionPokemon(offset == 0 ? 681 : 679, 0, offset == 0);
             if (ReadPokemon(originalBattles.Entries.Single(row => row.Id == encounter)) != original
                 || ReadPokemon(originalField.Entries.Single(row => row.Id == (offset == 0 ? actor : Honedge))) != original)
-                throw new InvalidDataException("Unsupported Main Mission 35 Pokémon.");
+                throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-PLACEMENT-MISMATCH", "Unsupported Main Mission 35 Pokemon.");
 
             var battle = encounters.Entries.Single(row => row.Id == encounter);
             var current = ReadPokemon(battle);
@@ -60,11 +61,11 @@ internal static class ZaMainMission35
                 var expected = own is null ? Honedge : actor;
                 if (actor.Length != Honedge.Length || !placements.AsSpan(offset, Honedge.Length).SequenceEqual(Encoding.ASCII.GetBytes(expected))
                     || (own is not null && !rows.Contains(own)))
-                    throw new InvalidDataException("Unsupported Honedge reference.");
+                    throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-PLACEMENT-MISMATCH", "Unsupported Honedge reference.");
                 // Normalize just the two owned references for the layout check below.
                 Encoding.ASCII.GetBytes(Honedge, placements.AsSpan(offset));
             }
-            var fieldRow = own ?? (offset != 0 ? shared : throw new InvalidDataException("Missing mission actor."));
+            var fieldRow = own ?? (offset != 0 ? shared : throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-PLACEMENT-MISMATCH", "Missing mission actor."));
             var scene = ReadPokemon(fieldRow);
             data.Slots.Add(new(slot, current, original, scene,
                 offset == 0 ? [encounterRef, actorRef] : [encounterRef, actorRef, placementRef], pokemon =>
@@ -107,7 +108,7 @@ internal static class ZaMainMission35
         }
 
         if (!placements.AsSpan().SequenceEqual(originalPlacements))
-            throw new InvalidDataException("The Main Mission 35 placement layout has changed.");
+            throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-PLACEMENT-MISMATCH", "The Main Mission 35 placement layout has changed.");
         placementSource.Bytes.CopyTo(placements, 0);
         return data;
     }

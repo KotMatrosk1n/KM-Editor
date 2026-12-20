@@ -268,7 +268,7 @@ public sealed class SwShRentalPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Rental Pokemon edit before reviewing a change plan.",
-                expected: "Pending Rental Pokemon edit"));
+                expected: "Pending Rental Pokemon edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -347,7 +347,7 @@ public sealed class SwShRentalPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Rental Pokemon change plan"));
+                expected: "Current reviewed Rental Pokemon change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));
@@ -1293,7 +1293,7 @@ public sealed class SwShRentalPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Rental Pokemon edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 

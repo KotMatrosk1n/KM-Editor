@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import type { EditSession, ProjectPaths } from '../../bridge/contracts';
 import { LoadingProgress } from '../../components/LoadingProgress';
 import { useLocalization } from '../../localization';
-import { usePublishCommonEditorDiagnostics } from '../../components/CommonEditorDiagnostics';
+import { cancelled, useModelFailure } from './useModelFailure';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { ViewerColorPicker } from './ViewerColorPicker';
 import { useModelDraft, useModelHistory } from './ModelEditHistory';
@@ -45,14 +45,14 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
   const [changedOnly, setChangedOnly] = useState(false);
   const [drafts, editDrafts, setDrafts] = useModelDraft<Record<string, Draft>>({}, 'material');
   const history = useModelHistory();
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const locked = busy || disabled || history?.locked === true;
   const pathKey = JSON.stringify(paths);
   useEffect(() => {
     let live = true;
     void loadModelProperties(JSON.parse(pathKey) as ProjectPaths, model).then(value => {
       if (live) { setProperties(value); setSelection(value.materials.flatMap(a => a.fields.map(f => `${a.id}|${f.material}`))[0] ?? ''); }
-    }).catch(() => { if (live) setError(true); });
+    }).catch(cause => { if (live && !cancelled(cause)) setError('KM-MODEL-MATERIAL-LOAD-FAILED'); });
     return () => { live = false; };
   }, [pathKey, model]);
   useEffect(() => {
@@ -87,7 +87,9 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
   const invalid = invalidValue || tooMany;
   const previewKey = JSON.stringify([...staged.filter(a => a.restore), ...changes.filter(c => !staged.some(a => a.asset === c.asset && a.restore))]);
   useEffect(() => { if (!tooMany) onPreview(JSON.parse(previewKey) as AssetChange[]); }, [previewKey, tooMany, onPreview]);
-  usePublishCommonEditorDiagnostics(error ? [{ code: 'KM-MODEL-ASSET-EDIT-INVALID', domain: 'workflow.modelTextures', severity: 'error', message: t('modelEditor.error') }] : []);
+  useModelFailure(error, t('modelEditor.error'));
+  useModelFailure(invalid ? 'KM-MODEL-MATERIAL-VALIDATION-FAILED' : null,
+    t(tooMany ? 'modelWorkspace.materialLimit' : 'modelEditor.invalid'));
   const [targets, setTargets] = useState<string[]>([]);
   const [copied, setCopied] = useState<{ field: MaterialField; value: Draft }[]>([]);
   useEffect(() => setTargets([]), [selection]);
@@ -126,13 +128,13 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
   });
   const paste=matches(copied);
   const save = async () => {
-    if (!asset || invalid) return; setBusy(true); setError(false); history?.lock(true);
+    if (!asset || invalid) return; setBusy(true); setError(null); history?.lock(true);
     try {
       if (await onStage(model, changes.find(c => c.asset === asset.id) ?? { asset: asset.id, sourceHash: asset.sourceHash, changes: [] })) {
         setDrafts(Object.fromEntries(Object.entries(drafts).filter(([id]) => !id.startsWith(asset.id + '|')))); history?.clear();
       }
-      else setError(true);
-    } catch { setError(true); } finally { setBusy(false); history?.lock(false); }
+      else setError('KM-MODEL-MATERIAL-STAGE-FAILED');
+    } catch (cause) { if (!cancelled(cause)) setError('KM-MODEL-MATERIAL-STAGE-FAILED'); } finally { setBusy(false); history?.lock(false); }
   };
   const query = search.trim().toLowerCase();
   const fields = asset?.fields.filter(field => field.material === material && (!changedOnly || changedFromOriginal(current(asset.id, field), field))

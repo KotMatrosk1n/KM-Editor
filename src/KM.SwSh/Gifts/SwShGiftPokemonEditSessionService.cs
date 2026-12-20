@@ -248,7 +248,7 @@ public sealed partial class SwShGiftPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Gift Pokemon edit before reviewing a change plan.",
-                expected: "Pending Gift Pokemon edit"));
+                expected: "Pending Gift Pokemon edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -338,7 +338,7 @@ public sealed partial class SwShGiftPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Gift Pokemon change plan"));
+                expected: "Current reviewed Gift Pokemon change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));
@@ -1243,7 +1243,7 @@ public sealed partial class SwShGiftPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Gift Pokemon edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 

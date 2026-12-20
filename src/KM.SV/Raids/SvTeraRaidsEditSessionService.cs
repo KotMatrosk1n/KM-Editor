@@ -178,7 +178,7 @@ internal sealed class SvTeraRaidsEditSessionService
                 DiagnosticSeverity.Error,
                 "Create a pending Tera Raids edit before reviewing a change plan.",
                 SvEditSessionSupport.TeraRaidsDomain,
-                expected: "Pending Tera Raids edit"));
+                expected: "Pending Tera Raids edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -257,7 +257,7 @@ internal sealed class SvTeraRaidsEditSessionService
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
                 SvEditSessionSupport.TeraRaidsDomain,
-                expected: "Current reviewed Tera Raids change plan"));
+                expected: "Current reviewed Tera Raids change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

@@ -10795,7 +10795,7 @@ export function App({
           && (!catalog || acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog));
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
-          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: za ? 'KM-ZA-MYSTERY-GIFT-INVALID' : 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
+          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: za ? 'KM-ZA-MYSTERY-GIFT-STAGE-RESPONSE' : 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
       }, response => {

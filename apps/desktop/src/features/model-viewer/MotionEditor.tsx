@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { cancelled, useModelFailure } from './useModelFailure';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -65,7 +66,7 @@ export function MotionEditor(props: MotionProps) {
     let live = true;
     setFailure('');
     void loadRig(paths, model, clip).then(value => { if (live) setLoaded(value); })
-      .catch(() => { if (live) setFailure('motion.error'); });
+      .catch(cause => { if (live && !cancelled(cause)) setFailure('KM-MODEL-MOTION-LOAD-FAILED'); });
     return () => { live = false; };
   }, [active, clip, rig, model, paths]);
 
@@ -90,8 +91,11 @@ export function MotionEditor(props: MotionProps) {
     if (!companion) return;
     try { return readSheet(saved.find(c => c.asset === companion.id)); } catch { return null; }
   }, [saved, companion]);
+  const invalidMotion = staged === null || savedCompanion === null || prepared.some(entry => entry.error);
+  useModelFailure(active && clip && failure || null, t('motion.error'));
+  useModelFailure(active && invalidMotion ? 'KM-MODEL-MOTION-VALIDATION-FAILED' : null, t('motion.limit'));
   if (!active) return null;
-  if (!clip || !rig || staged === null || savedCompanion === null) return <small role="status">{t(!clip ? 'motion.choose' : staged === null || savedCompanion === null ? 'motion.error' : failure || 'modelViewer.loading')}</small>;
+  if (!clip || !rig || staged === null || savedCompanion === null) return <small role="status">{t(!clip ? 'motion.choose' : staged === null || savedCompanion === null ? 'motion.error' : failure ? 'motion.error' : 'modelViewer.loading')}</small>;
   const current = prepared.find(p => p.asset === rig.id);
   const extra = prepared.find(p => p.asset === companion?.id);
   const primary: Sheet = drafts[rig.id]?.sheet ?? staged ?? empty;
@@ -119,14 +123,14 @@ export function MotionEditor(props: MotionProps) {
   const linkedTiming = !!companion && (sheet.timing?.rate ?? rate) !== (staged?.timing?.rate ?? rate);
   const stage = async (asset?: AssetChange) => {
     if (locked || !asset) return;
-    setBusy(true); history?.lock(true);
+    setFailure(''); setBusy(true); history?.lock(true);
     try {
       const batch = linkedTiming && signalChange ? [asset, signalChange] : [asset];
       if (await onStage(model, batch.length === 1 ? asset : batch)) {
         replace(without(...batch.map(item => item.asset))); history?.clear();
       }
-      else setFailure('motion.error');
-    } catch { setFailure('motion.error'); }
+      else setFailure('KM-MODEL-MOTION-STAGE-FAILED');
+    } catch (cause) { if (!cancelled(cause)) setFailure('KM-MODEL-MOTION-STAGE-FAILED'); }
     finally { setBusy(false); history?.lock(false); }
   };
   async function copyAction(target: Rig) {
@@ -138,8 +142,8 @@ export function MotionEditor(props: MotionProps) {
       const source = await loadRig(paths, model, sourceClip);
       const authored = drafts[source.id]?.sheet ?? readSheet(saved.find(c => c.asset === source.id)) ?? empty;
       copied = assignMotion(source, authored, target, sheet);
-    } catch {
-      setFailure('motion.error');
+    } catch (cause) {
+      if (!cancelled(cause)) setFailure('KM-MODEL-MOTION-COPY-FAILED');
       return;
     } finally {
       history?.lock(false);
@@ -165,7 +169,7 @@ export function MotionEditor(props: MotionProps) {
     {companion && extra && !linkedTiming && <button type="button" disabled={locked || !signalChange} onClick={() => void stage(signalChange)}>{t('motion.stageTracks')}</button>}
     {prepared.some(p => p.asset !== rig.id && p.asset !== companion?.id) && <div className="motion-controls">{prepared.map(p =>
       <button type="button" key={p.asset} onClick={() => props.onAnimation(drafts[p.asset].rig.clip.id)}>{drafts[p.asset].rig.clip.id}</button>)}</div>}
-    {(failure || current?.error || extra?.error) && <p role="alert">{t(current?.error || extra?.error ? 'motion.limit' : failure)}</p>}
+    {(failure || current?.error || extra?.error) && <p role="alert">{t(current?.error || extra?.error ? 'motion.limit' : 'motion.error')}</p>}
     <fieldset disabled={locked}>
       <MotionStudio {...props} controls={controls} rig={rig} sheet={sheet} update={update} disabled={locked} />
       <MotionGround {...props} rig={rig} sheet={sheet} update={update} />

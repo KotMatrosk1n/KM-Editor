@@ -10,19 +10,7 @@ import {
   workflowSummarySchema
 } from './contracts';
 
-export const svTmMachineControlsDiagnosticCodes = {
-  editSessionInvalid: 'KM-SV-TM-MACHINE-EDIT-SESSION-INVALID',
-  materialSourceUnsupported: 'KM-SV-TM-MACHINE-MATERIAL-SOURCE-UNSUPPORTED',
-  outputCommitFailed: 'KM-SV-TM-MACHINE-OUTPUT-COMMIT-FAILED',
-  outputPreimageCaptureFailed: 'KM-SV-TM-MACHINE-OUTPUT-PREIMAGE-CAPTURE-FAILED',
-  outputPreparationFailed: 'KM-SV-TM-MACHINE-OUTPUT-PREPARATION-FAILED',
-  outputRollbackFailed: 'KM-SV-TM-MACHINE-OUTPUT-ROLLBACK-FAILED',
-  outputRollbackRestored: 'KM-SV-TM-MACHINE-OUTPUT-ROLLBACK-RESTORED',
-  projectUnsupported: 'KM-SV-TM-MACHINE-PROJECT-UNSUPPORTED',
-  recipeSourceUnsupported: 'KM-SV-TM-MACHINE-RECIPE-SOURCE-UNSUPPORTED',
-  reviewedPlanStale: 'KM-SV-TM-MACHINE-REVIEWED-PLAN-STALE',
-  targetResolutionFailed: 'KM-SV-TM-MACHINE-TARGET-RESOLUTION-FAILED'
-} as const;
+export { svTmMachineControlsDiagnosticCodes } from '../featureDiagnosticKeys';
 
 export const tmMachineControlStateSchema = z.strictObject({
   canStage: z.boolean(),

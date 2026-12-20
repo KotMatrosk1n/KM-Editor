@@ -172,7 +172,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             {
                 if (exception is ZaOutputApplyNotCommittedException failed)
                     transaction = failed.Result;
-                diagnostics.Add(Error("APPLY-FAILED", "The mission Pokémon could not be applied."));
+                diagnostics.Add(Failure(exception, Error("APPLY-FAILED", "The mission Pokemon could not be applied.")));
             }
         }
         return ZaEditSessionSupport.CreateApplyResult(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow,
@@ -202,7 +202,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             }
             catch (Exception exception) when (IsSourceFailure(exception))
             {
-                diagnostics.Add(Error("SOURCE-UNAVAILABLE", "Check the mission data and localized game text."));
+                diagnostics.Add(Failure(exception, Error("SOURCE-UNAVAILABLE", "Check the mission data and localized game text.")));
                 return null;
             }
         }
@@ -242,7 +242,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         }
         catch (Exception exception) when (IsSourceFailure(exception))
         {
-            diagnostics.Add(Error("SOURCE-UNAVAILABLE", "Check the Legends Z-A 2.0.2 mission data and current mod output."));
+            diagnostics.Add(Failure(exception, Error("SOURCE-UNAVAILABLE", "Check the Legends Z-A 2.0.2 mission data and current mod output.")));
             return null;
         }
     }
@@ -264,9 +264,14 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         pokemon.Alpha.HasValue == IsMain && pokemon.Species is > 0 and <= ushort.MaxValue
         && pokemon.Form is >= 0 and <= short.MaxValue && state.Availability.IsPresentSpeciesForm(pokemon.Species, pokemon.Form);
 
-    private static bool IsSourceFailure(Exception exception) =>
+    internal static bool IsSourceFailure(Exception exception) =>
         exception is IOException or InvalidDataException or UnauthorizedAccessException or SecurityException
             or ArgumentException or InvalidOperationException or NotSupportedException or IndexOutOfRangeException or OverflowException;
+
+    private static ValidationDiagnostic Failure(Exception exception, ValidationDiagnostic fallback) =>
+        DiagnosticFailure.From(exception) is { } reason
+            ? fallback with { Code = reason.Code, Message = exception.Message }
+            : fallback;
 
     private ValidationDiagnostic InvalidSelection() => Error("SELECTION-INVALID", "Choose an available Pokémon and form for each changed slot.");
     private ValidationDiagnostic Error(string code, string message) =>

@@ -1746,6 +1746,7 @@ export const checkPokemonIntegrityRequestSchema = z.strictObject({
 });
 
 export const checkPokemonIntegrityResponseSchema = z.strictObject({
+  diagnostics: z.array(apiDiagnosticSchema).default([]),
   state: z.enum(["NotApplicable", "Available", "Staged", "Installed", "Blocked"]),
   rows: z.array(z.strictObject({
     personalId: z.number().int().nonnegative(),

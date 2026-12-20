@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using KM.Core.Diagnostics;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
 using KM.ZA.Data;
@@ -98,6 +99,19 @@ internal static class ZaMissionDialogue
     private static void Update(OpenedProject project, ZaWorkflowFileSource files, ZaMissionPokemonData data,
         string file, string key, Func<string, string, string, Func<int, string>, string> replace)
     {
+        try { UpdateText(project, files, data, file, key, replace); }
+        catch (Exception ex) when (ZaMissionPokemonWorkflowService.IsSourceFailure(ex))
+        {
+            throw TextFailure(ex);
+        }
+    }
+
+    private static InvalidDataException TextFailure(Exception ex) =>
+        DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-TEXT-UNAVAILABLE", "Check the localized mission text.", cause: ex);
+
+    private static void UpdateText(OpenedProject project, ZaWorkflowFileSource files, ZaMissionPokemonData data,
+        string file, string key, Func<string, string, string, Func<int, string>, string> replace)
+    {
         foreach (var language in ZaGameTextLanguage.SupportedMessageLanguages)
         {
             var path = $"{ZaDataPaths.MessageRoot}/{language}/{file}.dat";
@@ -120,7 +134,11 @@ internal static class ZaMissionDialogue
             if (updated == lines[index].Text)
                 continue;
             lines[index] = lines[index] with { Text = updated };
-            data.Writes[path] = () => text.WritePreserving(lines, GameTextNullLineEncoding.PayloadCountTwo);
+            data.Writes[path] = () =>
+            {
+                try { return text.WritePreserving(lines, GameTextNullLineEncoding.PayloadCountTwo); }
+                catch (Exception ex) when (ZaMissionPokemonWorkflowService.IsSourceFailure(ex)) { throw TextFailure(ex); }
+            };
             data.DialogueSources[path] = [ZaWorkflowFileSource.CreateReference(messages),
                 ZaWorkflowFileSource.CreateReference(keys), ZaWorkflowFileSource.CreateReference(names),
                 ZaWorkflowFileSource.CreateReference(original)];

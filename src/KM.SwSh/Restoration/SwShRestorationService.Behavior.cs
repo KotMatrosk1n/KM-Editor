@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Globalization;
+using KM.Core.Diagnostics;
 using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
@@ -40,7 +41,7 @@ public sealed partial class SwShRestorationService
         {
             var donor = donors.MinBy(row => SwShRestorationRecovery.DonorDistance(
                 pokemon, row.Pokemon.Identity, row.Pokemon.Personal))
-                ?? throw new InvalidDataException("No compatible wild encounter Behavior entries are available in the base game.");
+                ?? throw DiagnosticFailure.Invalid("KM-SWSH-RESTORATION-BEHAVIOR-UNAVAILABLE", "No compatible wild encounter Behavior entries are available in the base game.");
             additions.Add(CreateBehaviorEntry(pokemon.Identity, donor.Entry));
         }
 

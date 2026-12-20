@@ -762,7 +762,7 @@ public sealed partial class SwShPokemonEditSessionService
         {
             itemLevels = InspectItemEvolutionLevels(paths);
             if (itemLevels.Error is { } error)
-                diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error, error, file: MainPath));
+                diagnostics.Add(error);
         }
 
         if (pokemonEdits.Length > 0 && diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error))
@@ -792,7 +792,7 @@ public sealed partial class SwShPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Pokemon Data edit before reviewing a change plan.",
-                expected: "Pending Pokemon Data edit"));
+                expected: "Pending Pokemon Data edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -909,7 +909,7 @@ public sealed partial class SwShPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: "Current reviewed Pokemon Data change plan"));
+                expected: "Current reviewed Pokemon Data change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));
@@ -1046,7 +1046,7 @@ public sealed partial class SwShPokemonEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Pokemon Data edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 

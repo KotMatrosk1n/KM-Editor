@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { cancelled, useModelFailure } from './useModelFailure';
 import { VariantColors, type Variant } from './VariantColors';
 import { Presets } from './ModelProjects';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -43,9 +44,10 @@ export default function MeshStudio(props: Props) {
   useEffect(()=>{
     let live=true;
     Promise.all([loadMesh(props.paths,props.model),loadModelTextures(props.paths,props.model)])
-      .then(([mesh,textures])=>{ if(live) setData({...mesh,textures}); }).catch(()=>{if(live)setError(true);});
+      .then(([mesh,textures])=>{ if(live) setData({...mesh,textures}); }).catch(cause=>{if(live && !cancelled(cause))setError(true);});
     return ()=>{live=false;};
   },[props.model,props.paths]);
+  useModelFailure(error ? 'KM-MODEL-MESH-LOAD-FAILED' : null, t('mesh.error'));
   if (!data) return <p role="status">{t(error?'mesh.error':'mesh.loading')}</p>;
   return <Editor key={lod} {...props} data={data} lod={lod} setLod={setLod}/>;
 }
@@ -80,6 +82,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
       return {...file,shapes};
     }catch{return null;}
   },[file,shape,s,part,stack,mode]);
+  const [failure, setFailure] = useState<string | null>(null);
+  useModelFailure(mode === 'paused' ? null : failure, tr('error'));
+  useModelFailure(!initial ? 'KM-MODEL-MESH-VALIDATION-FAILED'
+    : preview === null ? 'KM-MODEL-MESH-PREVIEW-FAILED' : null, tr('error'));
   const [wire,setWire]=useState(false),[isolate,setIsolate]=useState(false),[original,setOriginal]=useState(false);
   const [channel,setChannel]=useState(6),[flat,setFlat]=useState(false);
   const [bone,setBone]=useState(()=>file.joints.find(i=>i>=0)??0),[angle,setAngle]=useState(0);
@@ -148,7 +154,9 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     void Promise.all(changed.map(async image=>{
       const rules=textures.find(c=>c.texture===image.id)!.changes;
       return {...image,...await loadTextureSample(paths,model,image,rules)};
-    })).then(values=>{if(live)setSamples(values);}).catch(()=>{if(live)setStatus('error');});
+    })).then(values=>{if(live)setSamples(values);}).catch(cause=>{
+      if (live && !cancelled(cause)) { setStatus('error'); setFailure('KM-MODEL-MESH-PREVIEW-FAILED'); }
+    });
     return ()=>{live=false;};
   },[data.textures,paths,model,textures]);
   const maps=useMemo(()=>{
@@ -177,22 +185,25 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   const visible=showOriginal?initial!:preview??file;
   useEffect(()=>onDirty(!!draft||!!stack.length),[draft,stack.length,onDirty]);
   useEffect(()=>onPaint(changed),[changed,onPaint]);
-  useEffect(()=>{setOriginal(false);setStatus('');setAngle(0);},[mode]);
+  useEffect(()=>{setOriginal(false);setStatus('');setFailure(null);setAngle(0);},[mode]);
   useEffect(()=>{setRename(activeBone?.name??'');setParent(activeBone?.parent??-1);},[bone,activeBone?.name,activeBone?.parent]);
   useEffect(()=>{setUvChecks(undefined);},[s,p,slot]);
   function choose(i:number,j:number,ids:number[]=[]) {
     setStack([]);setShape(i);setPart(j);setSelected(ids);setTextureId('');setChannel(6);setPaint(undefined);
   }
-  async function run(action:()=>void|Promise<void>) {
+  async function run(action:()=>void|Promise<void>, code = 'KM-MODEL-MESH-EDIT-FAILED') {
     if(locked)return;
-    setBusy(true);setStatus('');
-    try{await action();}catch(e){setStatus(e instanceof Error && ['joint','seam','size','external','dds'].includes(e.message)?e.message+'Error':'error');}
+    setBusy(true);setStatus('');setFailure(null);
+    try{await action();}catch(e){
+      if (cancelled(e)) return;
+      setFailure(code);
+      setStatus(e instanceof Error && ['joint','seam','size','external','dds'].includes(e.message)?e.message+'Error':'error');}
     finally{setBusy(false);}
   }
   function commit(next:MeshFile) {
     const cap=Math.min(16,Math.max(1,Math.floor(400000/next.shapes.reduce((n,a)=>n+a.vertices.length,0))));
     back.current=[...back.current,file].slice(-cap);forward.current=[];
-    setDraft(next);setOriginal(false);setStatus('');
+    setDraft(next);setOriginal(false);setStatus('');setFailure(null);
   }
   function edit(operation:(a:Shape,b:Part,f:MeshFile)=>void,clear=false) {
     void run(()=>{
@@ -385,31 +396,38 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
             results.push({title:label+' · '+tr('shared')+' '+shared+' / '+images.length,
               go:name!==model&&switchVariant?()=>switchVariant(name):undefined});
           }
-        }catch{results.push({title:name+' · '+tr('error')});}
+        }catch(cause){
+          if(stopped() || cancelled(cause))return;
+          setFailure(all ? 'KM-MODEL-MOTION-LOAD-FAILED' : 'KM-MODEL-TEXTURE-LOAD-FAILED');
+          results.push({title:name+' · '+tr('error')});
+        }
         if(!stopped())setChecks([...results]);
       }
     }finally{setProgress('');}
   }
   async function validate(){
+    const flagIssue = () => setFailure('KM-MODEL-MESH-VALIDATION-FAILED');
     const results:typeof checks=[];
     const add=(title:string,go?:()=>void)=>results.push({title,go});
     let bundle:AssetChange[]|undefined;
-    try{if(edits!==null)bundle=bundleChanges();}catch{add(t('tools.sync')+' · '+tr('error'));}
+    try{if(edits!==null)bundle=bundleChanges();}catch{flagIssue();add(t('tools.sync')+' · '+tr('error'));}
     for(const [i,a] of data.files.entries()){
       try{
         const next=a===base?file:resume(a,(bundle??assets).find(v=>v.asset===a.id)?.geometry??(bundle??assets).find(v=>v.asset===a.descriptor?.id)?.geometry);
         const count=issues(next,a).length;
         const invalid=next.joints.some(b=>b>=next.bones.length)||
           next.bones.some((bone,n)=>bone.parent< -1||bone.parent>=next.bones.length||bone.parent===n);
+        if (invalid || count) flagIssue();
         add(leaf(a.id)+' · '+(invalid?tr('jointError'):count?tr('validation')+' '+count:'✓'),
           i!==lod&&!draft?()=>setLod(i):undefined);
-      }catch{add(leaf(a.id)+' · '+tr('error'));}
+      }catch{flagIssue();add(leaf(a.id)+' · '+tr('error'));}
     }
     const memory=data.textures.reduce((sum,a)=>sum+a.width*a.height*4,0);
     add(tr('estimate')+' · '+(memory/1048576).toFixed(1)+' MiB');
     const invalidImages=data.textures.filter(a=>{
       try{return atob(a.pixels).length!==a.thumbnailWidth*a.thumbnailHeight*4;}catch{return true;}
     });
+    if (invalidImages.length) flagIssue();
     add(t('modelWorkspace.textures')+' · '+data.textures.length+' · '+(invalidImages.length?tr('error')+' '+invalidImages.length:'✓'),()=>inspect?.('textures'));
     const known=new Set(properties?.materials.flatMap(a=>a.fields.map(f=>f.material)));
     const used=new Set(file.shapes.flatMap(s=>s.parts.map(p=>p.material)));
@@ -417,11 +435,13 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     add(t('modelWorkspace.materials')+' · '+available+' / '+used.size,()=>inspect?.('materials'));
     for(const change of textures){
       const target=data.textures.find(t=>t.id===change.texture);
+      if (!target?.editable || target.sourceHash !== change.sourceHash) flagIssue();
       add(leaf(change.texture)+' · '+(target?.editable&&target.sourceHash===change.sourceHash?'✓':tr('error')),()=>inspect?.('textures'));
     }
     for(const change of assets.filter(a=>a.changes.length)){
       const target=properties?.materials.find(a=>a.id===change.asset);
       const ok=target?.sourceHash===change.sourceHash&&change.changes.every(c=>target.fields.some(f=>f.key===c.key&&f.editable&&f.values.length===c.values.length));
+      if (!ok) flagIssue();
       add(leaf(change.asset)+' · '+(ok?'✓':tr('error')),()=>inspect?.('materials'));
     }
     if(clip){
@@ -434,7 +454,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
           const {amount,frame}=ground[key];
           add(t('motion.ground.'+key)+' · '+amount.toFixed(2)+'% · '+frame,()=>inspect?.('animation',frame));
         }
-      }catch{add(clip+' · '+tr('error'),()=>inspect?.('animation'));}
+      }catch(cause){if(cancelled(cause))return;flagIssue();add(clip+' · '+tr('error'),()=>inspect?.('animation'));}
     }
     try{
       if(!bundle)throw Error();
@@ -443,7 +463,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
       const reopened=await readNative(paths,model,base,new File([output],'check.zip'));
       verifyMesh(base,file,reopened);
       add(tr('bundle')+' ✓');
-    }catch{add(tr('bundle')+' · '+tr('error'));}
+    }catch(cause){if(cancelled(cause))return;flagIssue();add(tr('bundle')+' · '+tr('error'));}
     setChecks(results);
   }
   async function native(bundle:boolean) {
@@ -493,7 +513,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   }
   function input(name:string,accept:string,load:(f:File)=>Promise<void>){
     return <label className="mesh-input"><Upload size={14}/>{tr(name)}<input type="file" accept={accept} onChange={e=>{
-      const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>load(f));
+      const f=e.target.files?.[0];e.target.value='';if(f)void run(()=>load(f), 'KM-MODEL-MESH-IMPORT-FAILED');
     }}/></label>;
   }
   const brushes=<>
@@ -517,10 +537,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
       <button type="button" disabled={locked||!(painting?paint:draft)} onClick={()=>{
         if(painting){setPaint(undefined);setChanged(false);}
         else {setPackageDraft(undefined);setDraft(undefined);setGenerate(false);setSync(false);choose(0,0);setBone(0);setKey(undefined);back.current=[];forward.current=[];}
-        setStatus('');setOriginal(false);
+        setStatus('');setFailure(null);setOriginal(false);
       }}>{tr('reset')}</button>
       <button type="button" className="primary-button" disabled={locked||(!painting&&!!stack.length)||(painting?(!changed||blocked):(!draft||!edits||edits.length>12000000))}
-        onClick={()=>void run(save)}><Check size={15}/>{tr(painting?'stagePaint':'stage')}</button>
+        onClick={()=>void run(save, 'KM-MODEL-MESH-STAGE-FAILED')}><Check size={15}/>{tr(painting?'stagePaint':'stage')}</button>
     </div>
     {mode!=='modeling'&&mode!=='paused'&&!!stack.length&&<button type="button" onClick={()=>setStack([])}>{tr('removeModifier')} · {stack.length}</button>}
     {mode!=='paused'&&<MeshViewport file={visible} shape={visible.shapes[shape]?shape:0} part={visible.shapes[shape]?.parts[part]?part:0}
@@ -728,7 +748,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
               {regular&&<button type="button" onClick={()=>void run(()=>applyColor(paint,regular))}>{t('tools.regular')}</button>}
             </fieldset>
             {variants && variants.length > 1 && !changed && <VariantColors key={p.material + tex.id}
-              paths={paths} variants={variants} material={p.material} hsl={hsl} run={run}
+              paths={paths} variants={variants} material={p.material} hsl={hsl} run={action => run(action, 'KM-MODEL-TEXTURE-STAGE-FAILED')}
               stage={async batch=>{
                 if(!await onStage(model,batch))throw Error();
                 if(batch.some(c=>c.texture===tex.id))setPaint(undefined);
@@ -779,8 +799,8 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
             const next=await readNative(paths,model,base,f,(assets,textures)=>setPackageDraft({assets,textures}));
             commit(next);choose(0,0);setBone(0);
           })}
-          <button type="button" disabled={edits===null} onClick={()=>void run(()=>native(false))}><Download size={14}/>{tr('file')}</button>
-          <button type="button" disabled={edits===null} onClick={()=>void run(()=>native(true))}><Download size={14}/>{tr('bundle')}</button>
+          <button type="button" disabled={edits===null} onClick={()=>void run(()=>native(false), 'KM-MODEL-MESH-EXPORT-FAILED')}><Download size={14}/>{tr('file')}</button>
+          <button type="button" disabled={edits===null} onClick={()=>void run(()=>native(true), 'KM-MODEL-MESH-EXPORT-FAILED')}><Download size={14}/>{tr('bundle')}</button>
         </div>
         <h4>{tr('import')}</h4>
         {input('file','.glb,.gltf,.fbx,.dae,.obj,.kmesh',async f=>{
@@ -847,14 +867,14 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
         </select>
         {option('single',single,setSingle)}
         {clip&&['glb','gltf','fbx'].includes(format)&&<p>{leaf(clip)}</p>}
-        <button type="button" disabled={format==='fbx'&&!clip} onClick={()=>void run(output)}><Download size={14}/>{tr('export')}</button>
+        <button type="button" disabled={format==='fbx'&&!clip} onClick={()=>void run(output, 'KM-MODEL-MESH-EXPORT-FAILED')}><Download size={14}/>{tr('export')}</button>
       </>}
       {mode==='validation'&&<>
         {lod===0&&data.files.length>1&&<label><input type="checkbox" checked={generate} onChange={e=>{
           setGenerate(e.target.checked);setSync(false);
           if(e.target.checked&&!draft)commit(structuredClone(file));
         }}/>{tr('generate')}</label>}
-        <button type="button" disabled={locked} onClick={()=>void run(validate)}>{t('tools.verify')}</button>
+        <button type="button" disabled={locked} onClick={()=>void run(validate, 'KM-MODEL-MESH-VALIDATION-FAILED')}>{t('tools.verify')}</button>
         <div className="mesh-row">
           {!!clips?.length&&<button type="button" onClick={()=>void run(()=>review(true))}>{tr('allClips')}</button>}
           {(variants?.length??0)>1&&<button type="button" onClick={()=>void run(()=>review(false))}>{tr('variants')}</button>}

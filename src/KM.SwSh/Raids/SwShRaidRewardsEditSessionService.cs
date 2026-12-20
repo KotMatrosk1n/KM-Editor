@@ -321,7 +321,7 @@ public sealed class SwShRaidRewardsEditSessionService
                 editDomain,
                 DiagnosticSeverity.Error,
                 $"Create a pending {workflowLabel} edit before reviewing a change plan.",
-                expected: "Pending raid reward edit"));
+                expected: "Pending raid reward edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -422,7 +422,7 @@ public sealed class SwShRaidRewardsEditSessionService
                 editDomain,
                 DiagnosticSeverity.Error,
                 "Reviewed change plan is stale. Review the change plan again before applying.",
-                expected: $"Current reviewed {workflowLabel} change plan"));
+                expected: $"Current reviewed {workflowLabel} change plan") with { Code = EditDiagnosticCodes.PlanStale });
         }
 
         diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));

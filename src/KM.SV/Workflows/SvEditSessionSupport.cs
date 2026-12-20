@@ -67,7 +67,7 @@ internal static class SvEditSessionSupport
                 DiagnosticSeverity.Error,
                 "Scarlet/Violet edit sessions require valid base paths and a valid output root.",
                 domain,
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 
@@ -150,7 +150,7 @@ internal static class SvEditSessionSupport
                 DiagnosticSeverity.Error,
                 $"Create a pending {workflowName} edit before reviewing a change plan.",
                 domain,
-                expected: $"Pending {workflowName} edit"));
+                expected: $"Pending {workflowName} edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))

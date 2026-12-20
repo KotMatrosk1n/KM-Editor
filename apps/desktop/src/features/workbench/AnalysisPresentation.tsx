@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { ApiDiagnostic } from '../../bridge/contracts';
 import { sanitizeReportableErrorText } from '../../errorReporting';
+import { featureDiagnosticKeys } from '../../featureDiagnosticKeys';
 import { useLocalization } from '../../localization';
 import {
   humanizeIdentifier,
@@ -64,6 +65,9 @@ export function DiagnosticTechnicalDetails({
                   label={t('analysisPresentation.controls.identifier')}
                   value={identity.code}
                 />
+              ) : null}
+              {identity.reason ? (
+                <DiagnosticDetail label={translateLiteral('Message')} value={identity.reason} />
               ) : null}
               {identity.area ? (
                 <DiagnosticDetail label={translateLiteral('Area')} value={identity.area} />
@@ -134,6 +138,7 @@ function DiagnosticDetail({
 
 type PresentedDiagnosticIdentity = {
   area: string | null;
+  reason: string | null;
   code: string | null;
   count: number;
   expected: string | null;
@@ -149,6 +154,10 @@ function presentDiagnosticIdentities(
   const candidates = diagnostics.map(({ count, diagnostic }) => ({
     area: diagnostic.domain ? formatDiagnosticArea(diagnostic.domain, translateLiteral) : null,
     code: boundedDiagnosticValue(diagnostic.code),
+    // Keep specific backend details out of the translated summary and exported report.
+    reason: diagnostic.code && Object.hasOwn(featureDiagnosticKeys, diagnostic.code) && !diagnostic.code.startsWith('KM-MODEL-')
+      ? boundedDiagnosticValue(translateLiteral(diagnosticSourcePrefix(diagnostic.message)))
+      : null,
     count,
     expected: diagnostic.expected
       ? boundedDiagnosticValue(translateLiteral(diagnosticSourcePrefix(diagnostic.expected)))
@@ -171,6 +180,7 @@ function presentDiagnosticIdentities(
     const key = JSON.stringify([
       candidate.code,
       candidate.area,
+      candidate.reason,
       candidate.field,
       candidate.file,
       candidate.expected

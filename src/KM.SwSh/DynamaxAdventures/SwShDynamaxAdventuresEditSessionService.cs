@@ -710,7 +710,7 @@ public sealed class SwShDynamaxAdventuresEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Create a pending Dynamax Adventures edit before reviewing a change plan.",
-                expected: "Pending Dynamax Adventures edit"));
+                expected: "Pending Dynamax Adventures edit") with { Code = EditDiagnosticCodes.SessionEmpty });
         }
 
         if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -2178,7 +2178,7 @@ public sealed class SwShDynamaxAdventuresEditSessionService
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
                 "Dynamax Adventures edit sessions require valid base paths and a valid output root.",
-                expected: "Editable project paths"));
+                expected: "Editable project paths") with { Code = EditDiagnosticCodes.PathsInvalid });
             return false;
         }
 

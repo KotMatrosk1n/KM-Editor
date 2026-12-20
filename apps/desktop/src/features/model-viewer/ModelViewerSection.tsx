@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { cancelled } from './useModelFailure';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Box, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -298,7 +299,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   const entry = catalog.find(value => value.id === selected);
   const modelName = entry?.formLabel ? `${entry.name} (${entry.formLabel})` : entry?.name;
   const message = error === 'KM-MODEL-GPU-UNAVAILABLE' ? 'modelViewer.gpuError' : error === 'KM-MODEL-BUSY' ? 'modelViewer.busyError' : 'modelViewer.loadError';
-  usePublishCommonEditorDiagnostics(restoreError ? [{ code: 'KM-MODEL-ASSET-EDIT-INVALID', domain: 'workflow.modelTextures', message: t('modelEditor.error'), severity: 'error' }] : error ? [{ code: error, domain: 'workflow.modelViewer', message: t(message), severity: 'error' }] :
+  usePublishCommonEditorDiagnostics(restoreError ? [{ code: 'KM-MODEL-ASSET-RESTORE-FAILED', domain: 'workflow.modelTextures', message: t('modelEditor.error'), severity: 'error' }] : error ? [{ code: error, domain: 'workflow.modelViewer', message: t(message), severity: 'error' }] :
     (viewer.info?.warnings ?? []).map(warning => ({ code: 'KM-MODEL-PARTIAL', domain: 'workflow.modelViewer', message: t(`modelViewer.warning.${warning}`), severity: 'warning' })));
   const select = (id: string) => {
     if (id === selected) return;
@@ -316,7 +317,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     try {
       if (await onStageAsset(selected, null, true)) { setTextureChanges([]); setAssetChanges(null); setRestoreRevision(value => value + 1); }
       else setRestoreError(true);
-    } catch { setRestoreError(true); } finally { setRestoring(false); history.lock(false); }
+    } catch (cause) { if (!cancelled(cause)) setRestoreError(true); } finally { setRestoring(false); history.lock(false); }
   };
   return <ModelHistoryContext.Provider value={history}><section ref={dialog} className={`panel wide-panel model-viewer${editing ? ' model-viewer--editing' : ''}`} role={editing ? 'dialog' : undefined} aria-modal={editing || undefined} aria-labelledby="model-viewer-title" tabIndex={editing ? -1 : undefined}>
     {editing&&<WorkspaceState key={workspaceKey} read={()=>({mode,animation,options,tab,light,background,inspectorOpen,inspectorWidth,inGame,statistics})}

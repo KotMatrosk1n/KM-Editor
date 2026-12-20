@@ -29,8 +29,20 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
     internal ZaWorkflowSummary CreateSummary(OpenedProject project) =>
         ZaWorkflowSupport.CreateSummary(project, "mysteryGift", Label, "Edit event access and local gifts.");
 
-    private static ValidationDiagnostic Error(string message) =>
-        new(DiagnosticSeverity.Error, message, null, Domain) { Code = "KM-ZA-MYSTERY-GIFT-INVALID" };
+    private const string SourceUnavailable = "KM-ZA-MYSTERY-GIFT-SOURCE-UNAVAILABLE";
+    private const string InvalidLibrary = "KM-ZA-MYSTERY-GIFT-LIBRARY-INVALID";
+    private const string TableConflict = "KM-ZA-MYSTERY-GIFT-TABLE-CONFLICT";
+
+    private static ValidationDiagnostic Error(string code, string message, string? field = null) =>
+        new(DiagnosticSeverity.Error, message, null, Domain, field) { Code = code };
+
+    private static ValidationDiagnostic Error(Exception exception, string fallback)
+    {
+        var failure = DiagnosticFailure.From(exception);
+        var code = failure?.Code ?? fallback;
+        return Error(code, Message(exception), code == TableConflict ? "builtInEvent" : failure?.Field);
+    }
+
     private static bool Expected(Exception ex) => ex is InvalidDataException or IOException or UnauthorizedAccessException
         or ArgumentException or OverflowException or InvalidOperationException or JsonException or IndexOutOfRangeException;
     private static string Message(Exception ex) => ex is InvalidDataException ? ex.Message : "Check the Z-A game files and gift library.";
@@ -40,7 +52,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         try { return Read(workspace.Open(paths)).Workflow; }
         catch (Exception ex) when (Expected(ex))
         {
-            return new("", false, ZaGiftCards.Empty(), new([], [], [], [], [], [], [], []), null, new string?[3], [Error(Message(ex))]);
+            return new("", false, ZaGiftCards.Empty(), new([], [], [], [], [], [], [], []), null, new string?[3], [Error(ex, SourceUnavailable)]);
         }
     }
 
@@ -122,9 +134,11 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
     {
         using var scope = ZaWorkflowFileSource.BeginFreshReadScope(paths);
         var active = session ?? EditSession.Start();
+        var failure = SourceUnavailable;
         try
         {
             var source = Read(workspace.Open(paths));
+            failure = InvalidLibrary;
             var library = ZaGiftCards.Parse(value);
             if (active.PendingEdits.FirstOrDefault(x => x.Domain == Domain)?.NewValue is { } prior)
                 ZaGiftCards.Validate(library, ZaGiftCards.Parse(prior));
@@ -139,7 +153,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             var result = Validate(paths, next);
             return new(result.IsValid ? next : active, result.Diagnostics);
         }
-        catch (Exception ex) when (Expected(ex)) { return new(active, [Error(Message(ex))]); }
+        catch (Exception ex) when (Expected(ex)) { return new(active, [Error(ex, failure)]); }
     }
 
     internal ZaEditSessionValidation Validate(ProjectPaths paths, EditSession session)
@@ -151,25 +165,28 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
 
     private ZaStandaloneMixedBatch? Prepare(ProjectPaths paths, EditSession session, ZaOutputMode mode, List<ValidationDiagnostic> errors)
     {
+        var failure = SourceUnavailable;
         try
         {
             var project = workspace.Open(paths);
             if (!ZaEditSessionSupport.CanEdit(project, CreateSummary(project), [], Domain, errors)) return null;
             if (session.PendingEdits.Count != 1 || session.PendingEdits[0] is not
                 { Domain: Domain, Field: "library", RecordId: Record, NewValue: { } json } edit)
-                throw new InvalidDataException("Stage a Mystery Gift library first.");
+                throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-SESSION-INVALID", "Stage a Mystery Gift library first.");
             var source = Read(project);
             if (source.Workflow.Revision != edit.Owner || !source.References.SequenceEqual(edit.Sources))
-                throw new InvalidDataException("The Mystery Gift source changed. Reload the library.");
+                throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-SOURCE-STALE", "The Mystery Gift source changed. Reload the library.");
+            failure = InvalidLibrary;
             var library = ZaGiftCards.Parse(json);
             var previous = source.Workflow.Library;
             ZaGiftCards.Validate(library, previous, source.Workflow.Choices);
+            failure = TableConflict;
             var writes = new List<ZaWorkflowFileWrite>();
             var deletes = new List<string>();
             var mutations = new List<ZaStandaloneOutputMutation>();
             for (int i = 0; i < library.Access.Length; ++i)
                 if (library.Access[i] != previous.Access[i] && source.Workflow.EventIssues[i] is { } conflict)
-                    throw new InvalidDataException(conflict);
+                    throw DiagnosticFailure.Invalid(TableConflict, conflict);
             foreach (var table in source.Tables)
             {
                 if (source.Workflow.EventIssues[table.Path == ZaGiftEvents.Distortion ? 0 : 1] != null) continue;
@@ -184,12 +201,16 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
                 else throw new InvalidDataException("Restore events in the output mode that contains the override.");
             }
 
+            failure = InvalidLibrary;
             var module = ZaGiftReceiver.Write(library);
             if (!module.AsSpan().SequenceEqual(ZaGiftReceiver.Write(previous)))
             {
-                if (source.Workflow.ReceiverIssue is { } issue) throw new InvalidDataException(issue);
+                string Kind() => ZaGiftCards.ChangedKind(previous, library);
+                if (source.Workflow.ReceiverIssue is { } issue)
+                    throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-RECEIVER-CONFLICT", issue, Kind());
                 if (mode == ZaOutputMode.ZaRecomp)
-                    throw new InvalidDataException("ZA Recomp supports event access only. Choose another output for local gifts.");
+                    throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-OUTPUT-UNSUPPORTED",
+                        "ZA Recomp supports event access only. Choose another output for local gifts.", Kind());
                 mutations.Add(new(ZaGiftReceiver.Slot, module));
                 if (library.Gifts.Any(x => x.Enabled))
                 {
@@ -198,10 +219,10 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
                 else if (source.Module != null && source.Metadata != null && !ReferenceEquals(source.Required, source.Metadata))
                     mutations.Add(new(ZaGiftReceiver.Metadata, null));
             }
-            if (writes.Count + deletes.Count + mutations.Count == 0) throw new InvalidDataException("No Mystery Gift changes to stage.");
+            if (writes.Count + deletes.Count + mutations.Count == 0) throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-NO-OUTPUT", "No Mystery Gift changes to stage.");
             return new(writes, deletes, mutations);
         }
-        catch (Exception ex) when (Expected(ex)) { errors.Add(Error(Message(ex))); return null; }
+        catch (Exception ex) when (Expected(ex)) { errors.Add(Error(ex, failure)); return null; }
     }
 
     internal ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session, ZaOutputMode mode) =>
@@ -242,7 +263,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         OutputApplyResult? transaction = null;
         bool Matches() => ZaEditSessionSupport.ReviewedPlanMatchesCurrentPlan(reviewed, CreateChangePlan(paths, session, mode));
         if (!ZaEditSessionSupport.ReviewedPlanMatchesCurrentPlan(reviewed, current))
-            errors.Add(Error("The Mystery Gift output changed. Review the new plan."));
+            errors.Add(Error("KM-ZA-MYSTERY-GIFT-PLAN-STALE", "The Mystery Gift output changed. Review the new plan."));
         if (errors.Count == 0 && Prepare(paths, session, mode, errors) is { } batch)
         {
             try
@@ -253,7 +274,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             catch (Exception ex) when (Expected(ex))
             {
                 if (ex is ZaOutputApplyNotCommittedException failed) transaction = failed.Result;
-                errors.Add(Error("The Mystery Gift output could not be applied."));
+                errors.Add(Error("KM-ZA-MYSTERY-GIFT-APPLY-FAILED", "The Mystery Gift output could not be applied."));
             }
         }
         return ZaEditSessionSupport.CreateApplyResult(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, current, written, errors, transaction);

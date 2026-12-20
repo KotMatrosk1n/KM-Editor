@@ -3,12 +3,11 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { kmCommandNameValues, type KmCommandName } from './bridge/contracts';
 import { supportDiagnosticSnapshotSchema } from './bridge/supportDiagnosticContracts';
-import * as errorCodes from './errorCodes';
-import { localizedDiagnosticCodes } from './diagnostics';
+import { approvedCode, inspectOperation, requestContext } from './supportOperations';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import { collectSupportInventory, observeInventoryScope } from './supportInventory';
 
-type Observation = { id: number; requestId: string; command: KmCommandName; game: string | null; started: number; elapsedMs: number | null; outcome: 'pending' | 'success' | 'failure'; codes: string[] };
+type Observation = { id: number; requestId: string; command: KmCommandName; context: ReturnType<typeof requestContext>; started: number; elapsedMs: number | null; outcome: 'pending' | 'success' | 'failure' | 'unknown'; detail?: ReturnType<typeof inspectOperation> };
 const requests: Observation[] = [];
 const attempts: ReturnType<typeof supportDiagnosticSnapshotSchema.parse>['attempts'] = [];
 let nextId = 0;
@@ -17,12 +16,9 @@ let backend: { version: string; commit: string | null } | null = null;
 let backendStatus = 'not-observed';
 const codes = new Set<string>();
 const cacheSnapshots = new Map<string, Record<string, unknown>>();
-const sessionCommands = new Map<KmCommandName, { success: number; failure: number }>();
+const sessionCommands = new Map<KmCommandName, { success: number; failure: number; unknown: number }>();
 const safeCount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
-// Only shipped codes may leave the process. A KM shaped string can still contain a name.
-const knownCodes = new Set([...localizedDiagnosticCodes, ...Object.entries(errorCodes)
-  .filter(([name]) => name.endsWith('Codes'))
-  .flatMap(([, group]) => Object.values(group))]);
+let diagnosticCodesTruncated = false;
 
 export function observeBridgeStart(command: KmCommandName, requestId: string, payload?: unknown): number {
   const id = ++nextId;
@@ -34,24 +30,23 @@ export function observeBridgeStart(command: KmCommandName, requestId: string, pa
     requests.splice(completed, 1);
     omittedRequests++;
   }
-  const source = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
-  const scope = source.scope && typeof source.scope === 'object' ? source.scope as Record<string, unknown> : {};
-  const paths = source.paths ?? scope.paths;
-  const selectedGame = paths && typeof paths === 'object' ? (paths as Record<string, unknown>).selectedGame : null;
-  const game = typeof selectedGame === 'string' && ['sword', 'shield', 'scarlet', 'violet', 'za', 'pla'].includes(selectedGame) ? selectedGame : null;
-  requests.push({ id, requestId, command, game, started: performance.now(), elapsedMs: null, outcome: 'pending', codes: [] });
+  requests.push({ id, requestId, command, context: requestContext(payload), started: performance.now(), elapsedMs: null, outcome: 'pending' });
   return id;
 }
 
 export function observeBridgeFinish(id: number, failed: boolean, value: unknown): void {
+  const detail = inspectOperation(value, failed);
+  detail.codes.forEach(observeDiagnosticCode);
   const observation = requests.find((entry) => entry.id === id);
-  if (observation) {
-    const counts = sessionCommands.get(observation.command) ?? { success: 0, failure: 0 };
-    if (observation.outcome === 'pending') counts[failed ? 'failure' : 'success']++;
+  if (observation && observation.outcome === 'pending') {
+    const counts = sessionCommands.get(observation.command) ?? { success: 0, failure: 0, unknown: 0 };
+    observation.outcome = failed || detail.operationOutcome === 'failure' ? 'failure'
+      : detail.operationOutcome === 'unknown' ? 'unknown' : 'success';
+    counts[observation.outcome]++;
     sessionCommands.set(observation.command, counts);
     observation.elapsedMs = Math.max(0, Math.round(performance.now() - observation.started));
-    observation.outcome = failed ? 'failure' : 'success';
-    observation.codes = collectCodes(value);
+    observation.detail = { ...detail, codes: detail.codes.slice(0, 32),
+      diagnosticsTruncated: detail.diagnosticsTruncated || detail.codes.length > 32 };
     if (!failed && /^(?:sv|swsh|za|pla)Cache\./.test(observation.command)) {
       const status = value && typeof value === 'object' ? (value as Record<string, unknown>).status : null;
       if (status && typeof status === 'object') {
@@ -70,25 +65,13 @@ export function observeBridgeFinish(id: number, failed: boolean, value: unknown)
   }
 }
 
-function collectCodes(value: unknown): string[] {
-  const found = new Set<string>();
-  let budget = 2048;
-  function visit(node: unknown, depth: number) {
-    if (--budget < 0 || depth > 6 || !node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { for (const entry of node.slice(0, 128)) visit(entry, depth + 1); return; }
-    const object = node as Record<string, unknown>;
-    const code = object.code;
-    if (typeof code === 'string' && knownCodes.has(code)) { found.add(code); if (codes.size < 64) codes.add(code); }
-    for (const key of ['apiError', 'error', 'diagnostics', 'health', 'status', 'workflow', 'payload']) visit(object[key], depth + 1);
-  }
-  visit(value, 0);
-  return [...found].slice(0, 32);
+export function observeDiagnosticCode(code: unknown): void {
+  if (!approvedCode(code) || codes.has(code)) return;
+  if (codes.size < 64) codes.add(code);
+  else diagnosticCodesTruncated = true;
 }
 
-export function observeDiagnosticCode(code: unknown): void { collectCodes({ code }); }
-
 export function observeBridgeResponse(value: unknown): void {
-  collectCodes(value);
   const result = supportDiagnosticSnapshotSchema.safeParse(value && typeof value === 'object'
     ? (value as Record<string, unknown>).supportDiagnostics : undefined);
   if (!result.success) { if (!backend) backendStatus = 'unavailable-or-incompatible'; return; }
@@ -121,7 +104,16 @@ function safeNative(value: unknown) {
     requests: nativeRequests, requestsAvailable: Array.isArray(source.requests) };
 }
 
-export async function createBugReport(): Promise<string> {
+// These failures are detected by the editor after a valid bridge response.
+const stageCommands = new Map<string, KmCommandName>([
+  ['KM-ZA-MAIN-MISSION-20-STAGE-RESPONSE', 'main-mission-20.fields.stage'],
+  ['KM-ZA-SIDE-MISSION-70-STAGE-RESPONSE', 'side-mission-70.fields.stage'],
+  ['KM-ZA-MISSION-POKEMON-STAGE-RESPONSE', 'mission-pokemon.fields.stage'],
+  ['KM-ZA-TITLE-CARD-STAGE-RESPONSE', 'title-card.fields.stage'],
+  ['KM-ZA-MYSTERY-GIFT-STAGE-RESPONSE', 'customGifts.stage']
+]);
+
+export async function createBugReport(selected: readonly unknown[] = []): Promise<string> {
   // This command reads an in-memory native snapshot and bypasses the managed queue.
   // The local report remains usable if the native layer is absent or unresponsive.
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -135,17 +127,27 @@ export async function createBugReport(): Promise<string> {
   } catch { /* Explicitly unavailable below. Never include exception text. */ }
   finally { clearTimeout(timer); }
   const inventory = await inventoryPromise;
+  const requested = [...new Set(selected.filter(approvedCode))];
+  const selectedDiagnostics = requested.slice(0, 8).map((code) => {
+    const matches = requests.filter((entry) => entry.detail?.codes.includes(code));
+    const commands = new Set(matches.map(match => match.command));
+    const command = commands.size === 1 ? matches[0]!.command : stageCommands.get(code) ?? null;
+    return { code, command, request: matches.length === 1 ? matches[0]!.id : null };
+  });
+  const combined = [...new Set([...requested, ...codes])];
   const report = {
     schemaVersion: 2, privacy: 'allowlisted-session-data',
     frontend: { version: tauriConfig.version, commit: __KM_BUILD_COMMIT__, modified: __KM_BUILD_MODIFIED__ },
     native: native ?? { status: 'unavailable' },
     backend: { status: backendStatus, ...backend },
-    diagnosticCodes: [...codes], outputAttempts: attempts,
+    diagnosticCodes: combined.slice(0, 64), diagnosticCodesTruncated: diagnosticCodesTruncated || combined.length > 64,
+    selectedDiagnostics, selectedDiagnosticsTruncated: requested.length > selectedDiagnostics.length,
+    outputAttempts: attempts,
     caches: Object.fromEntries(cacheSnapshots),
     inventory, omittedRequests,
     sessionCommands: [...sessionCommands].sort(([a], [b]) => a.localeCompare(b)).map(([command, counts]) => ({ command, ...counts })),
-    requests: requests.map(({ id, command, game, started, elapsedMs, outcome, codes: requestCodes }) => ({
-      request: id, command, game, elapsedMs: elapsedMs ?? Math.max(0, Math.round(performance.now() - started)), outcome, codes: requestCodes
+    requests: requests.map(({ id, command, context, started, elapsedMs, outcome, detail }) => ({
+      request: id, command, ...context, elapsedMs: elapsedMs ?? Math.max(0, Math.round(performance.now() - started)), outcome, ...(detail ?? { bridgeOutcome: 'pending', operationOutcome: 'unknown', codes: [] })
     }))
   };
   return JSON.stringify(report, null, 2);

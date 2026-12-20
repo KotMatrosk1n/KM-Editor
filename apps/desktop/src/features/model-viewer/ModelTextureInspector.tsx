@@ -4,7 +4,7 @@ import type { ProjectPaths } from '../../bridge/contracts';
 import { LoadingProgress } from '../../components/LoadingProgress';
 import { useLocalization } from '../../localization';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
-import { usePublishCommonEditorDiagnostics } from '../../components/CommonEditorDiagnostics';
+import { cancelled, useModelFailure } from './useModelFailure';
 import { Columns2, Download, X } from 'lucide-react';
 import { ModelToolButton } from './ModelToolButton';
 import { exportTexturePng, loadModelTextures, loadTextureImage, type ModelTexture, type TextureRule } from './modelTextureBridge';
@@ -19,8 +19,8 @@ export function ModelTextureInspector({ paths, model, texture, changes, original
   const canvas = useRef<HTMLCanvasElement>(null), area = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<{ texture: ModelTexture; pixels: Uint8ClampedArray; data: string } | null>(null);
   const pixels = loaded?.texture === texture ? loaded.pixels : null;
-  const [error, setError] = useState(false), [channel, setChannel] = useState('rgba'), [showUv, setShowUv] = useState(false);
-  usePublishCommonEditorDiagnostics(error ? [{ code: 'KM-MODEL-TEXTURE-EDIT-INVALID', domain: 'workflow.modelTextures', severity: 'error', message: t('modelViewer.texture.error') }] : []);
+  const [error, setError] = useState<string | null>(null), [channel, setChannel] = useState('rgba'), [showUv, setShowUv] = useState(false);
+  useModelFailure(error, t('modelViewer.texture.error'));
   const [zoom, setZoom] = useState(1), [pan, setPan] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
   const autoFit = useRef(true);
@@ -33,7 +33,7 @@ export function ModelTextureInspector({ paths, model, texture, changes, original
     return () => observer.disconnect();
   }, [texture]);
   useEffect(() => {
-    let live = true; setLoaded(null); setError(false);
+    let live = true; setLoaded(null); setError(null);
     const load = async () => {
       const source: ProjectPaths = JSON.parse(pathKey);
       if (original && source.outputRootPath) {
@@ -49,7 +49,7 @@ export function ModelTextureInspector({ paths, model, texture, changes, original
       const data = Uint8ClampedArray.from(atob(image.pixels), c => c.charCodeAt(0));
       if (image.width !== texture.width || image.height !== texture.height || data.length !== image.width * image.height * 4) throw Error('texture');
       setLoaded({ texture, pixels: data, data: image.pixels });
-    }).catch(() => { if (live) setError(true); }), changesKey === '[]' ? 0 : 140);
+    }).catch(cause => { if (live && !cancelled(cause)) setError('KM-MODEL-TEXTURE-PREVIEW-FAILED'); }), changesKey === '[]' ? 0 : 140);
     return () => { live = false; clearTimeout(timer); };
   }, [pathKey, model, texture, changesKey, original]);
   useEffect(() => {
@@ -63,7 +63,7 @@ export function ModelTextureInspector({ paths, model, texture, changes, original
     context.putImageData(new ImageData(data, texture.width, texture.height), 0, 0);
   }, [pixels, channel, texture]);
   const exportImage = () => {
-    if (pixels && loaded) void exportTexturePng(texture, loaded.data).catch(() => setError(true));
+    if (pixels && loaded) void exportTexturePng(texture, loaded.data).catch(cause => { if (!cancelled(cause)) setError('KM-MODEL-TEXTURE-EXPORT-FAILED'); });
   };
   return <section className="model-texture-inspector" aria-label={t('modelWorkspace.inspectTexture')}>
     <div className="model-workspace__bar">

@@ -2,6 +2,7 @@
 
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using KM.Core.Diagnostics;
 using KM.Core.Projects;
 using KM.Formats.Executable;
 
@@ -45,6 +46,10 @@ internal static class SwShItemEvolutionLevelPatcher
         _ = IsInstalled(merged, game);
     }
 
+    private const string BaseUnsupported = "KM-SWSH-ITEM-EVOLUTION-BASE-UNSUPPORTED";
+    private const string PatchConflict = "KM-SWSH-ITEM-EVOLUTION-PATCH-CONFLICT";
+    private const string VerificationFailed = "KM-SWSH-ITEM-EVOLUTION-OUTPUT-VERIFICATION-FAILED";
+
     internal static bool IsInstalled(NsoFile main, ProjectGame game)
     {
         var text = main.Text.DecompressedData;
@@ -53,7 +58,7 @@ internal static class SwShItemEvolutionLevelPatcher
             || SwShExecutableMergeSupport.GameForBuild(Convert.ToHexString(main.BuildId)) != game
             || main.Text.Header.MemoryOffset != 0 || main.Ro.Header.MemoryOffset != 0x1901000
             || main.Data.Header.MemoryOffset != 0x24DB000 || text.Length < 0x7CB38C || ro.Length < Table + 35 * 4)
-            throw new InvalidDataException("Item evolution levels require the selected game's 1.3.2 executable.");
+            throw DiagnosticFailure.Invalid(BaseUnsupported, "Item evolution levels require the selected game's 1.3.2 executable.");
 
         // Guard all four dispatch targets, the row layout, the getters and the shared callers.
         using var context = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -68,13 +73,13 @@ internal static class SwShItemEvolutionLevelPatcher
         context.AppendData(text.AsSpan(0x7CB384, 8));
         context.AppendData(ro.AsSpan(Table, 35 * 4));
         if (Convert.ToHexString(context.GetHashAndReset()) != "3F98EF78B94281C536D84BF1FFC9C324D724191BD9D111075A05989E62BE9C93")
-            throw new InvalidDataException("The item evolution routines contain incompatible changes.");
+            throw DiagnosticFailure.Invalid(PatchConflict, "The item evolution routines contain incompatible changes.");
 
         return BodyHash(text) switch
         {
             OriginalHash => false,
             InstalledHash => true,
-            _ => throw new InvalidDataException("The item evolution level check is incomplete or conflicts with another patch."),
+            _ => throw DiagnosticFailure.Invalid(PatchConflict, "The item evolution level check is incomplete or conflicts with another patch."),
         };
     }
 
@@ -83,19 +88,39 @@ internal static class SwShItemEvolutionLevelPatcher
         var main = editable ? NsoFile.Parse(bytes) : NsoFile.Inspect(bytes);
         foreach (var (segment, flag) in new[] { (main.Text, NsoFlags.CheckHashText), (main.Ro, NsoFlags.CheckHashRo), (main.Data, NsoFlags.CheckHashData) })
             if (main.Flags.HasFlag(flag) && !NsoFile.ComputeHash(segment.DecompressedData).SequenceEqual(segment.Hash))
-                throw new InvalidDataException("The item evolution executable has an invalid segment checksum.");
+                throw DiagnosticFailure.Invalid("KM-SWSH-ITEM-EVOLUTION-CHECKSUM-INVALID", "The item evolution executable has an invalid segment checksum.");
         return main;
+    }
+
+    private static NsoFile ReadChecked(byte[] bytes, bool editable, string code)
+    {
+        try
+        {
+            return Read(bytes, editable);
+        }
+        catch (Exception error) when (DiagnosticFailure.From(error) is null
+            && error is InvalidDataException or IOException or ArgumentException or OverflowException or NotSupportedException)
+        {
+            throw DiagnosticFailure.Invalid(code, error.Message, cause: error);
+        }
     }
 
     private static (NsoFile Original, NsoFile Current, bool Installed) Inspect(
         byte[] baseline, byte[] source, ProjectGame game, bool editable)
     {
-        var original = Read(baseline, editable && ReferenceEquals(baseline, source));
+        var original = ReadChecked(baseline, editable && ReferenceEquals(baseline, source), BaseUnsupported);
         if (IsInstalled(original, game))
-            throw new InvalidDataException("Select the original Base ExeFS to repair item evolution levels.");
+            throw DiagnosticFailure.Invalid(BaseUnsupported, "Select the original Base ExeFS to repair item evolution levels.");
         if (ReferenceEquals(baseline, source)) return (original, original, false);
-        var current = Read(source, editable);
-        SwShExeFsMainComparison.EnsureCompatibleBaseLayout(original, current, Owner);
+        var current = ReadChecked(source, editable, PatchConflict);
+        try
+        {
+            SwShExeFsMainComparison.EnsureCompatibleBaseLayout(original, current, Owner);
+        }
+        catch (InvalidDataException error)
+        {
+            throw DiagnosticFailure.Invalid(PatchConflict, error.Message, cause: error);
+        }
         return (original, current, IsInstalled(current, game));
     }
 
@@ -114,13 +139,20 @@ internal static class SwShItemEvolutionLevelPatcher
         else original.Text.DecompressedData.AsSpan(Start, End - Start).CopyTo(text.AsSpan(Start));
 
         var output = current.Write(textDecompressedData: text);
-        var after = Read(output);
-        if (!SwShExeFsMainComparison.StableHeaderBytesMatch(current.RawHeader, after.RawHeader)
-            || !after.Text.DecompressedData.SequenceEqual(text)
-            || !after.Ro.DecompressedData.SequenceEqual(current.Ro.DecompressedData)
-            || !after.Data.DecompressedData.SequenceEqual(current.Data.DecompressedData)
-            || IsInstalled(after, game) != install)
-            throw new InvalidDataException("The item evolution level patch failed output verification.");
+        try
+        {
+            var after = Read(output);
+            if (!SwShExeFsMainComparison.StableHeaderBytesMatch(current.RawHeader, after.RawHeader)
+                || !after.Text.DecompressedData.SequenceEqual(text)
+                || !after.Ro.DecompressedData.SequenceEqual(current.Ro.DecompressedData)
+                || !after.Data.DecompressedData.SequenceEqual(current.Data.DecompressedData)
+                || IsInstalled(after, game) != install)
+                throw new InvalidDataException("The item evolution level patch failed output verification.");
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or ArgumentException or OverflowException or NotSupportedException)
+        {
+            throw DiagnosticFailure.Invalid(VerificationFailed, error.Message, cause: error);
+        }
         return output;
     }
 
