@@ -5,7 +5,7 @@ using System.Text;
 
 namespace KM.Formats.PLA;
 
-public sealed class PlaFieldArchive
+public sealed partial class PlaFieldArchive
 {
     private readonly byte[] bytes;
     private readonly Dictionary<ulong, Entry> entries = [];

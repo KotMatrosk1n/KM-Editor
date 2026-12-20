@@ -527,3 +527,17 @@ fieldset.model-materials__field { margin-block: .35rem; }
 .model-map-links .model-compact-row { display: flex; gap: .45rem; align-items: center; min-width: 0; overflow-wrap: anywhere; }
 .model-map-links small, .motion-ground small { display: block; line-height: 1.4; margin: .35rem 0; color: var(--color-text-muted); }
 .motion-ground .motion-controls strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+
+.model-resources fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .35rem;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  padding: .4rem 0;
+}
+.model-resources :is(select,input:not([type="checkbox"])) { min-width: 0; width: 100%; }
+.model-resources small { overflow-wrap: anywhere; }
+.model-resource-list { max-height: 10rem; overflow: auto; }
+.model-resource-list label { cursor: pointer; overflow-wrap: anywhere; }

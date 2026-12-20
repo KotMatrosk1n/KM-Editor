@@ -8,7 +8,8 @@ namespace KM.Formats.Models;
 public sealed record ModelTextureIntent(string Game, string Model, string Texture, string SourceHash, ModelTextureColorChange[] Changes, string EncodedHash = "",
     string Kind = "texture", ModelMaterialChange[]? MaterialChanges = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Motion = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Geometry = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Geometry = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Structure = null)
 {
     public const string Domain = "workflow.modelTextures";
     public static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
@@ -22,9 +23,11 @@ public sealed record ModelTextureIntent(string Game, string Model, string Textur
     public void Validate()
     {
         if (Game is not ("Sword" or "Shield" or "Scarlet" or "Violet" or "ZA" or "PLA") || Model is not { Length: > 0 and <= 1024 }
-            || Texture is not { Length: > 0 and <= 1024 } || Kind is not ("texture" or "material" or "restore" or "animation" or "geometry")
+            || Texture is not { Length: > 0 and <= 1024 } || Kind is not ("texture" or "material" or "restore" or "animation" or "geometry" or "structure")
+            || (Kind == "structure" && Structure is null)
+            || (Structure is not null && (Kind is "texture" or "restore" || Structure.Length is 0 or > 512000))
             || (Kind == "geometry" ? Geometry is not { Length: > 0 and <= 12000000 }
-                || Path.GetExtension(Texture) != (Game is "Sword" or "Shield" ? ".gfbmdl" : ".trmbf") : Geometry is not null)
+                || (Game is "Sword" or "Shield" ? Path.GetExtension(Texture) != ".gfbmdl" : Path.GetExtension(Texture) is not (".trmbf" or ".trmsh")) : Geometry is not null)
             || (Kind == "animation" ? Motion is not { Length: > 0 and <= 12000000 }
                 || (Game is "Sword" or "Shield" ? Path.GetExtension(Texture) != ".gfbanm" : Path.GetExtension(Texture) is not (".tranm" or ".tracm")) : Motion is not null)
             || (Kind == "texture" && !Texture.EndsWith(".bntx", StringComparison.Ordinal))
@@ -50,6 +53,13 @@ public static class ModelTextureEncodingCache
     {
         intent.Validate();
         if (ModelTextureIntent.Hash(source) != intent.SourceHash) throw new InvalidDataException("Texture source changed. Reload before editing.");
+        if (intent.Structure is { } changes)
+        {
+            var input = intent.Kind == "structure" ? source :
+                Encode(source, intent with { Structure = null, EncodedHash = "" }, vanilla, assets).Bytes;
+            var output = ModelStructureDocument.Apply(input, intent.Texture, changes, assets);
+            return Check(new(output, 1, 0, 0));
+        }
         if (intent.Kind == "restore")
         {
             if (vanilla is null) throw new InvalidDataException("Vanilla model asset is unavailable.");
@@ -63,13 +73,14 @@ public static class ModelTextureEncodingCache
             return Check(new(bytes, source.AsSpan().SequenceEqual(bytes) ? 0 : 1, 0, 0));
         }
         var key = ModelTextureIntent.Hash(Encoding.UTF8.GetBytes(intent.SourceHash + intent.Kind + Path.GetExtension(intent.Texture)
+            + (intent.Kind == "animation" ? intent.Game + "/" + intent.Model : "")
             + JsonSerializer.Serialize(intent.Changes) + JsonSerializer.Serialize(intent.MaterialChanges) + intent.Motion));
         lock (Gate)
             if (Entries.TryGetValue(key, out var existing)) return Check(existing);
         ModelTextureEncoding result;
         if (intent.Kind == "animation")
         {
-            var encoded = ModelAnimationDocument.Apply(source, intent.Motion!, Path.GetExtension(intent.Texture));
+            var encoded = ModelAnimationDocument.Apply(source, intent.Motion!, Path.GetExtension(intent.Texture), assets);
             result = new(encoded, source.AsSpan().SequenceEqual(encoded) ? 0 : 1, 0, 0);
         }
         else if (intent.Kind == "material")

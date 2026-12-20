@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { Presets } from './ModelProjects';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { useLocalization } from '../../localization';
@@ -84,6 +85,27 @@ export function MotionTracks({ paths, playing, rig, timeline, parts, sheet, fram
             <MotionNumber key={row.row + '.' + index} value={value} step={.01} onChange={change} />}{row.parameter}</label>
           <button type="button" disabled={!active} onClick={() => change(key.value[0])}>{t('motion.reset')}</button>
         </div>
+        <Presets kind="expressions" label={t('mesh.expressions')} disabled={playing}
+          read={()=>rows.flatMap(r=>{
+            const n=r.keys.reduce((last,k,i)=>k.frame<=frame?i:last,-1);
+            return n<0?[]:[{name:r.name,parameter:r.parameter,axis:r.axis,
+              value:edits.find(e=>e.row===r.row&&e.index===n)?.value??r.keys[n].value[0]}];
+          })}
+          apply={values=>{
+            const next=edits.slice();
+            let matched=0;
+            for(const r of rows){
+              const n=r.keys.reduce((last,k,i)=>k.frame<=frame?i:last,-1);
+              const source=values.filter(v=>v.name===r.name&&v.parameter===r.parameter&&v.axis===r.axis);
+              if(n<0||source.length!==1)continue;
+              matched++;
+              const prev=next.findIndex(e=>e.row===r.row&&e.index===n);
+              if(prev>=0)next.splice(prev,1);
+              if(source[0].value!==r.keys[n].value[0])next.push({row:r.row,index:n,value:source[0].value});
+            }
+            if(!matched)throw Error();
+            update({...sheet,signals:next});
+          }}/>
       </div>}
       {rig.clip.materials.map((track, i) => <div key={i} className="motion-controls">
         <strong>{track.material} · {track.parameter}</strong>

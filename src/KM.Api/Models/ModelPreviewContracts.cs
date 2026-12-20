@@ -12,5 +12,5 @@ public sealed record ModelTexturesRequest(ProjectPathsDto Paths, string Id, stri
     bool Bundle = false, ModelAssetChangeDto[]? AssetChanges = null, ModelTextureChangeDto[]? TextureChanges = null);
 public sealed record ModelTextureStageRequest(ProjectPathsDto Paths, string Id, ModelTextureChangeDto Change, EditSessionDto? Session);
 public sealed record ModelMaterialChangeDto(string Key, double[] Values, string? Text = null);
-public sealed record ModelAssetChangeDto(string Asset, string SourceHash, ModelMaterialChangeDto[] Changes, bool Restore = false, string? Motion = null, string? Geometry = null);
+public sealed record ModelAssetChangeDto(string Asset, string SourceHash, ModelMaterialChangeDto[] Changes, bool Restore = false, string? Motion = null, string? Geometry = null, string? Structure = null);
 public sealed record ModelAssetStageRequest(ProjectPathsDto Paths, string Id, ModelAssetChangeDto? Change, EditSessionDto? Session, bool RestoreVanilla = false);

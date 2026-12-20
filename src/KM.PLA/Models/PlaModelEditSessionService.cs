@@ -51,7 +51,7 @@ public sealed class PlaModelEditSessionService
     }
 
     private static PendingEdit Edit(ModelTextureIntent intent) => new(ModelTextureIntent.Domain,
-        $"{(intent.Kind == "restore" ? "Restore" : intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}",
+        $"{(intent.Kind == "restore" ? "Restore" : intent.Kind == "structure" ? "Edit resources in" : intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}",
         [new(ProjectFileLayer.Base, "romfs/" + PlaModelSource.ArchivePath(intent.Texture))], intent.Texture, "recolor", intent.Serialize(), ModelTextureIntent.Domain);
 
     internal static Dictionary<string, byte[]> BuildFiles(PlaSourceScope scope, IEnumerable<PendingEdit> pending)
@@ -75,15 +75,24 @@ public sealed class PlaModelEditSessionService
                 graphs.Add(key, graph = source.Assets(key.Model, key.Item2).ToDictionary(asset => asset.Id, StringComparer.Ordinal));
             if (!graph.TryGetValue(intent.Texture, out var asset))
                 throw new InvalidDataException("The PLA asset is no longer associated with this model.");
+            ModelGeometryDocument.ValidatePair(graph.Values, intent, edits.Select(e => ModelTextureIntent.Parse(e.NewValue)));
+            ModelAnimationDocument.ValidateTiming(graph.Values, intent, edits.Select(e => ModelTextureIntent.Parse(e.NewValue)));
             var result = ModelTextureEncodingCache.Encode(source.Read(asset.Id), intent, intent.Kind == "restore" ? asset.Bytes : null, graph.Values);
             var archive = PlaModelSource.ArchivePath(asset.Id);
             if (!members.TryGetValue(archive, out var changes)) members.Add(archive, changes = new(StringComparer.Ordinal));
             if (result.ChangedPixels == 0 || !changes.TryAdd(asset.Id, result.Bytes))
                 throw new InvalidDataException("The PLA model edits conflict or contain no changes.");
             total += result.Bytes.Length;
+            foreach (var (path, content) in ModelStructureDocument.Copies(intent, graph.Values))
+            {
+                scope.RequireAbsent(path);
+                if (PlaModelSource.ArchivePath(path) != archive || source.Archive(archive).Contains(path) || !changes.TryAdd(path, content))
+                    throw new InvalidDataException("An animation already uses that file name.");
+                total += content.Length;
+            }
             if (total > 64L * 1024 * 1024) throw new InvalidDataException("The PLA model output exceeds the editing budget.");
         }
-        var files = members.ToDictionary(pair => pair.Key, pair => source.Archive(pair.Key).Compose(pair.Value, scope.Compression), StringComparer.Ordinal);
+        var files = members.ToDictionary(pair => pair.Key, pair => source.Archive(pair.Key).ComposeModel(pair.Value, scope.Compression), StringComparer.Ordinal);
         scope.VerifyOutput();
         return files;
     }

@@ -48,7 +48,8 @@ public sealed class ZaModelPreviewService
         var graphSource = new ZaWorkflowFileSource(bypassReusableBaseCache: true, maximumReadBytes: 32 * 1024 * 1024,
             maximumReadCount: 16384, maximumAggregateReadBytes: 512L * 1024 * 1024);
         using var scope = ZaWorkflowFileSource.BeginIndependentFreshReadScope(selected.Paths);
-        return ModelAssetGraph.Read(seeds.Select(path => (path, (string?)null)), (path, _) => graphSource.Read(selected, path).Bytes);
+        return ModelAssetGraph.Read(seeds.Select(path => (path, (string?)null)), (path, _) => graphSource.Read(selected, path).Bytes,
+            path => graphSource.Exists(selected, path));
     }
 
     public ModelTextureResource[] RestorationAssets(OpenedProject project, string id)

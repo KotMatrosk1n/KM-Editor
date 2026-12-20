@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as T from 'three';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bounds, geometry, span, type MeshFile } from './mesh';
 import { previewMap } from './meshMaterials';
@@ -9,6 +10,8 @@ import { useLocalization } from '../../localization';
 
 export type Pick = { shape: number; part: number; triangle: number[]; point: T.Vector3; uv: T.Vector2; add: boolean; start: boolean; sample: boolean };
 type Props = {
+  region?:string; selectRegion:(ids:number[],add:boolean)=>void;
+  gizmo?:string; local:boolean; snap:number; transform:(matrix:T.Matrix4)=>void;
   file: MeshFile; shape: number; part: number; mode: string; joint: number; selected: number[];
   maps: Map<string, HTMLCanvasElement>; wire: boolean; isolate: boolean; uv: boolean; slot: number;
   pose: Map<number,number>; onPick: (pick: Pick) => void; onFinish: () => void; revision: number;
@@ -153,6 +156,79 @@ export function MeshViewport(props: Props) {
     view.scene.add(group); view.draw();
     return () => { view.scene.remove(group); dispose(group); };
   }, [file, shape, part, mode, joint, selected, maps, wire, isolate, uv, slot, pose, revision]);
+  const gizmo=useRef<TransformControls|null>(null);
+  const action=useRef(props.transform);
+  action.current=props.transform;
+  useEffect(()=>{
+    const view=runtime.current, element=canvas.current;
+    const mesh=objects.current.find(a=>a.userData.shape===shape&&a.userData.part===part);
+    if(!view||!element||!mesh||!selected.length||!props.gizmo||uv||pose.size)return;
+    const target=new T.Object3D();
+    const positions=mesh.geometry.getAttribute('position');
+    const source=selected.map(i=>new T.Vector3().fromBufferAttribute(positions,i));
+    const world=mesh.matrixWorld.clone(), inverse=world.clone().invert();
+    new T.Box3().setFromPoints(source).getCenter(target.position).applyMatrix4(world);
+    if(props.local){
+      const normal=new T.Vector3();
+      for(const i of selected)normal.add(new T.Vector3().fromBufferAttribute(mesh.geometry.getAttribute('normal'),i));
+      if(normal.lengthSq()>1e-10)target.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal.transformDirection(world));
+    }
+    target.updateMatrix();
+    const start=target.matrix.clone().invert();
+    const delta=()=>inverse.clone().multiply(target.matrix).multiply(start).multiply(world);
+    const handle=new TransformControls(view.camera,element);
+    gizmo.current=handle;
+    handle.setSize(.72);handle.setMode(props.gizmo==='move'?'translate':props.gizmo==='rotate'?'rotate':'scale');
+    handle.setSpace(props.local?'local':'world');
+    if(props.snap>0){
+      handle.setTranslationSnap(props.snap);handle.setRotationSnap(props.snap*Math.PI/180);handle.setScaleSnap(props.snap);
+    }
+    view.scene.add(target,handle.getHelper());handle.attach(target);
+    const preview=(matrix:T.Matrix4)=>{
+      selected.forEach((i,k)=>new T.Vector3().copy(source[k]).applyMatrix4(matrix).toArray(positions.array,i*3));
+      positions.needsUpdate=true; view.draw();
+    };
+    handle.addEventListener('change',view.draw);
+    handle.addEventListener('objectChange',()=>{target.updateMatrix();preview(delta());});
+    handle.addEventListener('dragging-changed',e=>{view.controls.enabled=!e.value;});
+    handle.addEventListener('mouseUp',()=>{const matrix=delta();preview(new T.Matrix4());action.current(matrix);});
+    view.draw();
+    return ()=>{
+      gizmo.current=null;view.controls.enabled=true;
+      handle.detach();view.scene.remove(target,handle.getHelper());handle.dispose();view.draw();
+    };
+  },[file,shape,part,mode,joint,selected,maps,wire,isolate,uv,slot,pose,revision,props.gizmo,props.local,props.snap]);
+
+  const [path,setPath]=useState<T.Vector2[]>([]);
+  const cursor=(e:React.PointerEvent<HTMLCanvasElement>)=>{
+    const r=e.currentTarget.getBoundingClientRect();
+    return new T.Vector2(e.clientX-r.left,e.clientY-r.top);
+  };
+  const first=path[0], last=path[path.length-1];
+  function finish(e:React.PointerEvent<HTMLCanvasElement>){
+    setPath([]);props.onFinish();
+    const view=runtime.current,mesh=objects.current.find(a=>a.userData.shape===shape&&a.userData.part===part);
+    if(!view||!first||!mesh||!props.region)return;
+    const {width,height}=e.currentTarget.getBoundingClientRect();
+    const box=new T.Box2().setFromPoints([first,last]);
+    const inside=(v:T.Vector2)=>{
+      if(props.region==='box')return box.containsPoint(v);
+      if(props.region==='circle')return v.distanceToSquared(first)<=last.distanceToSquared(first);
+      if(!boxLasso.containsPoint(v))return false;
+      let hit=false;
+      for(let i=0,j=path.length-1;i<path.length;j=i++){
+        const a=path[i],b=path[j];
+        if((a.y>v.y)!==(b.y>v.y)&&v.x<(b.x-a.x)*(v.y-a.y)/(b.y-a.y)+a.x)hit=!hit;
+      }
+      return hit;
+    };
+    const boxLasso=new T.Box2().setFromPoints(path);
+    const ids=[...new Set(file.shapes[shape].parts[part].indices)].filter(i=>{
+      const p=mesh.getVertexPosition(i,new T.Vector3()).applyMatrix4(mesh.matrixWorld).project(view.camera);
+      return Math.abs(p.z)<=1&&inside(new T.Vector2((1+p.x)*width/2,(1-p.y)*height/2));
+    });
+    props.selectRegion(ids,e.shiftKey);
+  }
   function pick(event: React.PointerEvent<HTMLCanvasElement>, start: boolean) {
     const view = runtime.current;
     if (!view || !start && !['sculpt','paint','rigging'].includes(mode)) return;
@@ -168,14 +244,29 @@ export function MeshViewport(props: Props) {
       }
       return;
     }
-    props.onPick({shape:hit.object.userData.shape,part:hit.object.userData.part,point:hit.point,
+    props.onPick({shape:hit.object.userData.shape,part:hit.object.userData.part,point:hit.object.worldToLocal(hit.point.clone()),
       uv:hit.uv,triangle:[hit.face.a,hit.face.b,hit.face.c],add:event.shiftKey,start,sample:event.altKey});
   }
   return <div className="mesh-view">
     <canvas ref={canvas} onContextMenu={e => e.preventDefault()} onPointerDown={e => {
-      if (!e.button) { e.currentTarget.setPointerCapture(e.pointerId); pick(e,true); }
-    }} onPointerMove={e => { if (e.buttons === 1 && e.currentTarget.hasPointerCapture(e.pointerId)) pick(e,false); }}
-    onPointerUp={props.onFinish} onPointerCancel={props.onFinish} />
+      if (!e.button&&!gizmo.current?.axis) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        if(props.region)setPath([cursor(e)]);else pick(e,true);
+      }
+    }} onPointerMove={e => {
+      if(e.buttons!==1||!e.currentTarget.hasPointerCapture(e.pointerId)||gizmo.current?.dragging)return;
+      if(first&&props.region){
+        const point=cursor(e);
+        if(props.region!=='lasso')setPath([first,point]);
+        else if(path.length<1024&&point.distanceToSquared(last)>9)setPath([...path,point]);
+      }else pick(e,false);
+    }}
+    onPointerUp={finish} onPointerCancel={()=>{setPath([]);gizmo.current?.reset();props.onFinish();}} />
+    {first&&<svg width="100%" height="100%" style={{position:'absolute',inset:0,pointerEvents:'none'}} stroke="#ffc14f" fill="#ffc14f22">
+      {props.region==='circle'?<circle cx={first.x} cy={first.y} r={last.distanceTo(first)}/>:
+        props.region==='box'?<rect x={Math.min(first.x,last.x)} y={Math.min(first.y,last.y)} width={Math.abs(last.x-first.x)} height={Math.abs(last.y-first.y)}/>:
+        <polygon points={path.map(p=>p.x+','+p.y).join(' ')}/>}
+    </svg>}
     {error && <p role="alert">{t('mesh.gpu')}</p>}
     <div className="mesh-caption">{t('mesh.' + mode)} &nbsp; / &nbsp; {file.shapes[shape].parts[part].material}</div>
     {mode === 'rigging' && <div className="mesh-heat">0 <i/> 1</div>}

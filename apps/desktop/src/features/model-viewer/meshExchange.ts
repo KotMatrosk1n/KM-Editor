@@ -70,6 +70,53 @@ export function matchParts(file: MeshFile, sources: T.Mesh[]) {
   return matches.map(i=>matches.indexOf(i)===matches.lastIndexOf(i)?i:-1);
 }
 
+// Joint slots remain stable when project bones are renamed, removed or appended.
+// Bake bind-pose offsets into skinned vertices and fold helper weights onto the
+// closest surviving parent so all original game clips still address their rig.
+export function bakeRig(base: MeshFile, file: MeshFile) {
+  if (base.id !== file.id || base.binding !== file.binding || base.shapes.length !== file.shapes.length)
+    throw Error('joint');
+  const source = makeRig(base), edited = makeRig(file);
+  const remap = file.joints.map((node, slot) => {
+    if (node < 0) return;
+    let joint = slot;
+    while (!(base.joints[joint] >= 0)) {
+      const parent = file.bones[node].parent;
+      if (parent < 0 || parent >= node) return;
+      node = parent;
+      joint = file.joints.indexOf(parent);
+    }
+    const matrix = edited.nodes[node].matrixWorld.clone().multiply(source.skeleton.boneInverses[base.joints[joint]]);
+    return { joint, matrix };
+  });
+  for (const [i, shape] of file.shapes.entries()) {
+    shape.rigid = base.shapes[i].rigid;
+    if (!shape.slots.includes(8)) continue;
+    for (const vertex of shape.vertices) {
+      const position = new T.Vector3();
+      let sum = 0, fallback = -1, rebound = false;
+      for (let n = 0; n < 4; n++) {
+        const weight = vertex[n + 12];
+        if (!weight) continue;
+        const link = remap[vertex[n + 8]];
+        if (!link) throw Error('joint');
+        fallback = link.joint;
+        position.addScaledVector(xyz(vertex).applyMatrix4(link.matrix), weight);
+        sum += weight;
+        if (link.joint !== vertex[n + 8]) {
+          vertex[n + 8] = link.joint;
+          rebound = true;
+        }
+      }
+      if (sum && position.divideScalar(sum).distanceToSquared(xyz(vertex)) > 1e-14) position.toArray(vertex);
+      if (rebound) normalize(vertex, fallback);
+    }
+    recalculate(shape);
+  }
+  file.bones = structuredClone(base.bones);
+  file.joints = [...base.joints];
+}
+
 export function bakePose(file: MeshFile, pose: Map<number,number>) {
   const { group, nodes, skeleton } = makeRig(file);
   for (const [bone,degrees] of pose) nodes[bone]?.rotateX(degrees*Math.PI/180);
@@ -98,14 +145,21 @@ export async function exportMesh(file: MeshFile, format: string, images: Map<str
   const animations: T.AnimationClip[] = [];
   if (animation) {
     const { rig, sheet } = animation, sample = evaluator(rig, sheet);
-    if (rig.clip.frames * rig.clip.tracks.length > 500000) throw Error('size');
-    const frames = Array.from({ length: rig.clip.frames }, (_, i) => i);
-    const tracks = rig.clip.tracks.flatMap(({ bone }) => paths.flatMap(path => {
+    const timing = sheet.timing ?? rig.clip;
+    const animated = new Set(rig.clip.tracks.map(track => track.bone));
+    for (const key of [...sheet.original ?? [], ...sheet.layers.filter(layer => !layer.muted).flatMap(layer => layer.keys)]) {
+      const index = rig.bones.findIndex(b => b.name === key.bone);
+      if (index >= 0) animated.add(index);
+    }
+    if (timing.frames * animated.size > 500000) throw Error('size');
+    const frames = Array.from({ length: timing.frames }, (_, i) => i);
+    const tracks = [...animated].flatMap(bone => paths.flatMap(path => {
       const target = nodes.find(n => n.name === rig.bones[bone].name);
       if (!target) return [];
       const name = path === 'translation' ? 'position' : path === 'rotation' ? 'quaternion' : 'scale';
       const Track = path === 'rotation' ? T.QuaternionKeyframeTrack : T.VectorKeyframeTrack;
-      return [new Track(target.uuid + '.' + name, frames.map(i => i / rig.clip.rate), frames.flatMap(f => sample(bone, path, f)))];
+      return [new Track(target.uuid + '.' + name, frames.map(i => i / timing.rate),
+          frames.flatMap(f => sample(bone, path, f * (rig.clip.frames - 1) / Math.max(1, timing.frames - 1))))];
     }));
     if (tracks.length) animations.push(new T.AnimationClip(rig.clip.id, -1, tracks));
   }

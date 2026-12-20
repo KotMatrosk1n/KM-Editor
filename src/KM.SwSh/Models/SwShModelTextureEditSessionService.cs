@@ -63,7 +63,7 @@ public sealed class SwShModelTextureEditSessionService
         {
             var target = Target(paths, resource);
             var bound = intent with { EncodedHash = ModelTextureIntent.Hash(encoded.Bytes) };
-            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + target)],
+            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "structure" ? "Edit resources in" : intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + target)],
                 intent.Texture, "recolor", bound.Serialize(), ModelTextureIntent.Domain));
         }
         if (remaining.Count(e => e.Domain == ModelTextureIntent.Domain) > 2048) throw new InvalidDataException("Too many staged model edits.");
@@ -148,6 +148,7 @@ public sealed class SwShModelTextureEditSessionService
         var project = Open(paths);
         if (session.PendingEdits.Count is < 1 or > 2048) throw new InvalidDataException("Model edit count is invalid.");
         var outputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var additions = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
         var packs = new Dictionary<string, SwShGfPackFile>(StringComparer.Ordinal);
         var resources = new Dictionary<(string Model, bool Restore), ModelTextureResource[]>();
         var assetModels = session.PendingEdits.Select(e => ModelTextureIntent.Parse(e.NewValue)).Where(i => i.Kind != "texture").Select(i => i.Model).ToHashSet(StringComparer.Ordinal);
@@ -177,7 +178,15 @@ public sealed class SwShModelTextureEditSessionService
             var result = ModelTextureEncodingCache.Encode(resource.Bytes, intent, baseBytes, models);
             if (result.ChangedPixels == 0) throw new InvalidDataException("Model asset edit has no changes.");
             var target = Target(paths, resource);
-            if (target == resource.Id) outputs.Add("romfs/" + target, result.Bytes);
+            var copies = ModelStructureDocument.Copies(intent, models);
+            foreach (var path in copies.Keys)
+                if (File.Exists(Path.Combine(paths.BaseRomFsPath!, path)) || File.Exists(Path.Combine(paths.OutputRootPath!, "romfs", path)))
+                    throw new InvalidDataException("An animation already uses that file name.");
+            if (target == resource.Id)
+            {
+                outputs.Add("romfs/" + target, result.Bytes);
+                foreach (var (path, content) in copies) outputs.Add("romfs/" + path, content);
+            }
             else
             {
                 if (!packs.TryGetValue(target, out var pack))
@@ -187,11 +196,16 @@ public sealed class SwShModelTextureEditSessionService
                     packs.Add(target, pack = SwShGfPackFile.Parse(bytes));
                 }
                 pack.SetFileByName(Path.GetFileName(resource.Id), result.Bytes);
+                if (!additions.TryGetValue(target, out var files)) additions.Add(target, files = new(StringComparer.OrdinalIgnoreCase));
+                foreach (var (path, content) in copies)
+                    if (pack.TryGetUniqueFileHash(Path.GetFileName(path), out _) || !files.TryAdd(path, content))
+                        throw new InvalidDataException("An animation already uses that file name.");
             }
         }
         foreach (var (path, pack) in packs)
         {
-            var bytes = pack.Write();
+            var files = additions[path];
+            var bytes = (files.Count > 0 ? pack.WithMembers(files) : pack).Write();
             var readback = SwShGfPackFile.ParseBoundedReadOnly(bytes, 4096, 128L * 1024 * 1024);
             foreach (var edit in session.PendingEdits)
             {
@@ -200,6 +214,9 @@ public sealed class SwShModelTextureEditSessionService
                 if (Target(paths, resource) == path && ModelTextureIntent.Hash(readback.GetFileByName(Path.GetFileName(resource.Id))) != intent.EncodedHash)
                     throw new InvalidDataException("Packed model asset verification failed.");
             }
+            foreach (var (file, content) in files)
+                if (!readback.GetFileByName(Path.GetFileName(file)).AsSpan().SequenceEqual(content))
+                    throw new InvalidDataException("Packed animation verification failed.");
             outputs.Add("romfs/" + path, bytes);
         }
         source.Verify();

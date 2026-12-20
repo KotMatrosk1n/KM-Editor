@@ -84,7 +84,7 @@ internal sealed class PlaModelSource(PlaSourceScope scope)
         if (archives.Count >= 32 || archiveBytes > 128L * 1024 * 1024)
             throw new InvalidDataException("The PLA model archive budget is exceeded.");
         var archive = new PlaFieldArchive(bytes);
-        if (!vanilla && !archive.HasSameDirectory(new(scope.Base(path))))
+        if (!vanilla && !archive.PreservesModelDirectory(new(scope.Base(path))))
             throw new InvalidDataException("The PLA model archive directory changed. Restore the original archive before editing.");
         archives.Add((path, vanilla), archive);
         return archive;

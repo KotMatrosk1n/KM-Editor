@@ -7,17 +7,25 @@ import { sendProjectBridgeRequest } from '../../bridge/projectBridgeRequest';
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const textureRuleSchema = z.object({ from: hex, to: hex, tolerance: z.number().int().min(0).max(100),
   opacity: z.number().int().min(0).max(100).optional(), enabled: z.boolean().optional(),
-  name: z.string().max(80).optional(), seed: z.number().int().nonnegative().optional(), image: z.string().max(23_000_000).optional() });
+  name: z.string().max(80).nullish().transform(v=>v??undefined).optional(), seed: z.number().int().nonnegative().nullish().transform(v=>v??undefined).optional(), image: z.string().max(23_000_000).nullish().transform(v=>v??undefined).optional() });
 export type TextureRule = z.infer<typeof textureRuleSchema>;
-export type TextureChange = { texture: string; sourceHash: string; changes: TextureRule[] };
+export type TextureChange = { targetModel?: string; texture: string; sourceHash: string; changes: TextureRule[] };
 export type MaterialChange = { key: string; values: number[]; text?: string | null };
-export type AssetChange = { asset: string; sourceHash: string; changes: MaterialChange[]; restore?: boolean; motion?: string; geometry?: string };
+export type AssetChange = { targetModel?: string; asset: string; sourceHash: string; changes: MaterialChange[]; restore?: boolean; motion?: string; geometry?: string; structure?: string };
 const materialFieldSchema = z.object({
   key: z.string(), material: z.string(), group: z.string(), name: z.string(), kind: z.string(),
   values: z.array(z.number()).max(4), text: z.string().nullable(), options: z.array(z.string()).max(256), editable: z.boolean(), previewed: z.boolean()
 });
 const modelAssetSchema = z.object({ id: z.string(), size: z.number(), sourceHash: z.string(), archive: z.string().nullable() });
+const resourceSchema = z.object({
+  id: z.string(), bones: z.array(z.string()), actions: z.array(z.string()), clipHashes: z.array(z.string().nullable()).nullish(), frames: z.number().int(),
+  programs: z.array(z.object({ material:z.string(), shader:z.string(), switches:z.record(z.string(), z.boolean()) })),
+  events: z.array(z.object({ name:z.string(), detail:z.string(), start:z.number().int(), end:z.number().int(),
+    parameters:z.array(z.object({ key:z.string(), value:z.string(), kind:z.number().int() })).optional() }))
+});
+export type ModelResource = z.infer<typeof resourceSchema>;
 export const modelPropertiesSchema = z.object({
+  structures: z.array(resourceSchema).max(2048).optional(),
   assets: z.array(modelAssetSchema).max(2048),
   vanillaAssets: z.array(modelAssetSchema).max(2048).optional(),
   materials: z.array(z.object({ id: z.string(), sourceHash: z.string(), fields: z.array(materialFieldSchema).max(16384) })).max(256)
@@ -51,34 +59,48 @@ export function loadTextureImage(paths: ProjectPaths, id: string, texture: Model
 export function loadModelProperties(paths: ProjectPaths, id: string) {
   return sendProjectBridgeRequest(transport, kmCommandNames.modelProperties, { paths, id }, modelPropertiesSchema);
 }
-export async function stageModelAsset(paths: ProjectPaths, id: string, changes: AssetChange | AssetChange[] | null, session: EditSession | null, restoreVanilla = false) {
-  for (const change of Array.isArray(changes) ? changes : [changes]) {
+export async function stageModelAsset(paths: ProjectPaths, id: string, changes: AssetChange | AssetChange[] | null, session: EditSession | null, restoreVanilla = false, textures:TextureChange[] = []) {
+  for (let change of Array.isArray(changes) ? changes : [changes]) {
+    const target = change?.targetModel ?? id;
+    const prior = change && session?.pendingEdits.find(e => e.domain === 'workflow.modelTextures' && e.recordId === change?.asset);
+    if (change?.targetModel) {
+      if (prior) throw Error('pending');
+      const { targetModel: _, ...payload } = change;
+      change = payload;
+    }
+    if (change && !change.restore && prior?.newValue) {
+      const saved = JSON.parse(prior.newValue);
+      if (saved.Model !== target || saved.SourceHash !== change.sourceHash) throw Error('pending');
+      if (saved.Structure && change.structure === undefined) change = { ...change, structure:saved.Structure };
+    }
     const result = await sendProjectBridgeRequest(transport, kmCommandNames.modelAssetStage,
-      { paths, id, change, session, restoreVanilla }, z.object({ session: editSessionSchema }));
+      { paths, id:target, change, session, restoreVanilla }, z.object({ session: editSessionSchema }));
     session = result.session;
   }
-  return { session };
+  return textures.length ? stageModelTexture(paths,id,textures,session) : { session };
 }
 export function stagedAssetChanges(session: EditSession | null, model: string): AssetChange[] {
   return (session?.pendingEdits ?? []).flatMap(edit => {
     if (edit.domain !== 'workflow.modelTextures') return [];
     try {
       const value = z.object({
-        Model: z.string().max(1024), Kind: z.enum(['material', 'restore', 'geometry']), Geometry: z.string().nullish(), Texture: z.string().max(1024),
+        Model: z.string().max(1024), Kind: z.enum(['material', 'restore', 'geometry', 'structure']), Structure:z.string().nullish(), Geometry: z.string().nullish(), Texture: z.string().max(1024),
         SourceHash: z.string().regex(/^[0-9a-f]{64}$/i),
         MaterialChanges: z.array(z.object({ Key: z.string().max(128), Values: z.array(z.number()).max(4), Text: z.string().max(4096).nullish() })).max(512).nullish()
       }).parse(JSON.parse(edit.newValue ?? ''));
       if (value.Model !== model || value.Texture !== edit.recordId) return [];
-      return [{ asset: value.Texture, sourceHash: value.SourceHash, restore: value.Kind === 'restore', geometry: value.Geometry ?? undefined,
+      return [{ asset: value.Texture, sourceHash: value.SourceHash, restore: value.Kind === 'restore', geometry: value.Geometry ?? undefined, structure:value.Structure ?? undefined,
         changes: (value.MaterialChanges ?? []).map(c => ({ key: c.Key, values: c.Values, text: c.Text })) }];
     } catch { return []; }
   });
 }
 export async function stageModelTexture(paths: ProjectPaths, id: string, changes: TextureChange | TextureChange[], session: EditSession | null) {
   // Build a single candidate session. A rejected map leaves the caller's session untouched.
-  for (const change of Array.isArray(changes) ? changes : [changes]) {
+  for (const { targetModel, ...change } of Array.isArray(changes) ? changes : [changes]) {
+    if (targetModel && session?.pendingEdits.some(e => e.domain === 'workflow.modelTextures' && e.recordId === change.texture))
+      throw Error('pending');
     const result = await sendProjectBridgeRequest(transport, kmCommandNames.modelTextureStage,
-      { paths, id, change, session }, z.object({ session: editSessionSchema }));
+      { paths, id: targetModel ?? id, change, session }, z.object({ session: editSessionSchema }));
     session = result.session;
   }
   return { session };

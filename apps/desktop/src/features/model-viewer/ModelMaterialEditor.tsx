@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { Presets } from './ModelProjects';
 import { ModelToolButton } from './ModelToolButton';
 import { Copy, ListFilter, Pin, PinOff } from 'lucide-react';
 import { EditorFieldGroup } from '../../components/EditorRecordDetails';
@@ -118,11 +119,12 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
     }
     batch(updates, field.name, field.key + channel);
   };
-  const paste = (asset?.fields ?? []).flatMap(field => {
+  const matches = (items:typeof copied) => (asset?.fields ?? []).flatMap(field => {
     if (field.material !== material && !targets.includes(field.material)) return [];
-    const source = copied.find(item => compatible(field, item.field, item.value));
+    const source = items.find(item => compatible(field, item.field, item.value));
     return source ? [{ field, value: source.value }] : [];
   });
+  const paste=matches(copied);
   const save = async () => {
     if (!asset || invalid) return; setBusy(true); setError(false); history?.lock(true);
     try {
@@ -162,6 +164,14 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
       <SearchableOptionInput id="model-material-select" ariaLabel={t('modelEditor.material')} value={selection} disabled={locked}
         isFiniteCatalog localizeOptions={false} onChange={selectMaterial} onReselect={selectMaterial}
         options={properties.materials.flatMap(a => [...new Set(a.fields.map(f => f.material))].map(name => ({ value: `${a.id}|${name}`, label: `${name} (${a.id.split('/').at(-1)})` })))} />
+      {asset && <Presets kind="materials" label={t('mesh.presets')}
+        disabled={locked||invalid||staged.some(a=>a.asset===asset.id&&a.restore)}
+        canSave={fields.some(numeric)} read={()=>fields.filter(numeric).map(field=>({field,value:current(asset.id,field)}))}
+        apply={items=>{
+          const updates=matches(items);
+          if(!updates.length)throw Error();
+          batch(updates,t('modelWorkspace.paste'),'preset');
+        }}/>}
       {asset && <details className="model-batch">
         <summary>{t('modelWorkspace.batch')} · {targets.length + 1}</summary>
         <small>{t('modelWorkspace.batchHelp')}</small>

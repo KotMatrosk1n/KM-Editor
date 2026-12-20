@@ -47,6 +47,46 @@ export class Painting {
     if(alpha.some(a=>a!==255)) paint.alpha=alpha;
     return paint;
   }
+  snapshot(){
+    const read=(a:HTMLCanvasElement)=>a.getContext('2d')!.getImageData(0,0,a.width,a.height);
+    return {texture:this.texture,base:read(this.base),mask:read(this.mask),layers:this.layers.map(read),index:this.index,alpha:this.alpha};
+  }
+  static restore(v:ReturnType<Painting['snapshot']>){
+    const draw=(img:ImageData)=>{
+      const c=pixels(img.width,img.height);
+      c.getContext('2d')!.putImageData(img,0,0);
+      return c;
+    };
+    const result=new Painting(v.texture,draw(v.base),draw(v.mask));
+    result.layers=v.layers.map(draw);result.index=v.index;result.alpha=v.alpha;result.render();
+    return result;
+  }
+  channel(layer:HTMLCanvasElement,channel:number) {
+    const {width:w,height:h}=this.image;
+    if(layer.width!==w||layer.height!==h)throw Error('size');
+    const next=layer.getContext('2d')!.getImageData(0,0,w,h).data;
+    this.record();
+    if(channel===3)this.alpha=Uint8Array.from({length:w*h},(_,i)=>next[4*i]);
+    else if(channel<0)this.layers[this.index]=layer;
+    else {
+      const ctx=this.image.getContext('2d')!;
+      const rgb=ctx.getImageData(0,0,w,h);
+      for(let i=0;i<next.length;i+=4)rgb.data[i+channel]=next[i];
+      this.layers[this.index].getContext('2d')!.putImageData(rgb,0,0);
+    }
+    this.render();
+  }
+  channelImage(channel:number){
+    if(channel<0)return this.image;
+    const result=copy(this.image),ctx=result.getContext('2d')!;
+    const image=ctx.getImageData(0,0,result.width,result.height);
+    for(let i=0;i<image.data.length;i+=4){
+      const value=channel===3?this.alpha?.[i/4]??255:image.data[i+channel];
+      image.data.fill(value,i,i+3);
+    }
+    ctx.putImageData(image,0,0);
+    return result;
+  }
   rgba() {
     const {width,height}=this.image;
     const data=this.image.getContext('2d')!.getImageData(0,0,width,height).data;
@@ -64,7 +104,7 @@ export class Painting {
   image: HTMLCanvasElement;
   layers: HTMLCanvasElement[];
   index = 0;
-  history: {layer:number; canvas:HTMLCanvasElement}[] = [];
+  history: {layer:number; canvas:HTMLCanvasElement; alpha?:Uint8Array}[] = [];
   future: typeof this.history = [];
   origin?: number[];
   offset?: number[];
@@ -82,7 +122,7 @@ export class Painting {
   }
   record() {
     this.future = [];
-    this.history.push({layer:this.index,canvas:copy(this.layers[this.index])});
+    this.history.push({layer:this.index,canvas:copy(this.layers[this.index]),alpha:this.alpha});
     const cap = Math.max(1,Math.floor(30000000/(this.image.width*this.image.height)));
     if (this.history.length>Math.min(24,cap)) this.history.shift();
   }
@@ -90,7 +130,8 @@ export class Painting {
     const entry = (redo ? this.future : this.history).pop();
     if (!entry) return;
     this.index = entry.layer;
-    (redo ? this.history : this.future).push({layer:this.index,canvas:this.layers[this.index]});
+    (redo ? this.history : this.future).push({layer:this.index,canvas:this.layers[this.index],alpha:this.alpha});
+    this.alpha=entry.alpha;
     this.layers[this.index] = entry.canvas;
     this.render();
   }
@@ -187,4 +228,26 @@ export async function readLayer(file:File,w:number,h:number) {
     ctx.drawImage(bitmap,0,0); bitmap.close();
   }
   return canvas;
+}
+
+type ProjectedImage = readonly [string, ReturnType<Painting['snapshot']> | null];
+
+// Materials can share an image. Keep one copy of its layers and one change on staging.
+export function captureProjection(paints: Map<string, Painting>, active: Painting) {
+  const snapshots = new Map<Painting, ReturnType<Painting['snapshot']>>();
+  return Array.from(paints, ([id, image]): ProjectedImage => {
+    if (image === active) return [id, null];
+    if (!snapshots.has(image)) snapshots.set(image, image.snapshot());
+    return [id, snapshots.get(image)!];
+  });
+}
+
+export function restoreProjection(projected: ProjectedImage[], active: Painting) {
+  const images = new Map([[active.texture.id, active]]);
+  return new Map(projected.map(([material, state]) => {
+    if (!state) return [material, active] as const;
+    const id = state.texture.id;
+    if (!images.has(id)) images.set(id, Painting.restore(state));
+    return [material, images.get(id)!] as const;
+  }));
 }

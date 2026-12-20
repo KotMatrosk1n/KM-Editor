@@ -34,7 +34,7 @@ export function MotionGround({ paths, model, assets, viewer, rig, sheet, update 
     try {
       const { files: [base] } = await loadMesh(paths, model);
       if (cancelled()) return;
-      const draft = resume(base, assets?.find(a => a.asset === base.id)?.geometry);
+      const draft = resume(base, assets?.find(a => a.asset === base.id)?.geometry ?? assets?.find(a => a.asset === base.descriptor?.id)?.geometry);
       const result = await analyzeGround(rig, sheet, base, draft, cancelled, filter);
       if (!cancelled()) { setReport(result); setStatus(undefined); }
     } catch { if (!cancelled()) setStatus('error'); }
