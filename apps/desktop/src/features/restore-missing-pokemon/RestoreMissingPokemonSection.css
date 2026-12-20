@@ -23,16 +23,23 @@
 @keyframes restoration-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .restoration-spin { animation: none; } }
 :root[data-km-motion='reduce'] .restoration-spin { animation: none; }
+.editor-task-groups.restoration-record-details { align-items: stretch; }
 .restoration-record-status,
-.restoration-record-actions { display: grid; gap: 8px; padding: 8px 10px; }
+.restoration-record-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+  padding: .5rem .65rem;
+  overflow-wrap: anywhere;
+}
 .restoration-record-status small { display: block; margin-top: 3px; }
 .restoration-record-status p { margin: 0; }
-.restoration-asset-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.restoration-installed-indicator { display: inline-flex; align-items: center; gap: 8px; min-width: 14ch; max-width: 14rem; overflow-wrap: anywhere; }
+.restoration-asset-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.restoration-installed-indicator { display: inline-flex; align-items: center; gap: .5rem; }
 .restoration-installed-indicator svg { flex: 0 0 auto; }
 .restoration-installed-indicator.is-complete { color: var(--color-success); }
 .restoration-installed-indicator.needs-repair { color: var(--color-warning); }
-.restoration-external-help { margin: 0; max-width: 30rem; overflow-wrap: anywhere; }
+.restoration-external-help { margin: 0; flex: 1 1 18rem; }
 @media (max-width: 1600px) { .restoration-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .restoration-sources { grid-template-columns: 1fr; } }
 

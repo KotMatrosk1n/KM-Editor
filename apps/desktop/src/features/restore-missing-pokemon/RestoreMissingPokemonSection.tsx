@@ -5,6 +5,7 @@ import type { EditSession, ProjectPaths } from '../../bridge/contracts';
 import type { RestorationProjectBridgeApi } from '../../bridge/restorationProjectBridge';
 import type { RestorationPreparation, RestorationSelection, RestorationWorkflow } from '../../bridge/restorationContracts';
 import { ContextHelp } from '../../components/ContextHelp';
+import { EditorDetailGroup } from '../../components/EditorRecordDetails';
 import { EditorRecordTable } from '../../components/EditorRecordTable';
 import { EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, RecordEditorWorkspace } from '../../components/SectionedEditorWorkspace';
 import { EditorSessionBar, EditorSessionBarActions } from '../../components/EditorSessionBar';
@@ -182,9 +183,8 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
     const label = entryName(entry);
     const enabled = id && id in drafts ? drafts[id].enabled : entry.selected;
     const external = entry.installation === 'External';
-    return <div className="editor-task-groups">
-      <div className="editor-detail-group">
-        <h3>{t('restoration.availability')}</h3>
+    return <div className="editor-task-groups restoration-record-details">
+      <EditorDetailGroup label={t('restoration.availability')}>
         <div className="restoration-record-status">
           <div>{external ? t('restoration.installation.External') : t(`restoration.support.${entry.support}`)}
             {external ? <small>{t(`restoration.support.${entry.support}`)}</small> : null}
@@ -198,9 +198,8 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
           {entry.plannedPersonalId != null ?
             <p>{t('restoration.plannedRow', { form: entry.form, row: entry.plannedPersonalId })}</p> : null}
         </div>
-      </div>
-      <div className="editor-detail-group">
-        <h3>{t('restoration.actions')}</h3>
+      </EditorDetailGroup>
+      <EditorDetailGroup label={t('restoration.actions')}>
         <div className="restoration-record-actions">
           <div className="editor-task-field-name">{external ? <span
           className={`restoration-installed-indicator ${entry.availableForAssignment ? 'is-complete' : 'needs-repair'}`}>
@@ -229,7 +228,7 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
               onClick={() => setDrafts(current => ({ ...current, [id]: { enabled: true } }))}>{t('restoration.repair')}</button> : null}
           </div>
         </div>
-      </div>
+      </EditorDetailGroup>
     </div>;
   };
   const repairs = workflow?.repairs ?? [];
