@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { Box3, Mesh, Triangle, Vector3 } from 'three';
+import { Box3, Mesh, Ray, Triangle, Vector3 } from 'three';
 import { bounds, recalculate, span, xyz, type Part, type Shape } from './mesh';
 
 type Face = { triangle: Triangle; center: Vector3 };
@@ -107,4 +107,47 @@ export function fitParts(s: Shape, sources: (Mesh | undefined)[], fit: boolean, 
     if (!fixed.has(id)) point.divideScalar(count).toArray(s.vertices[id]);
   }
   recalculate(s);
+}
+
+// Return the fraction of the outward hemisphere that can see the background.
+// Cosine-weighted, deterministic samples keep consecutive bakes reproducible.
+export function visibility(shapes:Shape[]) {
+  const faces:Face[]=[];
+  for(const s of shapes){
+    const points=s.vertices.map(v=>xyz(v));
+    for(const part of s.parts){
+      if(faces.length+part.indices.length/3>300000)throw Error('size');
+      for(let i=0;i<part.indices.length;i+=3){
+        const [a,b,c]=part.indices.slice(i,i+3).map(n=>points[n]);
+        const triangle=new Triangle(a,b,c);
+        if(triangle.getArea())faces.push({triangle,center:triangle.getMidpoint(new Vector3())});
+      }
+    }
+  }
+  if(!faces.length)throw Error('size');
+  const root=tree(faces), ray=new Ray(), hit=new Vector3();
+  const epsilon=root.box.getSize(hit).length()*1e-5;
+  let visits=0;
+  function blocked(node:Node):boolean{
+    if(++visits>30000000)throw Error('size');
+    if(!ray.intersectsBox(node.box))return false;
+    if('faces' in node){
+      for(const {triangle:t} of node.faces)if(ray.intersectTriangle(t.a,t.b,t.c,false,hit))return true;
+      return false;
+    }
+    return blocked(node.left)||blocked(node.right);
+  }
+  return (point:Vector3,normal:Vector3)=>{
+    const u=(Math.abs(normal.y)>.9?new Vector3(1,0,0):new Vector3(0,1,0)).cross(normal).normalize();
+    const v=new Vector3().crossVectors(normal,u);
+    ray.origin.copy(point).addScaledVector(normal,epsilon);
+    let open=0;
+    for(let j=0;j<16;j++){
+      const t=j*2.39996323,r=Math.sqrt((j+.5)/16);
+      ray.direction.copy(normal).multiplyScalar(Math.sqrt(1-r*r))
+        .addScaledVector(u,r*Math.cos(t)).addScaledVector(v,r*Math.sin(t));
+      if(!blocked(root))open++;
+    }
+    return open/16;
+  };
 }

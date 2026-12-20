@@ -39,16 +39,33 @@ export async function analyzeGround(rig: Rig, sheet: Sheet, base: MeshFile, draf
     return bindings.map(b => b && new Matrix4().multiplyMatrices(pose[b.index], b.inverse).elements);
   }
   const source: number[][] = [], target: number[][] = [];
+  // Rebuilt faces can remove, reorder, or append vertices. Sample both surfaces in
+  // full, and compute contact drift only for vertices with a known correspondence.
+  const paired: boolean[] = [];
   let min = Infinity, max = -Infinity;
   for (const [i, shape] of base.shapes.entries()) {
     const used = new Set<number>();
     for (const part of shape.parts) for (const index of part.indices) used.add(index);
+    const next = draft.shapes[i], editedIndices = new Set(next.parts.flatMap(p => p.indices));
+    const same = shape.vertices.length === next.vertices.length;
+    const before = [...used], after = [...editedIndices];
+    const match = new Map(before.map(index => [shape.vertices[index].slice(0, 8).join('/'), index]));
+    for (const index of before) {
+      min = Math.min(min, shape.vertices[index][1]);
+      max = Math.max(max, shape.vertices[index][1]);
+    }
+    for (const index of after) {
+      const v = next.vertices[index];
+      const prior = same && used.has(index) ? index : match.get(v.slice(0, 8).join('/'));
+      source.push(shape.vertices[prior ?? before[0]]);
+      target.push(v);
+      paired.push(prior !== undefined);
+      if (prior !== undefined) used.delete(prior);
+    }
     for (const index of used) {
-      const v = shape.vertices[index];
-      min = Math.min(min, v[1]);
-      max = Math.max(max, v[1]);
-      source.push(v);
-      target.push(draft.shapes[i].vertices[index]);
+      source.push(shape.vertices[index]);
+      target.push(next.vertices[after[0]]);
+      paired.push(false);
     }
   }
   const categories = bindings.map(b => b && regionOf(rig, b.index));
@@ -100,7 +117,7 @@ export async function analyzeGround(rig: Rig, sheet: Sheet, base: MeshFile, draf
       sample(to, target[i], b);
       floor = Math.min(floor, a[1]);
       if (b[1] < low) { low = b[1]; region = parts[i]; }
-      if (Math.abs(a[1]) > 2 || Math.abs(b[1]) > 2) { contact[i] = 0; continue; }
+      if (!paired[i] || Math.abs(a[1]) > 2 || Math.abs(b[1]) > 2) { contact[i] = 0; continue; }
       const x = b[0] - a[0], z = b[2] - a[2];
       if (!contact[i]) {
         dx[i] = x;

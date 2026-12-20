@@ -37,7 +37,7 @@ export function stagedMotions(session: EditSession | null, model: string): Asset
     try {
       const data = JSON.parse(edit.newValue ?? '');
       if (data.Kind !== 'animation' || data.Model !== model || data.Texture !== edit.recordId) return [];
-      return [{ asset: data.Texture, sourceHash: data.SourceHash, changes: [], motion: data.Motion }];
+      return [{ asset: data.Texture, sourceHash: data.SourceHash, changes: [], structure:data.Structure, motion: data.Motion }];
     } catch { return []; }
   });
 }

@@ -4,7 +4,7 @@ namespace KM.Formats.Models;
 /// <summary>Resolves the model's declared asset dependencies, including unused detail levels.</summary>
 public static class ModelAssetGraph
 {
-    public static ModelTextureResource[] Read(IEnumerable<(string Path, string? Archive)> roots, Func<string, string?, byte[]> read)
+    public static ModelTextureResource[] Read(IEnumerable<(string Path, string? Archive)> roots, Func<string, string?, byte[]> read, Func<string, bool>? eventExists = null)
     {
         var assets = new List<ModelTextureResource>();
         Validate(roots, (path, archive) =>
@@ -12,12 +12,12 @@ public static class ModelAssetGraph
             var bytes = read(path, archive);
             assets.Add(new(path, [], bytes, archive));
             return bytes;
-        });
+        }, eventExists);
         return assets.OrderBy(a => a.Id, StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>Checks the full dependency graph without making mutable copies of its resources.</summary>
-    public static void Validate(IEnumerable<(string Path, string? Archive)> roots, Func<string, string?, ReadOnlyMemory<byte>> read)
+    public static void Validate(IEnumerable<(string Path, string? Archive)> roots, Func<string, string?, ReadOnlyMemory<byte>> read, Func<string, bool>? eventExists = null)
     {
         var pending = new Queue<(string Path, string? Archive)>(roots);
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -60,6 +60,15 @@ public static class ModelAssetGraph
                 if (group != 0) foreach (var track in data.Tables(group, 0, 2048))
                 {
                     var resources = data.Table(track, 3); if (resources == 0) continue;
+                    void AddCompanion(int field, string extension)
+                    {
+                        if (eventExists is null) return;
+                        var reference = data.Table(resources, field);
+                        if (reference != 0 && data.Text(reference, 0) is { } file && file.EndsWith(extension, StringComparison.Ordinal)
+                            && eventExists(TrinityPreviewReader.Resolve(item.Path, file))) Add(file);
+                    }
+                    AddCompanion(2, ".traef");
+                    AddCompanion(3, ".trcrv");
                     for (var field = 0; field < 2; field++)
                     {
                         var reference = data.Table(resources, field); if (reference != 0) Add(data.Text(reference, 0));

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { useEffect, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
+import { useProjectSection } from './ModelEditHistory';
 import type { MotionProps } from './MotionEditor';
 
 // Audition a user-defined order. This never infers or writes a controller transition.
@@ -16,6 +17,9 @@ export function MotionSequence({ viewer, onAnimation }: Pick<MotionProps, 'viewe
   const play = useRef(viewer.playback);
   play.current = (action, value) => viewer.playback(action, value, true);
   const stop = () => { setRunning(false); setStep(-1); };
+  useProjectSection('sequence', () => ({items,blend}), value => {
+    stop(); setItems(value.items); setBlend(value.blend);
+  }, items.length || blend !== 160 ? JSON.stringify([items,blend]) : undefined);
   const active = step >= 0;
   useEffect(() => {
     if (!active) return;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { Box3, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { z } from 'zod';
+import { textureRuleSchema, type AssetChange, type TextureChange } from './modelTextureBridge';
 import { invoke } from '@tauri-apps/api/core';
 import { kmCommandNames, type ProjectPaths } from '../../bridge/contracts';
 import { sendProjectBridgeRequest } from '../../bridge/projectBridgeRequest';
@@ -9,6 +10,8 @@ const index = z.number().int().nonnegative();
 const row = z.array(z.number().finite().min(-1000000).max(1000000));
 export const meshSchema = z.object({
   id: z.string(), sourceHash: z.string(), binding: z.string(),
+  availableMaterials: z.array(z.string()).optional(),
+  descriptor: z.object({ id:z.string(), sourceHash:z.string() }).nullish(),
   joints: z.array(z.number().int()).max(512),
   bones: z.array(z.object({ name: z.string(), parent: z.number().int(), translation: row.length(3),
     scale: row.length(3), rotation: row.length(4), inverseBind: row.length(16) })).max(512),
@@ -32,7 +35,8 @@ export const loadMesh = (paths: ProjectPaths, id: string) => sendProjectBridgeRe
   requestJson => invoke<string>('project_bridge', { requestJson }), kmCommandNames.modelProperties,
   { paths, id, geometry: true }, z.object({ files: z.array(meshSchema).min(1) }));
 
-export async function readNative(paths: ProjectPaths, id: string, base: MeshFile, file: File) {
+export async function readNative(paths: ProjectPaths, id: string, base: MeshFile, file: File,
+  receive?:(assets:AssetChange[],textures:TextureChange[])=>void) {
   if (file.size > 64 * 1024 * 1024) throw Error('size');
   const upload = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -42,9 +46,13 @@ export async function readNative(paths: ProjectPaths, id: string, base: MeshFile
   });
   const result = await sendProjectBridgeRequest(requestJson => invoke<string>('project_bridge', { requestJson }),
     kmCommandNames.modelProperties, { paths, id, texture: base.id, geometry: true, bundle: /[.]zip$/i.test(file.name), import: upload },
-    z.object({ files: z.array(meshSchema) }));
-  const imported = result.files.find(r => r.id === base.id);
+    z.union([z.object({ files:z.array(meshSchema) }),z.object({mesh:z.object({files:z.array(meshSchema)}),
+      package:z.object({assets:z.array(z.object({asset:z.string(),sourceHash:z.string(),structure:z.string().nullish(),motion:z.string().nullish(),geometry:z.string().nullish(),
+        changes:z.array(z.object({key:z.string(),values:z.array(z.number()),text:z.string().nullish()}))})),
+        textures:z.array(z.object({texture:z.string(),sourceHash:z.string(),changes:z.array(textureRuleSchema)}))})})]));
+  const imported = ('mesh' in result?result.mesh:result).files.find(r => r.id === base.id);
   if (!imported || diff(base, imported) === null) throw Error('layout');
+  if ('package' in result) receive?.(result.package.assets.map(a=>({...a,structure:a.structure??undefined,motion:a.motion??undefined,geometry:a.geometry??undefined})),result.package.textures);
   return { ...base, shapes: imported.shapes };
 }
 
@@ -84,22 +92,82 @@ export function diff(base: MeshFile, file: MeshFile) {
   if (base.shapes.length !== file.shapes.length || JSON.stringify(base.bones) !== JSON.stringify(file.bones)
     || JSON.stringify(base.joints) !== JSON.stringify(file.joints)) return null;
   const edits: number[][] = [];
+  const topology: ({ sources:number[]; parts:number[][]; materials?:string[] } | null)[] = [];
   for (const [i, s] of file.shapes.entries()) {
     const old = base.shapes[i];
-    if (old.vertices.length !== s.vertices.length || JSON.stringify(s.parts) !== JSON.stringify(old.parts)) return null;
+    if (s.name !== old.name || s.rigid !== old.rigid || !s.parts.length || s.parts.length>128) return null;
+    const materials=old.parts.length!==s.parts.length || s.parts.some((p,j)=>p.material!==old.parts[j].material)
+      ? s.parts.map(p=>p.material) : undefined;
+    if(materials?.some(name=>!base.availableMaterials?.includes(name)&&!base.shapes.some(a=>a.parts.some(p=>p.material===name))))return null;
+    const parts=s.parts.map(p=>p.indices);
+    const changed=!!materials || old.vertices.length!==s.vertices.length || parts.some((a,j)=>a.length!==old.parts[j].indices.length
+      || a.some((v,k)=>v!==old.parts[j].indices[k]));
+    // Match compacted and split vertices by position and UV before applying channel edits.
+    const key=(a:number[])=>[a[0],a[1],a[2],a[6],a[7]].join('/');
+    const lookup=changed?new Map(old.vertices.map((v,j)=>[key(v),j])):undefined;
+    const sources=lookup?s.vertices.map((v,j)=>old.vertices[j]&&key(old.vertices[j])===key(v)?j:
+      lookup.get(key(v))??Math.min(j,old.vertices.length-1)):undefined;
+    topology.push(sources?{sources,parts,materials}:null);
     for (const [n, v] of s.vertices.entries()) for (const slot of old.slots) {
       if (slot === 12) continue;
       const values = v.slice(slot, slot + (slot === 8 ? 8 : slot === 6 || slot === 16 ? 2 : 3));
-      if (values.some((value, c) => value !== old.vertices[n][slot + c])) edits.push([i, n, slot, ...values]);
+      if (!values.some((value, c) => value !== old.vertices[sources?.[n]??n][slot + c])) continue;
+      if(slot===8){
+        const sum=values.slice(4).reduce((a,b)=>a+b,0);
+        if(Math.abs(sum-1)>.02)return null;
+        for(let k=0;k<4;k++){
+          if(!values[k+4])values[k]=0;
+          values[k+4]/=sum;
+        }
+      }
+      edits.push([i, n, slot, ...values]);
     }
   }
-  return JSON.stringify({ binding: base.binding, edits });
+  return JSON.stringify({ binding: base.binding, edits, topology: topology.some(Boolean)?topology:undefined });
+}
+
+export function verifyMesh(base:MeshFile, intended:MeshFile, reopened:MeshFile) {
+  const planned=diff(base,intended);
+  if(!planned)throw Error('layout');
+  const expected=resume(base,planned);
+  for(const [i,shape] of expected.shapes.entries()){
+    const actual=reopened.shapes[i];
+    if(!actual || actual.vertices.length!==shape.vertices.length || actual.parts.length!==shape.parts.length ||
+      shape.parts.some((p,j)=>p.material!==actual.parts[j].material || p.indices.length!==actual.parts[j].indices.length ||
+        p.indices.some((n,k)=>n!==actual.parts[j].indices[k])))throw Error('indices');
+    for(const [n,v] of shape.vertices.entries())for(const slot of shape.slots){
+      const size=slot===8||slot===12?4:slot===6||slot===16?2:3;
+      for(let j=slot;j<slot+size;j++){
+        const tolerance=slot===8?0:slot===12?1/255:Math.max(1e-6,Math.abs(v[j])*.0006);
+        if(Math.abs(actual.vertices[n][j]-v[j])>tolerance)throw Error('channel');
+      }
+    }
+  }
+}
+
+export function meshChanges(base:MeshFile, geometry:string, previous:import('./modelTextureBridge').AssetChange[]) {
+  const result:import('./modelTextureBridge').AssetChange[]=[{asset:base.id,sourceHash:base.sourceHash,geometry,structure:previous.find(a=>a.asset===base.id)?.structure,changes:previous.find(a=>a.asset===base.id)?.changes??[]}];
+  const d=base.descriptor;
+  if(d) {
+    const patch=JSON.parse(geometry);
+    if(patch.topology || previous.some(c=>c.asset===d.id&&c.geometry))
+      result.push({asset:d.id,sourceHash:d.sourceHash,geometry:JSON.stringify({...patch,buffer:base.id}),changes:[]});
+  }
+  return result;
 }
 export function resume(base: MeshFile, json?: string) {
   if (!json) return base;
   const patch = JSON.parse(json);
   if (patch.binding !== base.binding) throw Error('binding');
   const file = structuredClone(base);
+  for (const [i, row] of (patch.topology??[]).entries()) {
+    if(!row)continue;
+    const s=file.shapes[i];
+    if(row.materials)s.parts=row.materials.map((material:string)=>({material,indices:[]}));
+    if(row.sources.length>500000||row.parts.length!==s.parts.length)throw Error('size');
+    s.vertices=row.sources.map((n:number)=>[...s.vertices[n]]);
+    s.parts.forEach((p,j)=>p.indices=row.parts[j]);
+  }
   for (const [i, n, slot, ...v] of patch.edits) file.shapes[i].vertices[n].splice(slot, v.length, ...v);
   return meshSchema.parse(file);
 }
@@ -223,6 +291,7 @@ export function topology(s: Shape, part: Part, selected: number[], tool: string,
       const merged = face.map(n => tool === 'reduce' ? collapses.get(n) ?? n : chosen.has(n) ? selected[0] : n);
       if (new Set(merged).size === 3) ids.push(...merged);
     } else if (!face.every(n => chosen.has(n))) ids.push(...face);
+    else if (tool === 'delete') continue;
     else if (tool === 'subdivide') {
       const [a,b,c] = face, d = mid(a,b), e = mid(b,c), f = mid(c,a);
       ids.push(a,d,f,d,b,e,f,e,c,d,e,f);
@@ -239,7 +308,14 @@ export function topology(s: Shape, part: Part, selected: number[], tool: string,
   if (!ids.length) throw Error('empty');
   if (separated.length) s.parts.push({ material: part.material, indices: separated });
   part.indices = ids;
+  if (['delete','reduce','merge'].includes(tool)) compact(s);
   recalculate(s);
+}
+export function compact(s: Shape) {
+  const used = new Set(s.parts.flatMap(p=>p.indices));
+  const remap = new Map(Array.from(used).sort((a,b)=>a-b).map((v,i)=>[v,i]));
+  s.vertices = Array.from(remap.keys(),i=>s.vertices[i]);
+  for(const p of s.parts)p.indices=p.indices.map(i=>remap.get(i)!);
 }
 export function issues(file: MeshFile, original?: MeshFile) {
   const result: { shape: number; kind: string; ids: number[] }[] = [];

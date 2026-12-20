@@ -51,7 +51,7 @@ public sealed class ZaModelTextureEditSessionService
         if (encoded.ChangedPixels > 0)
         {
             var bound = intent with { EncodedHash = ModelTextureIntent.Hash(encoded.Bytes) };
-            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + intent.Texture)],
+            remaining.Add(new(ModelTextureIntent.Domain, $"{(intent.Kind == "structure" ? "Edit resources in" : intent.Kind == "geometry" ? "Edit mesh in" : intent.Kind == "animation" ? "Edit animation in" : intent.Kind == "material" ? "Edit materials in" : "Recolor")} {Path.GetFileName(intent.Texture)}", [new(ProjectFileLayer.Base, "romfs/" + intent.Texture)],
                 intent.Texture, "recolor", bound.Serialize(), ModelTextureIntent.Domain));
         }
         if (remaining.Count(e => e.Domain == ModelTextureIntent.Domain) > 2048) throw new InvalidDataException("Too many staged model edits.");
@@ -136,9 +136,17 @@ public sealed class ZaModelTextureEditSessionService
                 if (!vanilla.TryGetValue(intent.Model, out var bases)) vanilla.Add(intent.Model, bases = new ZaModelPreviewService().Assets(project, intent.Model, true));
                 baseBytes = bases.Single(a => a.Id == intent.Texture).Bytes;
             }
+            ModelGeometryDocument.ValidatePair(models, intent, session.PendingEdits.Select(e => ModelTextureIntent.Parse(e.NewValue)));
+            ModelAnimationDocument.ValidateTiming(models, intent, session.PendingEdits.Select(e => ModelTextureIntent.Parse(e.NewValue)));
             var result = ModelTextureEncodingCache.Encode(resource.Bytes, intent, baseBytes, models);
             if (result.ChangedPixels == 0 || !outputs.TryAdd(intent.Texture, result.Bytes)) throw new InvalidDataException("Model asset edits conflict or have no changes.");
             bytes += result.Bytes.Length;
+            foreach (var (path, content) in ModelStructureDocument.Copies(intent, models))
+            {
+                if (new ZaWorkflowFileSource(bypassReusableBaseCache: true).Exists(project, path) || !outputs.TryAdd(path, content))
+                    throw new InvalidDataException("An animation already uses that file name.");
+                bytes += content.Length;
+            }
             if (bytes > 64L * 1024 * 1024) throw new InvalidDataException("Model asset output exceeds the editing budget.");
         }
         return outputs;

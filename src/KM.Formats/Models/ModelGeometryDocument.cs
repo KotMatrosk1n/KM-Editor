@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace KM.Formats.Models;
 
 /// <summary>Native vertex channels. A change addresses a shape, a vertex and a channel, never a byte offset.</summary>
-public static class ModelGeometryDocument
+public static partial class ModelGeometryDocument
 {
     private sealed record Field(int Slot, int At, int Format, int Count)
     {
@@ -32,7 +32,7 @@ public static class ModelGeometryDocument
     }
     public sealed record Part(string Material, int[] Indices);
     private sealed record Layout(string Name, int Start, int Count, int Stride, Field[] Fields, Part[] Parts, int Rigid);
-    private sealed record Mesh(ModelTextureResource Resource, PreviewBone[] Bones, int[] Joints, Layout[] Shapes, string Binding);
+    private sealed record Mesh(ModelTextureResource Resource, PreviewBone[] Bones, int[] Joints, Layout[] Shapes, string Binding, string[] AvailableMaterials, ModelTextureResource? Descriptor = null);
     private static InvalidDataException Invalid() => new("The mesh layout or vertex edit is invalid.");
     private static int Value(ModelBuffer b, int table, int field) => checked((int)b.Value(table, field));
     private static int[] Triangles(ModelBuffer data, int start, int length, int width, int count)
@@ -88,7 +88,8 @@ public static class ModelGeometryDocument
                     return new Part(data.Text(materials[mat], 0) ?? "", Triangles(data, at, size, 2, count));
                 }).ToArray());
         }).ToArray();
-        return new(resource, rig.Bones, rig.Skin, layouts, ModelTextureIntent.Hash(resource.Bytes));
+        return new(resource, rig.Bones, rig.Skin, layouts, ModelTextureIntent.Hash(resource.Bytes),
+            materials.Select(t => data.Text(t, 0) ?? throw Invalid()).ToArray());
     }
     private static Mesh Open(ModelTextureResource[] resources, ModelTextureResource resource)
     {
@@ -99,11 +100,20 @@ public static class ModelGeometryDocument
             var m = new ModelBuffer(r.Bytes);
             return TrinityPreviewReader.Resolve(r.Id, m.Text(m.Root, 2) ?? "") == resource.Id;
         }) ?? throw Invalid();
+        var materials = new HashSet<string>(StringComparer.Ordinal);
         var skeletonId = resources.Where(r => Path.GetExtension(r.Id) == ".trmdl").Select(r =>
         {
             var model = new ModelBuffer(r.Bytes);
             if (!model.Tables(model.Root, 1, 32).Any(t => TrinityPreviewReader.Resolve(r.Id, model.Text(t, 0) ?? "") == meta.Id))
                 return null;
+            var (start, count) = model.Vector(model.Root, 3, 4, 256);
+            for (var i = 0; i < count; i++)
+            {
+                var pathId = TrinityPreviewReader.Resolve(r.Id, model.StringAt(start + i * 4));
+                if (resources.FirstOrDefault(a => a.Id == pathId) is not { } source || Path.GetExtension(pathId) != ".trmtr") continue;
+                var data = new ModelBuffer(source.Bytes);
+                foreach (var t in data.Tables(data.Root, 1, 256)) materials.Add(data.Text(t, 0) ?? throw Invalid());
+            }
             var link = model.Table(model.Root, 2);
             return link != 0 && model.Text(link, 0) is { Length: > 0 } path ? TrinityPreviewReader.Resolve(r.Id, path) : null;
         }).OfType<string>().Distinct().SingleOrDefault();
@@ -145,8 +155,15 @@ public static class ModelGeometryDocument
                     return new Part(info.Text(p, 3) ?? "", Triangles(data, at + first * width, n, width, count));
                 }).ToArray());
         }).ToArray();
-        return new(resource, bones, joints, layouts, ModelTextureIntent.Hash(meta.Bytes) + ModelTextureIntent.Hash(skeleton?.Bytes ?? []));
+        return new(resource, bones, joints, layouts, ModelTextureIntent.Hash(meta.Bytes) + ModelTextureIntent.Hash(skeleton?.Bytes ?? []), materials.ToArray(), meta);
     }
+    internal static PreviewBone[] AnimationTargets(IEnumerable<ModelTextureResource> assets)
+    {
+        var resources = assets.ToArray();
+        var primary = resources.FirstOrDefault(a => Path.GetExtension(a.Id) is ".gfbmdl" or ".trmbf") ?? throw Invalid();
+        return Open(resources, primary).Bones;
+    }
+
     public static object Read(ModelTextureResource[] resources)
     {
         var total = 0;
@@ -156,7 +173,8 @@ public static class ModelGeometryDocument
             var data = new ModelBuffer(r.Bytes);
             total = checked(total + mesh.Shapes.Sum(s => s.Count));
             if (total > 500000) throw Invalid();
-            return new { r.Id, SourceHash = ModelTextureIntent.Hash(r.Bytes), mesh.Binding, mesh.Bones, mesh.Joints,
+            return new { r.Id, SourceHash = ModelTextureIntent.Hash(r.Bytes), mesh.Binding, mesh.Bones, mesh.Joints, mesh.AvailableMaterials,
+                Descriptor = mesh.Descriptor is { } d ? new { d.Id, SourceHash = ModelTextureIntent.Hash(d.Bytes) } : null,
                 Shapes = mesh.Shapes.Select(s => new { s.Name, s.Parts, s.Rigid, Slots = s.Fields.Select(f => f.Slot),
                     Vertices = Enumerable.Range(0, s.Count).Select(i =>
                     {
@@ -169,16 +187,20 @@ public static class ModelGeometryDocument
                     }).ToArray() }).ToArray() };
         }).ToArray() };
     }
-    private sealed record Patch(string Binding, float[][] Edits);
+    private sealed record Patch(string Binding, float[][] Edits, RebuildShape?[]? Topology = null, string? Buffer = null);
     public static byte[] Apply(IEnumerable<ModelTextureResource> assets, ModelTextureIntent intent)
     {
         var resources = assets.ToArray();
         var target = resources.SingleOrDefault(r => r.Id == intent.Texture) ?? throw Invalid();
         if (ModelTextureIntent.Hash(target.Bytes) != intent.SourceHash) throw Invalid();
-        var mesh = Open(resources, target);
         var patch = JsonSerializer.Deserialize<Patch>(intent.Geometry!, JsonSerializerOptions.Web) ?? throw Invalid();
+        var resource = patch.Buffer is null ? target :
+            resources.SingleOrDefault(a => a.Id == patch.Buffer && Path.GetExtension(a.Id) == ".trmbf") ?? throw Invalid();
+        var mesh = Open(resources, resource);
+        if (resource != target && mesh.Descriptor != target) throw Invalid();
         if (patch.Binding != mesh.Binding || patch.Edits is not { Length: <= 500000 }) throw Invalid();
-        var bytes = target.Bytes.ToArray();
+        if (patch.Topology is { } topology) mesh = Rebuild(resources, mesh, topology);
+        var bytes = mesh.Resource.Bytes.ToArray();
         var seen = new HashSet<(int, int, int)>();
         foreach (var e in patch.Edits)
         {
@@ -207,6 +229,6 @@ public static class ModelGeometryDocument
             }
             Put(slot, 3);
         }
-        return bytes;
+        return resource == target ? bytes : mesh.Descriptor!.Bytes;
     }
 }

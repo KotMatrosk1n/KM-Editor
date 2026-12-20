@@ -68,7 +68,7 @@ export function MotionStudio(props: MotionProps & {controls:ReturnType<typeof us
     async function actor(id:string, motion:Rig, edited:boolean, properties:ModelProperties):Promise<Actor> {
       const [mesh,textures]=await Promise.all([loadMesh(paths,id),loadModelTextures(paths,id)]);
       const base=mesh.files[0];
-      const file=edited ? resume(base,props.assets?.find(c=>c.asset===base.id)?.geometry) : base;
+      const file=edited ? resume(base,props.assets?.find(c=>c.asset===base.id)?.geometry??props.assets?.find(c=>c.asset===base.descriptor?.id)?.geometry) : base;
       if (edited) for (const texture of textures) {
         const change=props.textures.find(c=>c.texture===texture.id);
         if(change) Object.assign(texture,await loadTextureSample(paths,id,texture,change.changes));

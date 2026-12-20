@@ -80,3 +80,15 @@
   .mesh-panel {grid-column:1;grid-row:3}
   .mesh-footer {display:none}
 }
+
+.mesh-projects { position:relative; flex:none; }
+.mesh-projects summary { display:grid; padding:.35rem; cursor:pointer; }
+.mesh-projects > div { position:absolute; top:100%; right:0; z-index:40; display:grid; gap:.35rem;
+  width:min(22rem,75vw); max-height:65vh; overflow:auto; padding:.65rem; background:var(--color-surface);
+  border:1px solid var(--color-border); box-shadow:0 6px 24px #0006; }
+.mesh-projects button { text-align:left; overflow-wrap:anywhere; }
+.mesh-projects input { min-width:0; flex:1; }
+
+.model-viewer .mesh-presets > div { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0; }
+.model-viewer .mesh-presets input { flex:1; min-width:6em; width:0; }
+.model-viewer .mesh-presets select { width:100%; min-width:0; }

@@ -33,6 +33,9 @@ export type Key = z.infer<typeof keySchema>;
 export type Path = Key['path'];
 export type XYZ = Key['value'];
 export const sheetSchema = z.object({
+  timing:z.object({frames:z.number().int().min(1).max(18000),rate:z.number().int().min(1).max(240),loop:z.boolean()}).optional(),
+  root:z.boolean().optional(), fresh:z.boolean().optional(),
+  original:z.array(keySchema).max(100000).optional(),
   layers: z.array(z.object({ name: z.string().max(64), muted: z.boolean(), weight: z.number().min(0).max(1),
     contact: z.object({
       tip: z.number().int().nonnegative(), start: z.number().int().nonnegative(), end: z.number().int().nonnegative(),
@@ -100,12 +103,19 @@ export function sample(keys: z.infer<typeof samples>, frame: number, rotation: b
 
 export function evaluator(rig: Rig, sheet: Sheet) {
   const tracks = new Map(rig.clip.tracks.map(t => [t.bone, t]));
+  const original = groupKeys(sheet.original??[]);
   const groups = sheet.layers.filter(layer => !layer.muted && layer.weight > 0 && layer.keys.length)
     .map(layer => ({ weight: layer.weight, curves: groupKeys(layer.keys) }));
   return (bone: number, path: Path, frame: number): number[] => {
     const rest = rig.bones[bone];
-    const base = sample(tracks.get(bone)?.[path] ?? [], frame, path === 'rotation', rest[path]);
+    // A timing change can require sampling the root without authorizing pose edits to it.
+    if (!sheet.root && !editableBone(rig, bone))
+      return sample(tracks.get(bone)?.[path] ?? [], frame, path === 'rotation', rest[path]);
     const id = channelId(rest.name, path);
+    const source=original.get(id);
+    const override=source&&curve(source,frame);
+    const base = override ? (path==='rotation'?quaternion(override).toArray():override) :
+      sheet.fresh?rest[path]:sample(tracks.get(bone)?.[path] ?? [], frame, path === 'rotation', rest[path]);
     const value = path === 'rotation' ? new Quaternion().fromArray(base).normalize() : new Vector3().fromArray(base);
     for (const group of groups) {
       const keys = group.curves.get(id);
@@ -119,27 +129,76 @@ export function evaluator(rig: Rig, sheet: Sheet) {
 }
 
 export function bake(rig: Rig, sheet: Sheet, companion = false): AssetChange | undefined {
-  const { frames, rate, loop } = rig.clip;
-  const groups = groupKeys(sheet.layers.filter(l => !l.muted && l.weight > 0).flatMap(l => l.keys));
+  const { frames, rate, loop } = sheet.timing??rig.clip;
+  if(frames!==rig.clip.frames && (rig.signals || rig.clip.materials.length || rig.clip.visibility.length || companion))throw Error('timing');
+  const groups = groupKeys([...(sheet.original??[]),...sheet.layers.filter(l => !l.muted && l.weight > 0).flatMap(l => l.keys)]);
+  const resampling = frames !== rig.clip.frames;
+  if (!sheet.root) {
+    const protectedBones = new Set(rig.bones.filter((_, i) => !editableBone(rig, i)).map(b => b.name));
+    for (const [id, keys] of groups) if (protectedBones.has(keys[0].bone)) groups.delete(id);
+  }
+  if(!companion&&(sheet.fresh||resampling))for(const track of rig.clip.tracks)for(const path of paths){
+    const fresh=sheet.fresh&&(sheet.root||editableBone(rig,track.bone));
+    if(!fresh&&!resampling||track[path].length<(fresh?1:2))continue;
+    const bone=rig.bones[track.bone].name,id=channelId(bone,path);
+    if(!groups.has(id))groups.set(id,[{bone,path,frame:0,value:[0,0,0],mode:'linear'}]);
+  }
   const signals = sheet.signals ?? [];
   const resource = companion ? rig.signals : rig;
   if (!resource || (signals.length && resource.id !== rig.signals?.id) || (companion && groups.size)) throw new Error('asset');
-  if (!groups.size && !signals.length) return;
+  if (!groups.size && !signals.length && !sheet.timing) return;
   if (groups.size * frames > 250000) throw new Error('size');
   const evaluate = evaluator(rig, sheet);
-  const targets = new Map(rig.clip.tracks.map(t => [rig.bones[t.bone].name, t.bone]));
+  const targets = new Map(rig.bones.map((b,i) => [b.name,i]));
+  const animated = new Set(rig.clip.tracks.map(t=>rig.bones[t.bone].name));
   const channels = [...groups.values()].map(([{ bone, path }]) => {
     const index = targets.get(bone);
-    if (index === undefined || !editableBone(rig, index)) throw new Error('bone');
+    if (index === undefined || !editableBone(rig, index)&&!sheet.root&&!resampling) throw new Error('bone');
     return { bone, path, samples: Array.from({ length: frames }, (_, f) =>
-      evaluate(index, path, f).map(v => {
+      evaluate(index, path, f*(rig.clip.frames-1)/Math.max(1,frames-1)).map(v => {
         if (!Number.isFinite(v) || Math.abs(v) > 1000000) throw new Error('sample');
         return +v.toFixed(8);
       })) };
   });
-  const motion = JSON.stringify({ frames, rate, loop, channels, signals, sheet });
+  const addTracks=[...new Set(channels.map(c=>c.bone).filter(name=>!animated.has(name)))];
+  const linkedAsset=rate!==rig.clip.rate&&rig.signals&&rig.signals.id!==rig.id
+    ? companion?rig.id:rig.signals.id : undefined;
+  const motion = JSON.stringify({ frames, rate, loop, channels, signals, sheet, linkedAsset, addTracks:addTracks.length?addTracks:undefined, root:sheet.root||resampling, retime:!!sheet.timing, originalRate:rig.clip.rate });
   if (motion.length > 12000000) throw new Error('size');
   return { asset: resource.id, sourceHash: resource.sourceHash, changes: [], motion };
+}
+
+// Sample the source in the destination's time domain. Keep the destination's
+// timing, expressions, event markers and additive layers available for editing.
+export function assignMotion(source: Rig, authored: Sheet, target: Rig, sheet: Sheet): Sheet {
+  if (source.id === target.id || source.bones.length !== target.bones.length ||
+      source.bones.some((bone, i) => bone.name !== target.bones[i].name || bone.parent !== target.bones[i].parent))
+    throw Error('skeleton');
+  const evaluate = evaluator(source, authored);
+  const pairs = new Map<string, [number, Path]>();
+  function include(index: number, path: Path) {
+    if (index < 0 || !sheet.root && !editableBone(target, index)) return;
+    pairs.set(channelId(target.bones[index].name, path), [index, path]);
+  }
+  for (const track of source.clip.tracks)
+    for (const path of paths) if (track[path].length) include(track.bone, path);
+  for (const key of [...authored.original ?? [], ...authored.layers.filter(l => !l.muted && l.weight).flatMap(l => l.keys)])
+    include(source.bones.findIndex(b => b.name === key.bone), key.path);
+  if (!pairs.size) throw Error('empty');
+  const original = (sheet.original ?? []).filter(k => !pairs.has(channelId(k.bone, k.path)));
+  const frames = target.clip.frames;
+  if (frames * pairs.size + original.length > 100000) throw Error('size');
+  for (const [index, path] of pairs.values()) {
+    const bone = target.bones[index].name;
+    for (let frame = 0; frame < frames; frame++) {
+      const sample = evaluate(index, path, frame * (source.clip.frames - 1) / Math.max(1, frames - 1));
+      const value = path === 'rotation' ? degrees(new Quaternion().fromArray(sample)) : sample as XYZ;
+      original.push({ bone, path, frame, mode: 'linear', value });
+    }
+  }
+  const result = { ...sheet, original };
+  bake(target, { ...result, signals: target.signals?.id === target.id ? result.signals : undefined });
+  return result;
 }
 
 export function mirror(keys: Key[], targets: string[]) {

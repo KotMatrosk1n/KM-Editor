@@ -3,7 +3,8 @@ import { Vector3, Vector2 } from 'three';
 import { normalize, recalculate, xyz, type MeshFile, type Shape, type Part } from './mesh';
 import { makeRig } from './meshExchange';
 
-export function sculpt(s:Shape,p:Part,point:Vector3,radius:number,strength:number,tool:string,mirror:boolean,joint:number) {
+export function sculpt(s:Shape,p:Part,point:Vector3,radius:number,strength:number,tool:string,mirror:boolean,joint:number,
+  mask?:Set<number>, falloff=2, movement=new Vector3()) {
   const positions = s.vertices.map(v => xyz(v));
   const linked = new Map<number,Set<number>>();
   for (let n=0;n<p.indices.length;n+=3) {
@@ -16,10 +17,23 @@ export function sculpt(s:Shape,p:Part,point:Vector3,radius:number,strength:numbe
   const reflected = point.clone(); reflected.x*=-1;
   for (const [i,neighbors] of linked) {
     const v = s.vertices[i], a = positions[i];
-    const d = Math.min(a.distanceTo(point), mirror ? a.distanceTo(reflected) : Infinity);
+    if(mask?.has(i))continue;
+    const flip=mirror && a.distanceToSquared(reflected)<a.distanceToSquared(point);
+    const center=flip?reflected:point;
+    const d=a.distanceTo(center);
     if (d>=radius) continue;
-    const amount = (1-d/radius)**2*strength;
-    if (tool==='weights') {
+    const amount = (1-d/radius)**falloff*strength;
+    const normal=xyz(v,3).normalize();
+    const toward=center.clone().sub(a);
+    if(tool==='grab'){
+      const delta=movement.clone(); if(flip)delta.x*=-1;
+      a.clone().addScaledVector(delta,amount).toArray(v);
+    } else if(tool==='flatten'){
+      a.clone().addScaledVector(normal,toward.dot(normal)*amount).toArray(v);
+    } else if(tool==='crease'||tool==='pinch'){
+      toward.addScaledVector(normal,-toward.dot(normal));
+      a.clone().addScaledVector(toward,amount).addScaledVector(normal,tool==='crease'?-radius*.2*amount:0).toArray(v);
+    } else if (tool==='weights') {
       const before = v.slice(8,12).reduce((sum,k,n) => sum + (k===joint ? v[12+n] : 0),0);
       normalize(v,joint,joint,Math.max(0,Math.min(1,before+amount)));
     } else if (tool==='smooth') {
@@ -34,12 +48,30 @@ export function sculpt(s:Shape,p:Part,point:Vector3,radius:number,strength:numbe
 export function bind(file:MeshFile,s:Shape,ids:number[],tool:string,joint:number) {
   const {nodes} = makeRig(file);
   const positions = file.joints.map(n => nodes[n]?.getWorldPosition(new Vector3()));
-  const before = structuredClone(s.vertices);
+  const before = tool === 'mirror' ? structuredClone(s.vertices) : [];
+  const segments = positions.map((start, j) => {
+    if (!start || tool !== 'segments') return [];
+    return file.bones.flatMap((bone, i) => {
+      if (bone.parent !== file.joints[j] || !file.joints.includes(i)) return [];
+      const axis = nodes[i].getWorldPosition(new Vector3()).sub(start);
+      return axis.lengthSq() > 1e-12 ? [axis] : [];
+    });
+  });
+  const delta = new Vector3();
   for (const i of ids) {
     const v = s.vertices[i];
-    if (tool==='auto') {
+    if (tool==='auto' || tool==='segments') {
       const p = xyz(v);
-      const near = positions.flatMap((a,j) => a ? [{j,d:p.distanceToSquared(a)}] : []).sort((a,b)=>a.d-b.d).slice(0,4);
+      const near = positions.flatMap((a,j) => {
+        if (!a) return [];
+        let d = p.distanceToSquared(a);
+        for (const axis of segments[j]) {
+          delta.subVectors(p, a);
+          const t = Math.min(1, Math.max(0, delta.dot(axis) / axis.lengthSq()));
+          d = Math.min(d, delta.addScaledVector(axis, -t).lengthSq());
+        }
+        return [{ j, d }];
+      }).sort((a,b)=>a.d-b.d).slice(0,4);
       v.fill(0,8,16);
       near.forEach(({j,d},n)=>{ v[8+n]=j;v[12+n]=1/(d+1e-10); });
     } else if (tool==='mirror') {

@@ -22758,9 +22758,9 @@ export function App({
             <Suspense fallback={<section className="panel wide-panel"><LoadingProgress label={t('modelViewer.loading')} /></section>}>
               <ModelViewerSection key={activeProjectId ?? 'unselected'} paths={gameDumpPaths} session={editSession} catalogRevision={restoreMissingPokemonWorkflow?.revision}
                     disabled={isEditSessionOperationBusy} onDirtyChange={registerEditorDraftDirty}
-                    onStageAsset={async (model, change, restore) => {
+                    onStageAsset={async (model, change, restore, textures) => {
                       const response = await runEditSessionMutation(
-                        session => stageModelAsset(gameDumpPaths, model, change, session, restore),
+                        session => stageModelAsset(gameDumpPaths, model, change, session, restore, textures),
                         () => setEditSessionSection('modelViewer')
                       );
                       return response !== null;

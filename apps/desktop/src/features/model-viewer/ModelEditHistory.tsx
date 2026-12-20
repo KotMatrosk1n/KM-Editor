@@ -1,8 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { createContext, useContext, useRef, useState, useSyncExternalStore, type SetStateAction } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from 'react';
 
 type Entry = { key: string; label: string; undo: () => void; redo: () => void; time: number };
 export class ModelEditHistory {
+  readonly sections = new Map<string,{read:()=>unknown;load:(value:unknown)=>void}>();
+  pending = new Map<string,unknown>();
+  changed = () => {};
+  capture() {
+    return Object.fromEntries([...this.pending, ...[...this.sections].map(([key,section])=>[key,section.read()])]);
+  }
+  restore(data:Record<string,unknown>) {
+    this.clear();
+    this.pending=new Map(Object.entries(data));
+    for(const [key,section] of this.sections) if(this.pending.has(key)){
+      section.load(this.pending.get(key));
+      this.pending.delete(key);
+    }
+  }
   private past: Entry[] = [];
   private future: Entry[] = [];
   private listeners = new Set<() => void>();
@@ -32,11 +46,27 @@ export function useModelHistory() {
   useSyncExternalStore(history?.subscribe ?? (() => () => {}), history?.snapshot ?? (() => 0));
   return history;
 }
+export function useProjectSection<T>(key:string,read:()=>T,load:(value:T)=>void,revision?:unknown) {
+  const history=useContext(ModelHistoryContext);
+  const current=useRef({read,load});
+  current.current={read,load};
+  useLayoutEffect(()=>{
+    if(!history)return;
+    history.sections.set(key,{read:()=>current.current.read(),load:v=>current.current.load(v as T)});
+    if(history.pending.has(key)){
+      current.current.load(history.pending.get(key) as T);
+      history.pending.delete(key);
+    }
+    return ()=>{history.sections.delete(key);};
+  },[key,history]);
+  useLayoutEffect(()=>{if(revision!==undefined)history?.changed();},[history,revision]);
+}
 export function useModelDraft<T>(initial: T, scope: string) {
   const history = useContext(ModelHistoryContext);
   const [state, setState] = useState(initial);
   const current = useRef(state);
-  const apply = (value: T) => { current.current = value; setState(value); };
+  const apply = (value: T) => { current.current = value; setState(value); history?.changed(); };
+  useProjectSection(scope,()=>current.current,apply);
   const edit = (update: SetStateAction<T>, label: string, group = scope) => {
     if (history?.locked) return;
     const previous = current.current;

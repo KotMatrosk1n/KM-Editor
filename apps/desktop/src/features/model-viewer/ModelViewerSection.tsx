@@ -15,7 +15,9 @@ import { EditorRecordTable } from '../../components/EditorRecordTable';
 import { useLocalization } from '../../localization';
 import { HeaderMemoryUsage } from '../settings/ProcessMemoryPanel';
 import { modelError, useModelViewport, type ModelBackground, type ModelViewOptions } from './useModelViewport';
-import { ModelEditHistory, ModelHistoryContext } from './ModelEditHistory';
+import { ModelResources } from './ModelResources';
+import { ModelProjects } from './ModelProjects';
+import { ModelEditHistory, ModelHistoryContext, useProjectSection } from './ModelEditHistory';
 import { ModelWorkspaceTools, ModelParts, ModelHistoryPanel } from './ModelWorkspaceTools';
 import { ModelInspectorDivider } from './ModelInspectorDivider';
 import { lazy, Suspense } from 'react';
@@ -35,6 +37,13 @@ import './ModelViewerSection.css';
 import './ModelWorkspace.css';
 import './MeshStudio.css';
 
+function WorkspaceState<T>({read,load}:{read:()=>T;load:(v:T)=>void}){
+  const state=JSON.stringify(read());
+  const last=useRef(state);
+  useProjectSection('view',read,load,last.current===state?undefined:state);
+  useEffect(()=>{last.current=state;},[state]);
+  return null;
+}
 const MeshStudio = lazy(() => import('./MeshStudio'));
 const meshModes = ['modeling','sculpt','uv','paint','rigging','expressions','exchange','validation'];
 
@@ -74,7 +83,7 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   paths: ProjectPaths; session: EditSession | null; disabled: boolean;
     catalogRevision?: string;
   onStage: (model: string, change: TextureChange | TextureChange[]) => Promise<boolean>;
-  onStageAsset: (model: string, change: AssetChange | AssetChange[] | null, restore?: boolean) => Promise<boolean>;
+  onStageAsset: (model: string, change: AssetChange | AssetChange[] | null, restore?: boolean, textures?: TextureChange[]) => Promise<boolean>;
   onDirtyChange: (section: 'modelViewer', dirty: boolean) => void;
 }) {
   const { t, translateLiteral } = useLocalization();
@@ -103,7 +112,8 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   const [restoreRevision, setRestoreRevision] = useState(0);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState(false);
-  const [history] = useState(() => new ModelEditHistory());
+  const pathKey = JSON.stringify(paths);
+  const history = useMemo(() => new ModelEditHistory(), [selected, pathKey, restoreRevision, editing]);
   const [tab, setTab] = useState('materials');
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [inspectorWidth, setInspectorWidth] = useState<number | null>(null);
@@ -168,7 +178,6 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
   useEffect(() => {
     try { localStorage.setItem(backgroundKey, JSON.stringify(background)); } catch { /* Session controls remain usable when storage is unavailable. */ }
   }, [background]);
-  const pathKey = JSON.stringify(paths);
   const supported = ['sword', 'shield', 'scarlet', 'violet', 'za', 'pla'].some(game => game === paths.selectedGame);
   const vanillaAssets = useMemo(() => (properties?.vanillaAssets ?? properties?.assets ?? []).map(a => ({ asset: a.id, sourceHash: a.sourceHash, changes: [], restore: true })), [properties]);
   const workspaceKey = JSON.stringify([pathKey, selected, restoreRevision]);
@@ -181,14 +190,18 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
       else clips.delete(change.asset);
     }
     const combined = new Map(changes.map(c => [c.asset, c]));
-    for (const c of stagedAssets) if (c.geometry) combined.set(c.asset, { asset:c.asset, sourceHash:c.sourceHash, changes:[], ...combined.get(c.asset), geometry:c.geometry });
-    return [...combined.values(), ...clips.values()];
+    for (const c of [...stagedAssets, ...savedMotions]) {
+      if (c.geometry || c.structure) combined.set(c.asset, { ...c, ...combined.get(c.asset), motion:undefined, geometry:c.geometry, structure:c.structure });
+    }
+    for (const c of clips.values()) combined.set(c.asset, { ...c, structure:combined.get(c.asset)?.structure ?? c.structure });
+    return [...combined.values()];
   }, [assetChanges, stagedAssets, pendingRestore, savedMotions, motions]);
   useEffect(() => {
     setCompare(0); setReference(undefined); setHighlight(false);
     setOptions(old => ({ ...old, pose: [], skeleton: false, onion: 0, bone: 0 }));
   }, [workspaceKey, editing]);
   const preview = useModelPreviewDraft(workspaceKey, textureChanges, currentAssets);
+  const inspectFrame=useRef<{name:string;frame:number}|null>(null);
   const viewer = useModelViewport(paths, selected, animation, revision, studio || meshActive || (!!image && !split), background, original ? [] : preview.textures,
     original ? vanillaAssets : preview.assets, light,
     editing ? { ...options, statistics, inGame, divider, compare: compare === 4 && blink ? 5 : compare,
@@ -196,6 +209,13 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     selectPart, redo => { if (!original && !disabled && !restoring) { if (redo) history.redo(); else history.undo(); } },
     compare ? reference ?? { textures: [], assets: vanillaAssets } : undefined,
     bone => { setOptions(old => ({ ...old, bone })); setTab(current => current === 'animation' ? current : 'parts'); setInspectorOpen(true); });
+  useEffect(()=>{
+    const request=inspectFrame.current;
+    if(!request || viewer.info?.clip!==request.name || meshActive)return;
+    inspectFrame.current=null;
+    const time=request.frame/viewer.info.frameRate;
+    void viewer.playback('pause').then(()=>viewer.playback('seek',time));
+  },[viewer.info,meshActive,viewer.playback]);
   useEffect(() => {
     history.clear(); setOriginal(false); setProperties(null); setImage(null); setUv([]);
     setOptions({ display: 0, wireframe: false, hidden: [], selected: null });
@@ -299,6 +319,13 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
     } catch { setRestoreError(true); } finally { setRestoring(false); history.lock(false); }
   };
   return <ModelHistoryContext.Provider value={history}><section ref={dialog} className={`panel wide-panel model-viewer${editing ? ' model-viewer--editing' : ''}`} role={editing ? 'dialog' : undefined} aria-modal={editing || undefined} aria-labelledby="model-viewer-title" tabIndex={editing ? -1 : undefined}>
+    {editing&&<WorkspaceState key={workspaceKey} read={()=>({mode,animation,options,tab,light,background,inspectorOpen,inspectorWidth,inGame,statistics})}
+      load={v=>{
+        setMeshDirty(false);setPaintDirty(false);
+        setMode(v.mode);setAnimation(v.animation);setOptions(v.options);setTab(v.tab);setLight(v.light);setBackground(v.background);
+        setInspectorOpen(v.inspectorOpen??true);setInspectorWidth(v.inspectorWidth??null);
+        setInGame(v.inGame??true);setStatistics(!!v.statistics);
+      }}/>}
     <div data-editor-portal-host className="editor-portal-host" />
     <header className="model-viewer__header">
       <div className="model-viewer__header-status"><Box aria-hidden="true" size={22} />{editing ? <HeaderMemoryUsage /> : null}</div>
@@ -306,6 +333,9 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
         <h2 id="model-viewer-title">{t(editing ? 'modelEditor.title' : 'modelViewer.title')}</h2>
         {editing && modelName ? <p data-localization-ignore="true" title={modelName}>{modelName}</p> : null}
       </div>
+      {editing && <ModelProjects key={workspaceKey} dirty={dirty} scope={'model/'+paths.selectedGame+'/'+selected+'/'} history={history}
+        source={properties?JSON.stringify(properties.assets.map(a=>[a.id,a.sourceHash])):''}
+        disabled={disabled||restoring||pendingRestore||original}/>}
       {editing && <select className="mesh-mode" aria-label={t('mesh.workspace')} disabled={restoring || pendingRestore || original || paintDirty || disabled}
           value={meshActive ? mode : tab === 'animation' ? 'animation' : tab === 'materials' ? 'shading' : 'layout'}
           onChange={e => {
@@ -356,9 +386,14 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
         </aside>
          {editing && mode && <Suspense fallback={<p>{t('mesh.loading')}</p>}>
           <MeshStudio key={workspaceKey}
-            inspect={(next,frame)=>{
+            clips={viewer.info?.clips} variants={variants} switchVariant={!dirty?select:undefined}
+            inspect={(next,frame,name)=>{
+              if(name){
+                inspectFrame.current={name,frame:frame??0};
+                setAnimation(name);
+              }
               setMode(meshDirty?'paused':'');setTab(next);setInspectorOpen(true);
-              if(frame!==undefined&&viewer.info){
+              if(!name&&frame!==undefined&&viewer.info){
                 const time=frame/viewer.info.frameRate;
                 void viewer.playback('pause').then(()=>viewer.playback('seek',time));
               }
@@ -450,6 +485,9 @@ export default function ModelViewerSection({ paths, session, disabled, onStage, 
               data-dirty={(value === 'animation' && motionDirty) || (value === 'materials' && materialDirty) || (value === 'textures' && textureDirty) || undefined}
               aria-pressed={tab === value} onClick={() => setTab(value)}>{value === 'animation' ? t('motion.animate') : t(`modelWorkspace.${value}`)}</button>)}
           </nav> : null}
+          {editing && properties?.structures && <ModelResources key={workspaceKey} tab={tab} paths={paths} model={selected}
+            properties={properties} catalog={catalog} staged={[...stagedAssets,...savedMotions]} onStage={onStageAsset}
+            disabled={disabled || restoring || pendingRestore || original || dirty} />}
           {editing && <div hidden={tab !== 'animation'}>
             <div className="motion-editor"><MotionSequence key={workspaceKey} viewer={viewer} onAnimation={setAnimation} /></div>
             <MotionEditor key={workspaceKey} surface={studioTarget} show={setStudio} catalog={catalog} textures={textureChanges} paths={paths} model={selected} saved={savedMotions} assets={currentAssets} viewer={viewer}

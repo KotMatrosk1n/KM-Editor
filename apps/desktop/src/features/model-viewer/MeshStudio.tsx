@@ -1,30 +1,36 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { VariantColors, type Variant } from './VariantColors';
+import { Presets } from './ModelProjects';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { accessory, attach, extend, modify, type Modifier } from './meshTools';
 import type { Mesh } from 'three';
 import { ChevronDown, Undo2, Redo2, Scan, Box, Check, Download, Upload } from 'lucide-react';
 import type { ProjectPaths } from '../../bridge/contracts';
 import { useLocalization } from '../../localization';
+import { useProjectSection } from './ModelEditHistory';
 import { conform, fitParts } from './meshProjection';
 import { materialImage, previewImage, surface } from './meshMaterials';
 import { type ModelProperties, loadTextureSample, loadTextureImage, loadModelTextures, type AssetChange, type ModelTexture, type TextureChange } from './modelTextureBridge';
 import { analyzeGround } from './groundAnalysis';
-import { adjust, collectPaintChanges, projectStroke } from './surfacePaint';
+import { bakeSurface, adjust, collectPaintChanges, projectStroke } from './surfacePaint';
 import { blankLayer } from './motion';
 import { download, loadRig, readSheet } from './motionBridge';
 import { MeshLayers } from './MeshLayers';
 import { MeshViewport, type Pick } from './MeshViewport';
-import { transferLevels } from './meshLevels';
-import { diff, islands, label, loadMesh, readNative, writeNative, meshSchema, issues, resume, span, topology, transform, unwrap, recalculate, xyz,
-  type MeshFile, type Shape, type Part } from './mesh';
-import { bakePose, matchParts, sourceParts, exportMesh, importMesh, pixels, replacePart, textureFor } from './meshExchange';
-import { dds, layout, Painting, png, readLayer, type PaintSettings } from './meshPaint';
+import { generateLevels, transferLevels } from './meshLevels';
+import { diff, verifyMesh, meshChanges, islands, label, loadMesh, readNative, writeNative, meshSchema, issues, resume, span, topology, transform, unwrap, recalculate, xyz,
+  compact, type MeshFile, type Shape, type Part } from './mesh';
+import { bakeRig, bakePose, matchParts, sourceParts, exportMesh, importMesh, pixels, replacePart, textureFor } from './meshExchange';
+import { captureProjection, restoreProjection, dds, layout, Painting, png, readLayer, type PaintSettings } from './meshPaint';
 import { bind, sculpt, inspectUv } from './meshBrush';
 
 type Props = {
-  inspect?:(tab:'animation'|'materials'|'textures',frame?:number)=>void;
+  inspect?:(tab:'animation'|'materials'|'textures',frame?:number,name?:string)=>void;
+  clips?:string[];variants?:Variant[];
+  switchVariant?:(id:string)=>void;
   regular?:string; paths:ProjectPaths; properties:ModelProperties|null; model:string; mode:string; clip?:string; textures:TextureChange[]; assets:AssetChange[];
   disabled:boolean; blocked:boolean; onDirty:(d:boolean)=>void; onPaint:(d:boolean)=>void;
-  onAsset:(id:string,c:AssetChange|AssetChange[])=>Promise<boolean>; onStage:(id:string,c:TextureChange|TextureChange[])=>Promise<boolean>;
+  onAsset:(id:string,c:AssetChange|AssetChange[],restore?:boolean,textures?:TextureChange[])=>Promise<boolean>; onStage:(id:string,c:TextureChange|TextureChange[])=>Promise<boolean>;
 };
 const leaf = (id:string) => id.split('/').at(-1)!;
 const buttons = ['vertex','edge','face','island'];
@@ -33,6 +39,7 @@ export default function MeshStudio(props: Props) {
   const [data,setData] = useState<{files:MeshFile[];textures:ModelTexture[]}>();
   const [error,setError] = useState(false);
   const [lod,setLod] = useState(0);
+  useProjectSection('lod',()=>lod,setLod);
   useEffect(()=>{
     let live=true;
     Promise.all([loadMesh(props.paths,props.model),loadModelTextures(props.paths,props.model)])
@@ -43,13 +50,15 @@ export default function MeshStudio(props: Props) {
   return <Editor key={lod} {...props} data={data} lod={lod} setLod={setLod}/>;
 }
 type EditorProps = Props & {data:{files:MeshFile[];textures:ModelTexture[]};lod:number;setLod:(n:number)=>void};
-function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,assets,clip,textures,disabled,blocked,onDirty,onPaint,onStage,onAsset}:EditorProps) {
+function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mode,paths,model,properties,assets,clip,textures,disabled,blocked,onDirty,onPaint,onStage,onAsset}:EditorProps) {
   const {t}=useLocalization();
   const tr=(k:string)=>t('mesh.'+k);
   const base=data.files[lod];
-  const saved=assets.find(a=>a.asset===base.id)?.geometry;
+  const [packageDraft,setPackageDraft]=useState<{assets:AssetChange[];textures:TextureChange[]}>();
+  const saved=assets.find(a=>a.asset===base.id)?.geometry??assets.find(a=>a.asset===base.descriptor?.id)?.geometry;
   const initial=useMemo(()=>{try{return resume(base,saved);}catch{return null;}},[base,saved]);
   const [sync,setSync]=useState(false);
+  const [generate,setGenerate]=useState(false);
   const [draft,setDraft]=useState<MeshFile>();
   const file=draft??initial??base;
   const back=useRef<MeshFile[]>([]),forward=useRef<MeshFile[]>([]),stroke=useRef<MeshFile|null>(null);
@@ -58,7 +67,19 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
   const [status,setStatus]=useState(''),[busy,setBusy]=useState(false);
   const [selection,setSelection]=useState('face'),[axis,setAxis]=useState(0),[amount,setAmount]=useState(.05);
   const [tool,setTool]=useState('move'),[radius,setRadius]=useState(0),[size,setSize]=useState(10);
-  const [strength,setStrength]=useState(35),[mirror,setMirror]=useState(false),[smooth,setSmooth]=useState(false);
+  const [strength,setStrength]=useState(35),[mirror,setMirror]=useState(false),[sculptKind,setSculptKind]=useState('inflate');
+  const [power,setPower]=useState(2),[protect,setProtect]=useState(false);
+  const previousPoint=useRef<Pick['point']|undefined>(undefined);
+  const [gizmo,setGizmo]=useState(false),[local,setLocal]=useState(false),[snap,setSnap]=useState(0);
+  const [stack,setStack]=useState<Modifier[]>([]);
+  const preview=useMemo(()=>{
+    if(!stack.length||mode!=='modeling')return;
+    try{
+      const shapes=[...file.shapes];
+      shapes[shape]=modify(s,part,stack);
+      return {...file,shapes};
+    }catch{return null;}
+  },[file,shape,s,part,stack,mode]);
   const [wire,setWire]=useState(false),[isolate,setIsolate]=useState(false),[original,setOriginal]=useState(false);
   const [channel,setChannel]=useState(6),[flat,setFlat]=useState(false);
   const [bone,setBone]=useState(()=>file.joints.find(i=>i>=0)??0),[angle,setAngle]=useState(0);
@@ -79,6 +100,8 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
   const tex=data.textures.find(a=>a.id===textureId)??textureFor(data.textures,p.material);
   const [projection,setProjection]=useState<Map<string,Painting>>();
   const [stamp,setStamp]=useState<HTMLCanvasElement>();
+  const [bakeMap,setBakeMap]=useState('normal'),[destination,setDestination]=useState(-1);
+  const [readChannel,setReadChannel]=useState(-1);
   const [hsl,setHsl]=useState([0,0,0]);
   const group=useRef({undo:[] as Painting[][],redo:[] as Painting[][],dirty:new Set<Painting>()});
   const paints=paint&&projection?.get(p.material)===paint?projection:undefined;
@@ -86,6 +109,33 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
     setProjection(undefined);setStamp(undefined);
     group.current={undo:[],redo:[],dirty:new Set()};
   }},[paint]);
+  useProjectSection('mesh/'+lod,()=>({
+    draft,shape,part,selected,brush,key,stack,sculptKind,power,protect,packageDraft,textureId,changed,channel,flat,
+    sync,generate,mirror,radius,size,strength,local,snap,gizmo,bone,angle,selection,axis,amount,tool,
+    bakeMap,destination,readChannel,hsl,weights,
+    paint:paint?.snapshot(),projected:paints&&paint?captureProjection(paints,paint):undefined,
+    dirtyImages:[...new Set([...group.current.dirty,...group.current.undo.flat()].map(a=>a.texture.id))]
+  }),v=>{
+    setSync(!!v.sync);setGenerate(!!v.generate);setMirror(!!v.mirror);setRadius(v.radius??0);
+    setSize(v.size??10);setStrength(v.strength??35);setLocal(!!v.local);setSnap(v.snap??0);setGizmo(!!v.gizmo);
+    setBone(v.bone??0);setAngle(v.angle??0);setSelection(v.selection??'face');setAxis(v.axis??0);
+    setAmount(v.amount??.05);setTool(v.tool??'move');setWeights(!!v.weights);
+    setBakeMap(v.bakeMap??'normal');setDestination(v.destination??-1);setReadChannel(v.readChannel??-1);
+    setHsl(v.hsl??[0,0,0]);
+    setStack(v.stack??[]);setSculptKind(v.sculptKind??"inflate");setProtect(!!v.protect);setPower(v.power??2);
+    setDraft(v.draft);setShape(v.shape);setPart(v.part);setSelected(v.selected);setBrush(v.brush);setKey(v.key);
+    setPackageDraft(v.packageDraft);setTextureId(v.textureId);setChanged(v.changed);setChannel(v.channel);setFlat(v.flat);
+    const restored=v.paint&&Painting.restore(v.paint);
+    setPaint(restored);
+    const projected=v.projected&&restored?restoreProjection(v.projected,restored):undefined;
+    setProjection(projected);
+    const dirty=[...projected?.values()??[]].filter(a=>v.dirtyImages?.includes(a.texture.id)??v.changed);
+    group.current={dirty:new Set(dirty),undo:[],redo:[]};
+    onDirty(!!v.draft||!!v.stack?.length);
+    onPaint(v.changed);
+    back.current=[];forward.current=[];
+  },useMemo(()=>draft||changed||stack.length?{draft,revision,stack,sync,generate}:undefined,
+    [draft,revision,changed,stack,sync,generate]));
   const colorMap=(a:ModelTexture)=>/_(alb|col|lyc|albedo|diffuse)(?:[._]|$)/i.test(a.id);
   const joint=file.joints.indexOf(bone);
   const pose=useMemo(()=>new Map<number,number>(angle&&(rigging||expression)?[[bone,angle]]:[]),[angle,bone,rigging,expression]);
@@ -110,13 +160,13 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
       if(painting&&paints?.has(material)){result.set(material,paints.get(material)!.image);continue;}
       if(painting && p.material===material && tex) {
         const preview=images.find(t=>t.id===tex.id)??tex;
-        result.set(material,paint?.texture===tex?paint.image:pixels(preview.thumbnailWidth,preview.thumbnailHeight,preview.pixels));
+        result.set(material,paint?.texture.id===tex.id?paint.image:pixels(preview.thumbnailWidth,preview.thumbnailHeight,preview.pixels));
       } else if(recipe.base) {
         result.set(material,previewImage(recipe)!);
       }
     }
     return result;
-  },[base,paint,paints,tex,p.material,painting,data.textures,file.shapes.length,samples,properties,assets]);
+  },[base,paint,paints,tex,p.material,painting,data.textures,file.shapes.map(a=>a.parts.map(p=>p.material).join("/")).join("|"),samples,properties,assets]);
   const report=useMemo(()=>mode==='validation'?issues(file,base):[],[file,base,mode]);
   const selectionIds=useMemo(()=>Array.from(new Set(p.indices)),[p]);
   const measure=useMemo(()=>span(s.vertices),[s]);
@@ -124,14 +174,14 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
   const locked=busy||disabled||!initial;
   const partList=file.shapes.flatMap((a,i)=>a.parts.map((b,j)=>({id:i+'/'+j,name:label(a)+' / '+b.material+(a.parts.length>1?' '+(j+1):'')})));
   const showOriginal=original && !!initial;
-  const visible=showOriginal?initial!:file;
-  useEffect(()=>onDirty(!!draft),[draft,onDirty]);
+  const visible=showOriginal?initial!:preview??file;
+  useEffect(()=>onDirty(!!draft||!!stack.length),[draft,stack.length,onDirty]);
   useEffect(()=>onPaint(changed),[changed,onPaint]);
   useEffect(()=>{setOriginal(false);setStatus('');setAngle(0);},[mode]);
   useEffect(()=>{setRename(activeBone?.name??'');setParent(activeBone?.parent??-1);},[bone,activeBone?.name,activeBone?.parent]);
   useEffect(()=>{setUvChecks(undefined);},[s,p,slot]);
   function choose(i:number,j:number,ids:number[]=[]) {
-    setShape(i);setPart(j);setSelected(ids);setTextureId('');setChannel(6);setPaint(undefined);
+    setStack([]);setShape(i);setPart(j);setSelected(ids);setTextureId('');setChannel(6);setPaint(undefined);
   }
   async function run(action:()=>void|Promise<void>) {
     if(locked)return;
@@ -182,10 +232,10 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
   });
   function finish(){
     if(paint)paint.last=undefined;
-    stroke.current=null;
+    stroke.current=null;previousPoint.current=undefined;
   }
   function pick(hit:Pick) {
-    if(locked||original||pose.size)return;
+    if(locked||original||pose.size||preview)return;
     const a=file.shapes[hit.shape],b=a.parts[hit.part];
     if(painting){
       if(paints&&!hit.sample){
@@ -214,7 +264,9 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
         commit(stroke.current);
       }
       const target=stroke.current.shapes[shape];
-      sculpt(target,target.parts[part],hit.point,measure*size/100,strength/100,rigging?'weights':smooth?'smooth':'inflate',mirror,joint);
+      sculpt(target,target.parts[part],hit.point,measure*size/100,strength/100,rigging?'weights':sculptKind,mirror,joint,
+        !rigging&&protect?new Set(selected):undefined,rigging?2:power,hit.point.clone().sub(previousPoint.current??hit.point));
+      previousPoint.current=hit.point;
       setDraft({...stroke.current});return;
     }
     const distance=(i:number)=>isUv?Math.hypot(a.vertices[i][slot]-hit.uv.x,a.vertices[i][slot+1]-hit.uv.y):xyz(a.vertices[i]).distanceTo(hit.point);
@@ -268,17 +320,23 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
       if(!batch.length||!await onStage(model,batch.length===1?batch[0]:batch))throw Error();
       setChanged(false);setPaint(undefined);
     }else if(edits){
-      const current={asset:base.id,sourceHash:base.sourceHash,geometry:edits,changes:[]};
+      const current=meshChanges(base,edits,assets);
       const levels=linkedLevels();
-      if(!await onAsset(model,levels.length?[current,...levels]:current))throw Error();
-      setDraft(undefined);back.current=[];forward.current=[];
+      if(packageDraft){
+        const combined=new Map(packageDraft.assets.map(a=>[a.asset,a]));
+        for(const c of [...current,...levels])combined.set(c.asset,{...c,changes:combined.get(c.asset)?.changes??[]});
+        if(!await onAsset(model,[...combined.values()],false,packageDraft.textures))throw Error();
+        setPackageDraft(undefined);
+      }else if(!await onAsset(model,levels.length||current.length>1?[...current,...levels]:current[0]))throw Error();
+      setDraft(undefined);setGenerate(false);back.current=[];forward.current=[];
     }
     setStatus('staged');
   }
   const stem=leaf(base.id).replace(/\.[^.]+$/,'');
   const [checks,setChecks]=useState<{title:string;go?:()=>void}[]>([]);
-  useEffect(()=>setChecks([]),[file,assets,textures,clip,properties,sync]);
+  useEffect(()=>setChecks([]),[file,assets,textures,clip,properties,sync,generate]);
   function linkedLevels(){
+    if(generate)return generateLevels(file,data.files,assets);
     if(!sync||!draft)return [];
     if(!initial)throw Error('lod');
     const levels=transferLevels(base,initial,file,data.files,assets);
@@ -287,11 +345,50 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
   }
   function bundleChanges(){
     const levels=linkedLevels();
-    const changes=assets.filter(a=>a.asset!==base.id&&!levels.some(level=>level.asset===a.asset));
+    const descriptors=edits?meshChanges(base,edits,assets).slice(1):[];
+    const source=packageDraft?.assets??assets;
+    const changes=source.filter(a=>a.asset!==base.id&&![...descriptors,...levels].some(level=>level.asset===a.asset));
+    changes.push(...descriptors);
     changes.push(...levels);
-    const previous=assets.find(a=>a.asset===base.id);
-    if(edits || previous) changes.push({asset:base.id,sourceHash:base.sourceHash,changes:previous?.changes??[],geometry:edits??undefined});
+    const previous=source.find(a=>a.asset===base.id);
+    if(edits || previous) changes.push({asset:base.id,sourceHash:base.sourceHash,changes:previous?.changes??[],structure:previous?.structure,geometry:edits??undefined});
     return changes;
+  }
+  const scan=useRef(0);
+  const [progress,setProgress]=useState('');
+  useEffect(()=>()=>{scan.current++;},[file,assets,model,mode]);
+  async function review(all:boolean){
+    const id=++scan.current;
+    const stopped=()=>scan.current!==id;
+    const names=all?[...new Set(clips)]:variants?.map(v=>v.id)??[];
+    const results:typeof checks=[];
+    try{
+      for(const [i,name] of names.entries()){
+        if(stopped())return;
+        setProgress((i+1)+' / '+names.length);
+        try{
+          if(all){
+            const rig=await loadRig(paths,model,name);
+            const sheet=readSheet(assets.find(a=>a.asset===rig.id))??{layers:[],markers:[]};
+            const stats=await analyzeGround(rig,sheet,base,file,stopped);
+            if(!stats||stopped())return;
+            const key=(['added','slide','hover'] as const).slice().sort((a,b)=>stats[b].amount-stats[a].amount)[0];
+            const {amount,frame}=stats[key];
+            results.push({title:name+' · '+t('motion.ground.'+key)+' '+amount.toFixed(2)+'% · '+frame,
+              go:()=>inspect?.('animation',frame,name)});
+          }else{
+            const variant=variants![i];
+            const images=name===model?data.textures:await loadModelTextures(paths,name);
+            const shared=images.filter(a=>data.textures.some(b=>b.id===a.id)).length;
+            const label=[variant.formLabel,t('modelViewer.variant',{form:variant.form,gender:variant.gender}),
+              variant.shiny?t('modelViewer.shiny'):''].filter(Boolean).join(' · ');
+            results.push({title:label+' · '+tr('shared')+' '+shared+' / '+images.length,
+              go:name!==model&&switchVariant?()=>switchVariant(name):undefined});
+          }
+        }catch{results.push({title:name+' · '+tr('error')});}
+        if(!stopped())setChecks([...results]);
+      }
+    }finally{setProgress('');}
   }
   async function validate(){
     const results:typeof checks=[];
@@ -300,7 +397,7 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
     try{if(edits!==null)bundle=bundleChanges();}catch{add(t('tools.sync')+' · '+tr('error'));}
     for(const [i,a] of data.files.entries()){
       try{
-        const next=a===base?file:resume(a,(bundle??assets).find(v=>v.asset===a.id)?.geometry);
+        const next=a===base?file:resume(a,(bundle??assets).find(v=>v.asset===a.id)?.geometry??(bundle??assets).find(v=>v.asset===a.descriptor?.id)?.geometry);
         const count=issues(next,a).length;
         const invalid=next.joints.some(b=>b>=next.bones.length)||
           next.bones.some((bone,n)=>bone.parent< -1||bone.parent>=next.bones.length||bone.parent===n);
@@ -308,6 +405,8 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
           i!==lod&&!draft?()=>setLod(i):undefined);
       }catch{add(leaf(a.id)+' · '+tr('error'));}
     }
+    const memory=data.textures.reduce((sum,a)=>sum+a.width*a.height*4,0);
+    add(tr('estimate')+' · '+(memory/1048576).toFixed(1)+' MiB');
     const invalidImages=data.textures.filter(a=>{
       try{return atob(a.pixels).length!==a.thumbnailWidth*a.thumbnailHeight*4;}catch{return true;}
     });
@@ -339,15 +438,17 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
     }
     try{
       if(!bundle)throw Error();
-      const output=await writeNative(paths,model,base.id,true,bundle,textures);
+      const output=await writeNative(paths,model,base.id,true,bundle,packageDraft?.textures??textures);
       if(!output.size)throw Error();
+      const reopened=await readNative(paths,model,base,new File([output],'check.zip'));
+      verifyMesh(base,file,reopened);
       add(tr('bundle')+' ✓');
     }catch{add(tr('bundle')+' · '+tr('error'));}
     setChecks(results);
   }
   async function native(bundle:boolean) {
     const changes=bundleChanges();
-    download(bundle?stem+'.zip':leaf(base.id),await writeNative(paths,model,base.id,bundle,changes,textures));
+    download(bundle?stem+'.zip':leaf(base.id),await writeNative(paths,model,base.id,bundle,changes,packageDraft?.textures??textures));
   }
   async function output(){
     const out=structuredClone(file);
@@ -369,6 +470,15 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
     const animation=rig?{rig,sheet:readSheet(assets.find(a=>a.asset===rig.id))??{markers:[],layers:[blankLayer('Base')]}}:undefined;
     download(stem+(single?'_'+p.material:'')+'.'+format,await exportMesh(out,format,images,animation,key&&single?{...key,shapes:[key.shapes[shape]]}:key));
   }
+  const surfaceMaps=['meshOcclusion','meshCurvature','objectNormals'];
+  function mapImage(paint:Painting){
+    return surfaceMaps.includes(bakeMap)?bakeSurface(file,p.material,slot,paint.channelImage(destination),bakeMap)
+      :adjust(paint.channelImage(readChannel),0,0,0,bakeMap);
+  }
+  function channels(k:string,value:number,set:(value:number)=>void){
+    return <label>{tr(k)}<select value={value} onChange={e=>set(+e.target.value)}>
+      {['RGB','R','G','B','A'].map((v,i)=><option key={v} value={i-1}>{v}</option>)}</select></label>;
+  }
   function option(k:string,active:boolean,change:(v:boolean)=>void){
     return <button type="button" aria-pressed={active} onClick={()=>change(!active)}>{tr(k)}</button>;
   }
@@ -389,7 +499,7 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
   const brushes=<>
     {slider('radius',size,setSize,1,60)}
     {slider('strength',strength,setStrength,-100)}
-    <div className="mesh-row">{option('mirror',mirror,setMirror)}{!rigging&&option('smooth',smooth,setSmooth)}</div>
+    <div className="mesh-row">{option('mirror',mirror,setMirror)}{!rigging&&option('protect',protect,setProtect)}</div>
   </>;
   const boneList=file.bones.map((b,i)=><option key={i} value={i}>{b.name}</option>);
   const controls=painting?paints?group.current.undo.length:paint?.history.length:back.current.length;
@@ -401,26 +511,33 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
       <i/>{option('wire',wire,setWire)}{option('isolate',isolate,setIsolate)}
       {!painting&&option('original',original,setOriginal)}
       <span className="mesh-space"/>
-      {!painting&&data.files.length>1&&<label><input type="checkbox" checked={sync} onChange={e=>setSync(e.target.checked)}/>{t('tools.sync')}</label>}
+      {!painting&&data.files.length>1&&<label><input type="checkbox" checked={sync} disabled={generate} onChange={e=>setSync(e.target.checked)}/>{t('tools.sync')}</label>}
       {data.files.length>1&&<select aria-label={tr('file')} disabled={!!draft||changed||locked} value={lod} onChange={e=>setLod(+e.target.value)}>
         {data.files.map((f,i)=><option key={i} value={i}>{leaf(f.id)}</option>)}</select>}
       <button type="button" disabled={locked||!(painting?paint:draft)} onClick={()=>{
         if(painting){setPaint(undefined);setChanged(false);}
-        else {setDraft(undefined);choose(0,0);setBone(0);setKey(undefined);back.current=[];forward.current=[];}
+        else {setPackageDraft(undefined);setDraft(undefined);setGenerate(false);setSync(false);choose(0,0);setBone(0);setKey(undefined);back.current=[];forward.current=[];}
         setStatus('');setOriginal(false);
       }}>{tr('reset')}</button>
-      <button type="button" className="primary-button" disabled={locked||(painting?(!changed||blocked):(!draft||!edits||edits.length>12000000))}
+      <button type="button" className="primary-button" disabled={locked||(!painting&&!!stack.length)||(painting?(!changed||blocked):(!draft||!edits||edits.length>12000000))}
         onClick={()=>void run(save)}><Check size={15}/>{tr(painting?'stagePaint':'stage')}</button>
     </div>
+    {mode!=='modeling'&&mode!=='paused'&&!!stack.length&&<button type="button" onClick={()=>setStack([])}>{tr('removeModifier')} · {stack.length}</button>}
     {mode!=='paused'&&<MeshViewport file={visible} shape={visible.shapes[shape]?shape:0} part={visible.shapes[shape]?.parts[part]?part:0}
       mode={mode} joint={joint} selected={original||painting||rigging||mode==='sculpt'?[]:selected} maps={maps} wire={wire} isolate={isolate}
+      region={!locked&&!original&&!preview&&(mode==='modeling'||isUv||expression)&&['box','circle','lasso'].includes(selection)?selection:undefined}
+      selectRegion={(ids,add)=>setSelected(add?[...new Set([...selected,...ids])]:ids)}
+      gizmo={mode==='modeling'&&gizmo&&!locked&&!preview&&tool!=='mirror'?tool:undefined} local={local} snap={snap}
+      transform={matrix=>edit(a=>{for(const i of selected)xyz(a.vertices[i]).applyMatrix4(matrix).toArray(a.vertices[i]);recalculate(a);})}
       uv={isUv||painting&&flat} slot={slot} pose={pose} onPick={pick} onFinish={finish} revision={revision}/>}
+    {progress&&<button type="button" onClick={()=>{scan.current++;}}>{tr('stopScan')} · {progress}</button>}
     <fieldset className="mesh-panel" disabled={locked||original}>
       <h3><Box size={16}/>{tr(mode)}<ChevronDown size={14}/></h3>
       <select className="mesh-part" disabled={changed} aria-label={tr('part')} value={shape+'/'+part} onChange={e=>{
         const [i,j]=e.target.value.split('/').map(Number);choose(i,j);
       }}>{partList.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <div className="mesh-numbers"><span>{selectionIds.length} {tr('vertices')}</span><span>{p.indices.length/3} {tr('faces')}</span></div>
+      {packageDraft&&<p role="status">{tr('bundle')} · {packageDraft.assets.length} + {packageDraft.textures.length} {t('modelWorkspace.textures')}</p>}
       {!painting&&edits===null&&<p className="mesh-warning">{tr('projectOnly')}</p>}
       {edits&&edits.length>12000000&&<p className="mesh-warning">{tr('sizeError')}</p>}
       {(busy||status||!initial)&&<p role="status">{tr(!initial?'error':busy?'loading':status)}</p>}
@@ -428,6 +545,10 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
       {(mode==='modeling'||isUv||expression)&&<>
         <h4>{tr('selection')} · {selected.length}</h4>
         {options(buttons,selection,setSelection)}
+        {options(['box','circle','lasso'],selection,setSelection)}
+        <div className="mesh-row">{['grow','shrink','edgeLoop'].map(k=>
+          <button type="button" key={k} disabled={!selected.length||k==='edgeLoop'&&selected.length!==2}
+            onClick={()=>setSelected(extend(s,p,selected,k))}>{tr(k)}</button>)}</div>
         <div className="mesh-row">
           <button type="button" onClick={()=>setSelected(selectionIds)}>{tr('all')}</button>
           <button type="button" onClick={()=>setSelected([])}>{tr('none')}</button>
@@ -442,13 +563,45 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
         <div className="mesh-row">
           {[...(isUv?'UV':'XYZ')].map((k,i)=><button type="button" key={k} aria-pressed={axis===i} onClick={()=>setAxis(i)}>{k}</button>)}
         </div>
+        {mode==='modeling'&&tool!=='mirror'&&<>
+          <div className="mesh-row">{option('gizmo',gizmo,setGizmo)}{gizmo&&option('local',local,setLocal)}</div>
+          {gizmo&&number('snap',snap,setSnap,0)}
+        </>}
         {number('value',amount,setAmount)}
         {slider('falloff',radius,setRadius)}
         <button type="button" className="mesh-apply" disabled={!selected.length||isUv&&!s.slots.includes(slot)}
           onClick={()=>edit(a=>transform(a,selected,isUv?slot:0,tool,isUv?axis%2:axis,amount,radius*(isUv?1:measure)/100))}>{tr('apply')}</button>
         {mode==='modeling'&&<>
+          <Presets kind="accessories" label={tr('accessories')} disabled={locked||!!stack.length}
+            read={()=>accessory(s,p,selected)} apply={item=>edit((a,b,f)=>{
+              const ids=attach(f,a,b,item);
+              choose(shape,a.parts.length-1,ids);
+            })}/>
+          <details><summary>{tr('modifiers')} · {stack.length}</summary>
+            <div className="mesh-row">{['mirror','smooth','subdivide','shrinkwrap'].map(kind=>
+              <button type="button" key={kind} disabled={stack.length>=8} onClick={()=>setStack([...stack,{kind,axis,value:kind==='mirror'?0:50}])}>{tr(kind)}</button>)}</div>
+            {stack.map((item,i)=><div key={i}>
+              <div className="mesh-row"><span>{i+1} · {tr(item.kind)} {item.kind==='mirror'?'XYZ'[item.axis]:''}</span>
+              <button type="button" onClick={()=>setStack(stack.filter((_,n)=>n!==i))}>{tr('removeModifier')}</button></div>
+              {item.kind!=='subdivide'&&number('value',item.value,value=>setStack(stack.map((a,n)=>n===i?{...a,value}:a)),item.kind==='mirror'?-10000:1,item.kind==='mirror'?10000:100)}
+            </div>)}
+            {preview===null&&<p role="alert">{tr('error')}</p>}
+            {!!stack.length&&<div className="mesh-row"><button type="button" disabled={!preview} onClick={()=>{if(preview){commit(preview);setStack([]);setSelected([]);}}}>{tr('apply')}</button>
+              <button type="button" onClick={()=>setStack([])}>{tr('reset')}</button></div>}
+          </details>
           <h4>{tr('topology')}</h4>
-          <div className="mesh-row">{['extrude','merge','subdivide','separate','reduce'].map(k=>
+          <label>{t('modelEditor.material')}
+            <select value={p.material} disabled={!!stack.length} onChange={e=>{
+              const name=e.target.value;
+              edit((_,part)=>{part.material=name;setTextureId('');});
+            }}>
+              {[...new Set([...(base.availableMaterials??[]),...base.shapes.flatMap(a=>a.parts.map(b=>b.material))])].map(name=>
+                <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          {s.parts.length>1&&<button type="button" disabled={!!stack.length}
+            onClick={()=>edit(a=>{a.parts.splice(part,1);compact(a);choose(shape,0);},true)}>{tr('removePart')}</button>}
+          <div className="mesh-row">{['extrude','merge','subdivide','separate','reduce','delete'].map(k=>
             <button type="button" key={k} disabled={selected.length<2} onClick={()=>edit((a,b)=>topology(a,b,selected,k,amount),true)}>{tr(k)}</button>)}</div>
         </>}
         {isUv&&<>
@@ -464,7 +617,13 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
             <Download size={14}/>{tr('layoutPng')}</button>
         </>}
       </>}
-      {mode==='sculpt'&&<><h4>{tr('brush')}</h4>{brushes}<p>{tr('sculptHint')}</p></>}
+      {mode==='sculpt'&&<><h4>{tr('brush')}</h4>{options(['inflate','smooth','grab'],sculptKind,setSculptKind)}
+        {options(['flatten','pinch','crease'],sculptKind,setSculptKind)}
+        <Presets kind="sculpt" label={tr('presets')} disabled={locked}
+          read={()=>({size,strength,mirror,sculptKind,power})} apply={v=>{
+            setSize(v.size);setStrength(v.strength);setMirror(v.mirror);setSculptKind(v.sculptKind);setPower(v.power);
+          }}/>
+        {brushes}{slider('falloff',power,setPower,1,6)}<small>{selected.length} · {tr('protect')}</small><p>{tr('sculptHint')}</p></>}
       {(rigging||expression)&&activeBone&&<>
         <h4>{tr('bone')}</h4>
         <select className="mesh-bone" aria-label={tr('bone')} value={bone} onChange={e=>{setBone(+e.target.value);setAngle(0);}}>{boneList}</select>
@@ -476,7 +635,7 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
           <h4>{tr('weights')}</h4>
           {joint>=0&&s.slots.includes(8)?<>
             {brushes}
-            <div className="mesh-row">{['normalize','auto','mirror'].map(k=><button type="button" key={k}
+            <div className="mesh-row">{['normalize','auto','segments','mirror'].map(k=><button type="button" key={k}
               onClick={()=>edit((a,_,f)=>bind(f,a,selectionIds,k,joint))}>{tr(k==='mirror'?'mirrorWeights':k)}</button>)}</div>
           </>:<p>{tr('rigid')}</p>}
         </>}
@@ -495,6 +654,14 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
         </>}
         <details><summary>{tr('skeleton')}</summary>
           <p>{tr('projectOnly')}</p>
+          {edits === null && <details><summary>{tr('bakeRig')}</summary>
+            <small>{tr('bakeRigHelp')}</small>
+            <button type="button" onClick={() => edit((_, __, f) => {
+              bakeRig(base, f);
+              if (diff(base, f) === null) throw Error('joint');
+              setBone(0);
+            })}>{tr('bakeRig')}</button>
+          </details>}
           <input aria-label={tr('name')} value={rename} maxLength={64} onChange={e=>setRename(e.target.value)}/>
           <label>{tr('parent')}<select value={parent} onChange={e=>setParent(+e.target.value)}><option value={-1}>/</option>{boneList.slice(0,bone)}</select></label>
           {number('value',amount,setAmount)}
@@ -545,6 +712,7 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
               {!changed&&<button type="button" onClick={()=>setProjection(undefined)}>{tr('brush')}</button>}</div>
             </>}
           </details>}
+          {!paints&&<Presets kind="brushes" label={tr('presets')} disabled={locked} read={()=>brush} apply={v=>setBrush(v)}/>}
           {paints?options(['brush','eraser'],brush.brush,v=>setBrush({...brush,brush:v})):options(['brush','pencil','eraser','fill','gradient','clone'],brush.brush,v=>setBrush({...brush,brush:v}))}
           <div className="mesh-row">{(['color','second'] as const).map(k=><input key={k} type="color" aria-label={tr(k)} value={brush[k]} onChange={e=>setBrush({...brush,[k]:e.target.value})}/>)}</div>
           {slider('width',brush.width,v=>setBrush({...brush,width:v}),1,256)}
@@ -559,10 +727,35 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
               <button type="button" onClick={()=>void run(()=>applyColor(paint))}>+ HSL</button>
               {regular&&<button type="button" onClick={()=>void run(()=>applyColor(paint,regular))}>{t('tools.regular')}</button>}
             </fieldset>
+            {variants && variants.length > 1 && !changed && <VariantColors key={p.material + tex.id}
+              paths={paths} variants={variants} material={p.material} hsl={hsl} run={run}
+              stage={async batch=>{
+                if(!await onStage(model,batch))throw Error();
+                if(batch.some(c=>c.texture===tex.id))setPaint(undefined);
+              }}/>}
             <div className="mesh-row">{['normal','roughness'].map(k=><button type="button" key={k}
               onClick={()=>void run(async()=>download(leaf(tex.id)+'_'+k+'.png',await png(adjust(paint.image,0,0,0,k))))}>
               <Download size={14}/>{t('tools.'+k)} PNG</button>)}</div>
           </details>}
+          <details><summary>{tr('maps')}</summary>
+            {!surfaceMaps.includes(bakeMap)&&channels('sourceChannel',readChannel,setReadChannel)}
+            <select aria-label={tr('maps')} value={bakeMap} onChange={e=>setBakeMap(e.target.value)}>
+              {['normal','roughness','metallic','emission','opacity','threshold','curvature','occlusion',...surfaceMaps,'checker','stripes','grain'].map(k=>
+                <option key={k} value={k}>{['normal','roughness'].includes(k)?t('tools.'+k):tr(k)}</option>)}
+            </select>
+            {channels('destination',destination,setDestination)}
+            <small>{tr(surfaceMaps.includes(bakeMap)?'surfaceHint':'mapHint')}</small>
+            <div className="mesh-row"><button type="button" onClick={()=>void run(()=>{
+              paint.channel(mapImage(paint),destination);
+              setRevision(r=>r+1);setChanged(true);
+            })}>{tr('apply')}</button>
+            <button type="button" onClick={()=>void run(async()=>download(leaf(tex.id)+'_'+bakeMap+'.png',
+              await png(mapImage(paint))))}><Download size={14}/> PNG</button>
+            {input('import','.png,.dds',async f=>{
+              const image=await readLayer(f,paint.image.width,paint.image.height);
+              paint.channel(image,destination);setRevision(r=>r+1);setChanged(true);
+            })}</div>
+          </details>
           <h4>{tr('layers')}</h4>
           <div className="mesh-row">{paint.layers.map((_,i)=><button type="button" key={i} aria-pressed={i===paint.index}
             onClick={()=>{paint.index=i;setRevision(v=>v+1);}}>{i+1}</button>)}
@@ -582,7 +775,8 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
         <h4>{tr('native')}</h4>
         <div className="mesh-row">
           {input('importNative','.zip,'+base.id.slice(base.id.lastIndexOf('.')),async f=>{
-            const next=await readNative(paths,model,base,f);
+            setPackageDraft(undefined);
+            const next=await readNative(paths,model,base,f,(assets,textures)=>setPackageDraft({assets,textures}));
             commit(next);choose(0,0);setBone(0);
           })}
           <button type="button" disabled={edits===null} onClick={()=>void run(()=>native(false))}><Download size={14}/>{tr('file')}</button>
@@ -656,7 +850,15 @@ function Editor({data,regular,inspect,lod,setLod,mode,paths,model,properties,ass
         <button type="button" disabled={format==='fbx'&&!clip} onClick={()=>void run(output)}><Download size={14}/>{tr('export')}</button>
       </>}
       {mode==='validation'&&<>
+        {lod===0&&data.files.length>1&&<label><input type="checkbox" checked={generate} onChange={e=>{
+          setGenerate(e.target.checked);setSync(false);
+          if(e.target.checked&&!draft)commit(structuredClone(file));
+        }}/>{tr('generate')}</label>}
         <button type="button" disabled={locked} onClick={()=>void run(validate)}>{t('tools.verify')}</button>
+        <div className="mesh-row">
+          {!!clips?.length&&<button type="button" onClick={()=>void run(()=>review(true))}>{tr('allClips')}</button>}
+          {(variants?.length??0)>1&&<button type="button" onClick={()=>void run(()=>review(false))}>{tr('variants')}</button>}
+        </div>
         {checks.map(({title,go},i)=>go?<button key={i} type="button" disabled={locked} onClick={go}>{title}</button>:<small key={i}>{title}</small>)}
         <h4><Scan size={14}/>{tr('validation')} · {report.length}</h4>
         {!report.length&&<p>{tr('clear')}</p>}
