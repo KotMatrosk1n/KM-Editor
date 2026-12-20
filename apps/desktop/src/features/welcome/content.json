@@ -2,6 +2,269 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.7",
+      "summary": {
+        "en": "KM Editor 2.7.7 adds local Mystery Gifts in Legends Z-A, repairs for restored pokemon in Sword and Shield, and new ways to edit moves, models, and animations across all six games.",
+        "de": "KM Editor 2.7.7 bringt lokale Geheimgeschenke für Legenden Z-A, Reparaturen für wiederhergestellte pokemon in Schwert und Schild sowie neue Werkzeuge für Attacken, Modelle und Animationen in allen sechs Spielen.",
+        "es": "KM Editor 2.7.7 añade regalos misteriosos locales en Leyendas Z-A, reparaciones para los pokemon restaurados en Espada y Escudo y nuevas herramientas para editar movimientos, modelos y animaciones en los seis juegos.",
+        "fr": "KM Editor 2.7.7 ajoute les Cadeaux Mystère locaux dans Légendes Z-A, des réparations pour les pokemon restaurés dans Épée et Bouclier et de nouveaux outils pour les capacités, les modèles et les animations des six jeux.",
+        "ru": "В KM Editor 2.7.7 появились локальные таинственные подарки в Legends Z-A, исправления для восстановленных покемонов в Sword и Shield и новые инструменты для работы с приёмами, моделями и анимациями во всех шести играх.",
+        "uk": "У KM Editor 2.7.7 з’явилися локальні таємні подарунки в Legends Z-A, виправлення для відновлених покемонів у Sword і Shield та нові засоби редагування прийомів, моделей і анімацій в усіх шести іграх.",
+        "zh": "KM Editor 2.7.7 在《传说 Z-A》中加入了本地神秘礼物功能，在《剑／盾》中可修复已还原的宝可梦，并为全部六款游戏带来了新的招式、模型和动画编辑工具。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Sword and Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑与盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "The restoration list now shows sprites alongside numbers and names. Use Check Integrity to fix wild encounter collisions and adjust quiet cries for restored pokemon.",
+                "de": "Die Liste zeigt jetzt Sprites neben Nummern und Namen. Die Integritätsprüfung behebt Kollisionsprobleme bei wilden Begegnungen und hebt zu leise Rufe wiederhergestellter pokemon an.",
+                "es": "La lista de restauración muestra los sprites junto a los números y nombres. Usa Comprobar integridad para corregir las colisiones en encuentros salvajes y subir el volumen de los gritos de los pokemon restaurados.",
+                "fr": "La liste de restauration affiche les sprites à côté des numéros et des noms. La vérification de l’intégrité corrige les collisions lors des rencontres sauvages et augmente le volume des cris trop faibles des pokemon restaurés.",
+                "ru": "В списке восстановления рядом с номерами и именами появились спрайты. Проверка целостности исправляет столкновения с дикими покемонами и усиливает слишком тихие крики восстановленных покемонов.",
+                "uk": "У списку відновлення поряд із номерами та іменами з’явилися спрайти. Перевірка цілісності виправляє зіткнення з дикими покемонами й підсилює надто тихі крики відновлених покемонів.",
+                "zh": "还原列表会在编号和名称旁显示精灵图。使用完整性检查可修复野外遭遇的碰撞问题，并调高已还原宝可梦过低的叫声音量。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Item evolutions now respect the minimum level you set. Use Check Integrity to add the fix to an existing project.",
+                "de": "Entwicklungen mit Items berücksichtigen das eingestellte Mindestlevel. Über die Integritätsprüfung kannst du die Korrektur auf bestehende Projekte anwenden.",
+                "es": "Las evoluciones con objetos respetan el nivel mínimo que elijas. Usa Comprobar integridad para aplicar la corrección a un proyecto existente.",
+                "fr": "Les évolutions par objet respectent le niveau minimum choisi. Utilisez la vérification de l’intégrité pour corriger un projet existant.",
+                "ru": "При эволюции с помощью предмета учитывается заданный минимальный уровень. Чтобы применить исправление в существующем проекте, запустите проверку целостности.",
+                "uk": "Еволюція за допомогою предмета враховує заданий мінімальний рівень. Щоб застосувати виправлення до наявного проєкту, запустіть перевірку цілісності.",
+                "zh": "使用道具进化时会检查设定的最低等级。已有项目可以通过完整性检查应用此修复。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Accept Current Files refreshes tracking for compatible restoration files without changing them. Sync Learnset now copies staged moves from the correct base form to a restored Mega.",
+                "de": "Mit „Aktuelle Dateien übernehmen“ erfasst du kompatible Wiederherstellungsdateien neu, ohne sie zu ändern. Beim Synchronisieren der Lernliste erhält eine wiederhergestellte Megaform auch die vorgemerkten Attacken der richtigen Grundform.",
+                "es": "Aceptar archivos actuales actualiza el registro de archivos de restauración compatibles sin modificarlos. Al sincronizar los movimientos de una forma Mega restaurada, se incluyen los cambios preparados para la forma base correcta.",
+                "fr": "Accepter les fichiers actuels actualise le suivi des fichiers de restauration compatibles sans les modifier. La synchronisation des capacités d’une forme Méga restaurée inclut les modifications préparées pour la bonne forme de base.",
+                "ru": "Можно обновить сведения о совместимых файлах восстановления, не меняя сами файлы. При синхронизации приёмов восстановленная мегаформа получает и подготовленные изменения нужной базовой формы.",
+                "uk": "Можна оновити відомості про сумісні файли відновлення, не змінюючи самі файли. Під час синхронізації прийомів відновлена мегаформа отримує й підготовлені зміни відповідної базової форми.",
+                "zh": "“接受当前文件”可更新兼容还原文件的跟踪记录，文件本身保持不变。同步招式表时，已还原的超级进化形态会从正确的基础形态复制招式，包括已暂存的更改。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Hop and Leon now use your replacement starter’s name in more scenes, including the conversation after the first battle.",
+                "de": "Hop und Delion nennen deinen neuen Starter in weiteren Szenen beim Namen, auch nach dem ersten Kampf.",
+                "es": "Paul y Lionel usan el nombre del nuevo inicial en más escenas, incluida la conversación tras el primer combate.",
+                "fr": "Nabil et Tarak utilisent le nom du nouveau partenaire de départ dans davantage de scènes, y compris après le premier combat.",
+                "ru": "Хоп и Леон называют выбранного вами стартового покемона по имени в дополнительных сценах, в том числе после первого боя.",
+                "uk": "Гоп і Леон називають обраного вами стартового покемона на ім’я в додаткових сценах, зокрема після першого бою.",
+                "zh": "赫普和丹帝会在更多场景中使用替换后的初始宝可梦名称，包括首战后的对话。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Offer pokemon, items, clothing, or money as local Mystery Gifts through a list, a code, or both. Set a mission requirement for each gift, including Diancie, Mewtwo, and Mega Garchomp Z.",
+                "de": "Biete pokemon, Items, Kleidung oder Geld als lokale Geheimgeschenke per Liste, Code oder beidem an. Lege für jedes Geschenk eine Mission als Voraussetzung fest, auch für Diancie, Mewtu und Mega Knakrack Z.",
+                "es": "Ofrece pokemon, objetos, ropa o dinero como regalos misteriosos locales por lista, código o ambos. Puedes exigir una misión para cada regalo, incluidos Diancie, Mewtwo y Mega Garchomp Z.",
+                "fr": "Proposez des pokemon, des objets, des vêtements ou de l’argent en Cadeau Mystère local par liste, par code ou les deux. Vous pouvez exiger une mission pour chaque cadeau, y compris Diancie, Mewtwo et Méga Carchacrok Z.",
+                "ru": "Раздавайте покемонов, предметы, одежду или деньги через список локальных подарков, по коду или обоими способами. Для каждого подарка, включая Дианси, Мьюту и Мега Гарчомпа Z, можно выбрать обязательную миссию.",
+                "uk": "Роздавайте покемонів, предмети, одяг або гроші через список локальних подарунків, за кодом чи обома способами. Для кожного подарунка, зокрема Діансі, М’юту й Мега Ґарчомпа Z, можна вибрати обов’язкову місію.",
+                "zh": "可通过列表、兑换码或两者发放宝可梦、道具、服装或金钱作为本地神秘礼物。每份礼物都可指定领取前必须完成的任务，包括蒂安希、超梦和超级烈咬陆鲨 Z。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Replace pokemon in Main Mission 35 and Side Missions 96 and 104. The same replacements appear in battle and in their scenes. You can set Alpha status separately for each guard in Lysandre Labs.",
+                "de": "Ersetze pokemon in Hauptmission 35 und den Nebenmissionen 96 und 104 für Kämpfe und Szenen. Im Labor von Flordelis kannst du für jeden Wächter einzeln den Elite-Status wählen.",
+                "es": "Sustituye a los pokemon de la misión principal 35 y las secundarias 96 y 104 en combates y escenas. Elige por separado si cada guardián de los Laboratorios Lysson es alfa.",
+                "fr": "Remplacez les pokemon de la mission principale 35 et des missions secondaires 96 et 104 dans les combats et les scènes. Choisissez le statut de Baron de chaque gardien des Laboratoires Lysandre.",
+                "ru": "Замените покемонов в основной миссии 35 и побочных миссиях 96 и 104 в боях и сценах. В лаборатории Лисандра можно отдельно выбрать статус альфы для каждого стража.",
+                "uk": "Замініть покемонів в основній місії 35 і побічних місіях 96 і 104 у боях і сценах. У лабораторії Лісандра можна окремо вибрати статус альфи для кожного вартового.",
+                "zh": "可替换主任务 35 和副任务 96、104 的宝可梦，战斗和剧情场景会同步更新。弗拉达利研究所的每个守卫都可单独设置为头目。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Adjust boss move hitboxes, check when each hit launches, and compare player damage with the original values. You can try regular moves in Boss Actions and export edited timelines in standalone mods.",
+                "de": "Passe Trefferbereiche von Bossattacken an, prüfe die Auslösezeiten und vergleiche den Spielerschaden mit den Originalwerten. Probiere normale Attacken bei Bossaktionen aus und exportiere geänderte Zeitabläufe als eigenständige Mod.",
+                "es": "Ajusta las zonas de impacto de los jefes, consulta cuándo se lanza cada golpe y compara el daño al jugador con el original. Prueba movimientos normales en las acciones del jefe y exporta las secuencias en mods independientes.",
+                "fr": "Ajustez les zones de frappe des boss, consultez le moment de chaque attaque et comparez les dégâts au joueur aux valeurs d’origine. Essayez des capacités ordinaires dans les actions du boss et exportez les séquences dans des mods autonomes.",
+                "ru": "Настройте зоны попадания приёмов боссов, проверьте время каждого удара и сравните урон по игроку с исходным. В действиях босса можно опробовать обычные приёмы, а изменённые последовательности можно включить в отдельный мод.",
+                "uk": "Налаштуйте зони влучання прийомів босів, перевірте час кожного удару й порівняйте шкоду гравцеві з початковою. У діях боса можна випробувати звичайні прийоми, а змінені послідовності можна додати до окремого мода.",
+                "zh": "可调整首领招式的命中区域，查看每次攻击的发动时间，并与原版对比玩家受到的伤害。还可在首领行动中试用普通招式，并将编辑后的时间轴导出到独立模组中。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Choose a font, size, and letter spacing in Title Card. Assign Original applies the English title’s style to your own text.",
+                "de": "Wähle Schriftart, Größe und Zeichenabstand für den Titel. Mit „Original zuweisen“ übernimmst du den Stil des englischen Titels für deinen Text.",
+                "es": "Elige la fuente, el tamaño y el espaciado de la pantalla de título. Asignar original aplica el estilo del título en inglés a tu texto.",
+                "fr": "Choisissez la police, la taille et l’espacement des lettres du titre. Appliquez le style du titre anglais à votre texte avec « Attribuer l’original ».",
+                "ru": "Выберите шрифт, размер и интервал между буквами на заставке. Можно применить оформление английского заголовка к своему тексту.",
+                "uk": "Виберіть шрифт, розмір і відстань між літерами на заставці. Можна застосувати оформлення англійського заголовка до власного тексту.",
+                "zh": "在标题画面中选择字体、字号和字距。使用“应用原版样式”可将英文标题的样式应用到自己的文字上。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Corrected 45 trainer names across all game languages.",
+                "de": "45 Trainernamen wurden in allen Spielsprachen korrigiert.",
+                "es": "Se han corregido 45 nombres de entrenadores en todos los idiomas del juego.",
+                "fr": "Les noms de 45 Dresseurs ont été corrigés dans toutes les langues du jeu.",
+                "ru": "Исправлены имена 45 тренеров на всех языках игры.",
+                "uk": "Виправлено імена 45 тренерів усіма мовами гри.",
+                "zh": "修正了所有游戏语言中的 45 个训练家名称。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "All games",
+            "de": "Alle Spiele",
+            "es": "Todos los juegos",
+            "fr": "Tous les jeux",
+            "ru": "Все игры",
+            "uk": "Усі ігри",
+            "zh": "所有游戏"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Filter Moves by type, category, power, and accuracy. Choose Show only available moves to limit results to the current game.",
+                "de": "Filtere Attacken nach Typ, Kategorie, Stärke und Genauigkeit. Du kannst die Ergebnisse auf im aktuellen Spiel verfügbare Attacken beschränken.",
+                "es": "Filtra los movimientos por tipo, categoría, potencia y precisión. Puedes mostrar solo los disponibles en el juego actual.",
+                "fr": "Filtrez les capacités par type, catégorie, puissance et précision. Vous pouvez afficher uniquement celles disponibles dans le jeu actuel.",
+                "ru": "Фильтруйте приёмы по типу, категории, силе и точности. Можно оставить только приёмы, доступные в текущей игре.",
+                "uk": "Фільтруйте прийоми за типом, категорією, силою й точністю. Можна залишити лише прийоми, доступні в поточній грі.",
+                "zh": "按属性、分类、威力和命中率筛选招式。选择“仅显示可用招式”可将结果限定为当前游戏中可用的招式。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "In the 3D Model Editor, reshape meshes, add bones, paint directly on models, and import or export PNG textures. Preview two pokemon together and save versions of your work.",
+                "de": "Im 3D-Modell-Editor kannst du Meshes formen, Knochen hinzufügen, direkt auf Modelle malen und PNG-Texturen importieren oder exportieren. Vergleiche zwei pokemon in der Vorschau und speichere Arbeitsstände.",
+                "es": "En el editor de modelos 3D, modifica mallas, añade huesos, pinta sobre los modelos e importa o exporta texturas PNG. Previsualiza dos pokemon juntos y guarda versiones de tu trabajo.",
+                "fr": "Dans l’éditeur de modèles 3D, remodelez les maillages, ajoutez des os, peignez sur les modèles et importez ou exportez des textures PNG. Affichez deux pokemon ensemble et enregistrez des versions de votre travail.",
+                "ru": "В редакторе 3D-моделей можно менять сетки, добавлять кости, рисовать прямо на моделях, импортировать и экспортировать текстуры PNG. Просматривайте двух покемонов вместе и сохраняйте версии работы.",
+                "uk": "У редакторі 3D-моделей можна змінювати сітки, додавати кістки, малювати на моделях, імпортувати й експортувати текстури PNG. Переглядайте двох покемонів разом і зберігайте версії роботи.",
+                "zh": "在 3D 模型编辑器中可重塑网格、添加骨骼、直接在模型上绘制，以及导入或导出 PNG 纹理。还可同时预览两只宝可梦并保存多个工作版本。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "Edit the original animation keys or give an action its own copy of a clip so other actions keep their original motion.",
+                "de": "Bearbeite die ursprünglichen Keyframes oder gib einer Aktion eine eigene Kopie des Clips, damit andere Aktionen ihre Bewegung behalten.",
+                "es": "Edita las claves de animación originales o asigna a una acción su propia copia del clip para conservar el movimiento de las demás.",
+                "fr": "Modifiez les clés d’animation d’origine ou attribuez une copie du clip à une action pour préserver le mouvement des autres actions.",
+                "ru": "Изменяйте исходные ключи анимации или создайте для действия отдельную копию клипа, чтобы сохранить движения остальных действий.",
+                "uk": "Редагуйте початкові ключі анімації або створіть для дії окрему копію кліпу, щоб зберегти рухи інших дій.",
+                "zh": "可编辑原始动画关键帧，也可为某个动作单独复制片段，保留其他动作原来的运动轨迹。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed Windows ownership errors that could block Apply when switching between normal and administrator launches. Bug reports now show which operation failed and whether recovery succeeded.",
+                "de": "Fehler beim Dateibesitz unter Windows blockieren das Anwenden beim Wechsel zwischen normalem Start und Administratorstart nicht mehr. Fehlerberichte zeigen den fehlgeschlagenen Vorgang und das Ergebnis der Wiederherstellung.",
+                "es": "Se corrigieron errores de propiedad de archivos en Windows que impedían aplicar cambios al alternar entre el inicio normal y como administrador. Los informes indican qué operación falló y si se pudo recuperar.",
+                "fr": "Correction des erreurs de propriétaire sous Windows qui bloquaient l’application des changements après un lancement normal ou en administrateur. Les rapports indiquent quelle opération a échoué et si la récupération a réussi.",
+                "ru": "Исправлены ошибки владельца файлов в Windows, которые мешали применять изменения при смене обычного запуска на запуск от имени администратора и обратно. В отчётах указаны сбойная операция и результат восстановления.",
+                "uk": "Виправлено помилки власника файлів у Windows, які заважали застосовувати зміни під час перемикання між звичайним запуском і запуском від імені адміністратора. Звіти вказують невдалу операцію та результат відновлення.",
+                "zh": "修复了在普通模式与管理员模式之间切换时可能导致无法应用更改的 Windows 文件所有权错误。错误报告现在会显示失败的操作和恢复结果。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed scrolling and clipped controls in smaller windows and at higher display scaling.",
+                "de": "Probleme beim Scrollen und abgeschnittene Bedienelemente in kleinen Fenstern und bei hoher Anzeigeskalierung wurden behoben.",
+                "es": "Se corrigieron problemas de desplazamiento y controles recortados en ventanas pequeñas y con escalas de pantalla altas.",
+                "fr": "Correction des problèmes de défilement et des commandes tronquées dans les petites fenêtres et avec une mise à l’échelle élevée.",
+                "ru": "Исправлены прокрутка и обрезанные элементы управления в небольших окнах и при повышенном масштабе экрана.",
+                "uk": "Виправлено прокручування й обрізані елементи керування в малих вікнах і за збільшеного масштабу екрана.",
+                "zh": "修复了小窗口和高显示缩放比例下的滚动及控件裁切问题。"
+              },
+              "audience": [
+                "all"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.6...v2.7.7"
+        }
+      ]
+    },
+    {
       "version": "2.7.6",
       "summary": {
         "en": "KM Editor 2.7.6 improves Royal Gift and restoration repairs in Sword and Shield, adds Star Barrage editing in Scarlet and Violet, and adds Title Card editing in Legends Z-A.",
@@ -3557,6 +3820,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "mission-gifts-2-7-7",
+      "title": {
+        "en": "Unlock a gift after Main Mission 28",
+        "de": "Ein Geschenk nach Hauptmission 28 freischalten",
+        "es": "Desbloquea un regalo tras la misión principal 28",
+        "fr": "Débloquer un cadeau après la mission principale 28",
+        "ru": "Подарок после основной миссии 28",
+        "uk": "Подарунок після основної місії 28",
+        "zh": "完成主任务 28 后解锁礼物"
+      },
+      "body": {
+        "en": "In Legends Z-A, open Mystery Gift and select a gift. Under Story progress, choose Main Mission 28. Once players finish the mission, they can claim the gift from the list or enter its code. Previous claims still count.",
+        "de": "Öffne in Legenden Z-A die Geheimgeschenke und wähle ein Geschenk aus. Wähle unter „Storyfortschritt“ Hauptmission 28. Nach Abschluss der Mission lässt sich das Geschenk per Liste oder Code abholen. Bereits abgeholte Geschenke bleiben abgeholt.",
+        "es": "En Leyendas Z-A, elige un regalo misterioso y selecciona la misión principal 28 en Progreso de la historia. Al completarla, los jugadores podrán reclamarlo desde la lista o con su código. Los regalos ya recibidos no se pueden volver a reclamar.",
+        "fr": "Dans Légendes Z-A, sélectionnez un Cadeau Mystère et choisissez la mission principale 28 dans la progression de l’histoire. Une fois la mission terminée, les joueurs pourront le recevoir via la liste ou son code. Un cadeau déjà reçu ne sera pas remis une seconde fois.",
+        "ru": "В Legends Z-A выберите таинственный подарок и укажите основную миссию 28 в разделе сюжетного прогресса. Пройдя миссию, игроки смогут забрать подарок из списка или по коду. Получить уже выданный подарок повторно нельзя.",
+        "uk": "У Legends Z-A виберіть таємний подарунок і вкажіть основну місію 28 у розділі сюжетного прогресу. Пройшовши місію, гравці зможуть отримати подарунок зі списку або за кодом. Повторно забрати вже отриманий подарунок не можна.",
+        "zh": "在《传说 Z-A》的神秘礼物中选择一份礼物，在剧情进度中选择主任务 28。玩家完成任务后即可从列表或通过兑换码领取。已领取的礼物无法重复领取。"
+      },
+      "audience": [
+        "all"
+      ],
+      "published": "2026-12-20",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Mystery Gift guide",
+            "de": "Anleitung zu Geheimgeschenken",
+            "es": "Guía de regalos misteriosos",
+            "fr": "Guide des Cadeaux Mystère",
+            "ru": "Руководство по таинственным подаркам",
+            "uk": "Посібник із таємних подарунків",
+            "zh": "神秘礼物指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Legends-Z-A-Mystery-Gift"
+        }
+      ]
+    },
     {
       "id": "royal-gift-2-7-6",
       "title": {
