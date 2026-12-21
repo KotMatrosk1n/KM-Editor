@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { Clapperboard, Save, X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { EditSession } from '../../bridge/contracts';
 import { readMainMission20PendingPokemon, sameMainMission20Pokemon, type MainMission20Pokemon,
   type MainMission20Workflow } from '../../bridge/mainMission20Contracts';
@@ -28,6 +28,7 @@ type MissionWorkflow<SlotId extends string> = Omit<MainMission20Workflow, 'slots
 
 type Props<SlotId extends string> = {
   section: MissionSection;
+  renderPokemon?: (species: number, form: number, name: string) => ReactNode;
   workflow: MissionWorkflow<SlotId> | null;
   session: EditSession | null;
   isEditStarting: boolean;
@@ -39,14 +40,15 @@ type Props<SlotId extends string> = {
   panelOutput: WorkflowPanelOutput;
 };
 
-export function MissionPokemonSection<SlotId extends string>({ section, workflow, session, isEditStarting, isStaging,
+export function MissionPokemonSection<SlotId extends string>({ section, renderPokemon, workflow, session, isEditStarting, isStaging,
   onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, panelOutput }: Props<SlotId>) {
   const { t, translateLiteral } = useLocalization();
   const id = useId();
   const [drafts, setDrafts] = useState<Partial<Record<SlotId, MainMission20Pokemon>>>({});
   const slug = missionSlugs[section];
   const title = t('workbench.section.' + slug + '.label');
-  const sceneLabel = t(section + '.scene');
+  const sceneOnly = section === 'sideMission96' || section === 'sideMission104';
+  const sceneLabel = t(sceneOnly ? 'sideMissionScene.title' : section + '.scene');
   const speciesLabel = translateLiteral('Species');
   const formLabel = translateLiteral('Form');
   const revision = workflow?.sourceRevision ?? '';
@@ -129,13 +131,19 @@ export function MissionPokemonSection<SlotId extends string>({ section, workflow
                 const inputId = `${id}-${slot.id}`;
                 const label = t(`${section}.slot.${slot.id}`);
                 const value = drafts[slot.id] ?? slot.staged;
-                const forms = options.find(option => option.value === value.species)?.formOptions ?? [];
+                const selected = options.find(option => option.value === value.species);
+                const forms = selected?.formOptions ?? [];
                 const original = options.find(option => option.value === slot.originalSpecies);
                 const originalForm = original?.formOptions.find(option => option.value === slot.originalForm)?.label
                   ?? (slot.originalForm === 0 ? 'Base' : `${formLabel} ${slot.originalForm}`);
                 const originalLabel = `${original?.label ?? slot.originalSpecies} (${translateLiteral(originalForm)})`;
                 return (
-                  <EditorFieldGroup key={slot.id} label={label} headingValue={
+                  <EditorFieldGroup key={slot.id} label={renderPokemon ? (
+                    <span className="mission-scene-pokemon">
+                      {renderPokemon(value.species, value.form, selected?.spriteName ?? selected?.label ?? '')}
+                      {label}
+                    </span>
+                  ) : label} headingValue={
                     <ContextHelp label={label}><p>{t('mainMission20.original', { pokemon: slot.originalAlpha ? originalLabel + ' (' + translateLiteral('Alpha') + ')' : originalLabel })}</p></ContextHelp>
                   }>
                     <div className="main-mission-20-slot-fields">

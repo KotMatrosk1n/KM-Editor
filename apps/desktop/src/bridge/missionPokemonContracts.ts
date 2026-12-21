@@ -6,8 +6,8 @@ import { createMissionPokemonSchemas } from './mainMission20Contracts';
 
 const missionId = z.enum(['mainMission35', 'sideMission96', 'sideMission104']);
 export const missionPokemonSlotIdSchema = z.enum([
-  'aegislash', 'honedge1', 'honedge2', 'carbink', 'haunter', 'onix', 'garbodor', 'vanilluxe', 'gourgeist',
-  'beedrill', 'ariados', 'scyther', 'heracross', 'pinsir'
+  'aegislash', 'honedge1', 'honedge2', 'garbodor', 'vanilluxe', 'gourgeist',
+  'scyther', 'heracross', 'pinsir'
 ]);
 const sourceRevisionSchema = z.string().regex(/^[A-F0-9]{64}$/u);
 const { updateSchema, workflowSchema } = createMissionPokemonSchemas(missionId.options, missionPokemonSlotIdSchema);
@@ -17,7 +17,7 @@ export const loadMissionPokemonResponseSchema = z.strictObject({ workflow: workf
 export const stageMissionPokemonRequestSchema = loadMissionPokemonRequestSchema.extend({
   session: editSessionSchema,
   sourceRevision: sourceRevisionSchema,
-  updates: z.array(updateSchema).min(1).max(missionPokemonSlotIdSchema.options.length)
+  updates: z.array(updateSchema).min(1).max(3)
 });
 export const stageMissionPokemonResponseSchema = z.strictObject({
   session: editSessionSchema,
