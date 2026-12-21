@@ -41,7 +41,7 @@ internal static class ZaMissionDialogue
         });
 
     internal static void UpdateSide104(OpenedProject project, ZaWorkflowFileSource files, ZaMissionPokemonData data,
-        int previous, int scene, int selected)
+        int previous, int selected)
     {
         Update(project, files, data, "common/trmsg", "TRID_EV_SUB_064_010_LOSE",
             (language, prompt, original, speciesName) => Replace(language, prompt, original, speciesName, true));
@@ -56,7 +56,7 @@ internal static class ZaMissionDialogue
                 return prompt;
 
             // Match the game's line or one we previously generated. Never overwrite custom dialogue.
-            if (prompt != original && prompt != Render(previous) && prompt != Render(scene))
+            if (prompt != original && prompt != Render(previous))
                 return prompt;
             return Render(selected);
 

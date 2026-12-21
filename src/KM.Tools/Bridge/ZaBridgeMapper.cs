@@ -82,7 +82,7 @@ public static class ZaBridgeMapper
                 slot.OriginalPokemon.Species, slot.OriginalPokemon.Form, slot.NeedsSceneSync,
                 slot.Pokemon.Alpha, slot.OriginalPokemon.Alpha)).ToArray(),
             workflow.SpeciesOptions.Select(option => new MissionPokemonSpeciesOptionDto(option.Value, option.Label,
-                option.FormOptions.Select(form => new MissionPokemonFormOptionDto(form.Value, form.Label)).ToArray())).ToArray(),
+                option.FormOptions.Select(form => new MissionPokemonFormOptionDto(form.Value, form.Label)).ToArray(), option.SpriteName)).ToArray(),
             workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
 
     public static LoadFashionUnlockWorkflowResponse ToDto(ZaFashionUnlockWorkflow workflow)

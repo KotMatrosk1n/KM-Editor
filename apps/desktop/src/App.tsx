@@ -21583,6 +21583,7 @@ export function App({
               <WorkflowLoadingPanel label={t('workbench.section.side-mission-96.label')} />
             ) : (
               <MissionPokemonSection section="sideMission96"
+                renderPokemon={(species, form, name) => <PokemonSprite speciesId={species} form={form} name={name} spriteName={name} editorFamily="za" preferStatic />}
                 key={getEditSessionForSection('sideMission96')?.sessionId ?? 'viewing'}
                 workflow={sideMission96Workflow}
                 session={getEditSessionForSection('sideMission96')}
@@ -21601,6 +21602,7 @@ export function App({
               <WorkflowLoadingPanel label={t('workbench.section.side-mission-104.label')} />
             ) : (
               <MissionPokemonSection section="sideMission104"
+                renderPokemon={(species, form, name) => <PokemonSprite speciesId={species} form={form} name={name} spriteName={name} editorFamily="za" preferStatic />}
                 key={getEditSessionForSection('sideMission104')?.sessionId ?? 'viewing'}
                 workflow={sideMission104Workflow}
                 session={getEditSessionForSection('sideMission104')}

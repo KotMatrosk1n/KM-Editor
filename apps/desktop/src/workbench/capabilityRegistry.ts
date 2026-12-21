@@ -523,7 +523,7 @@ export const workbenchCapabilityRegistry = [
   workflow({
     id: 'sideMission96',
     label: 'Side Mission 96',
-    description: 'Change the artist’s team and the Pokémon in the victory scene.',
+    description: 'Choose the three Pokemon in the artist’s victory scene.',
     domain: 'workflow.side-mission-96',
     games: ['za'],
     icon: Clapperboard
@@ -531,7 +531,7 @@ export const workbenchCapabilityRegistry = [
   workflow({
     id: 'sideMission104',
     label: 'Side Mission 104',
-    description: 'Change the Bug specialist’s team and the Pokémon in the victory scene.',
+    description: 'Choose the three Pokemon in the Bug specialist’s victory scene.',
     domain: 'workflow.side-mission-104',
     games: ['za'],
     icon: Clapperboard

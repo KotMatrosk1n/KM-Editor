@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Text.Json.Serialization;
 using KM.Api.Diagnostics;
 using KM.Api.Editing;
 using KM.Api.Projects;
@@ -10,7 +11,8 @@ namespace KM.Api.Missions;
 public sealed record MissionPokemonSlotDto(string Id, int Species, int Form, int OriginalSpecies, int OriginalForm, bool NeedsSceneSync,
     bool? Alpha, bool? OriginalAlpha);
 public sealed record MissionPokemonFormOptionDto(int Value, string Label);
-public sealed record MissionPokemonSpeciesOptionDto(int Value, string Label, IReadOnlyList<MissionPokemonFormOptionDto> FormOptions);
+public sealed record MissionPokemonSpeciesOptionDto(int Value, string Label, IReadOnlyList<MissionPokemonFormOptionDto> FormOptions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpriteName = null);
 public sealed record MissionPokemonWorkflowDto(WorkflowSummaryDto Summary, string SourceRevision,
     string MissionTitle, IReadOnlyList<MissionPokemonSlotDto> Slots, IReadOnlyList<MissionPokemonSpeciesOptionDto> SpeciesOptions,
     IReadOnlyList<ApiDiagnostic> Diagnostics);
