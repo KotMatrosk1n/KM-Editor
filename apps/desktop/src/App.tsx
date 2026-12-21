@@ -491,6 +491,7 @@ import {
   type FashionCatalogFieldEditInput
 } from './features/fashion-catalog/FashionCatalogSection';
 import { MarnieBoostsSection } from './features/marnie-boosts/MarnieBoostsSection';
+import { DynamicGymLeadersSection } from './features/dynamic-gym-leaders/DynamicGymLeadersSection';
 import { WildHeldItems, WildHeldItemsActions, effectiveHeldItems, type WildHeldItemUpdate } from './features/held-item-chance/WildHeldItems';
 import { HeldItemChanceSection } from './features/held-item-chance/HeldItemChanceSection';
 import { GameOptionsSection } from './features/game-options/GameOptionsSection';
@@ -515,6 +516,7 @@ import { getHeldItemPendingGlobal, type HeldItemChanceUpdate, type HeldItemChanc
 import { encodeGameOptionsSelections, getGameOptionsPendingSelections, type GameOptionsWorkflow } from './bridge/gameOptionsContracts';
 import { encodeObedienceSelections, getObediencePendingSelections, type ObedienceWorkflow } from './bridge/obedienceContracts';
 import { encodeMarnieBoostSelections, getMarnieBoostPendingSelections, type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
+import { getDynamicGymLeadersPending, type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
 import { type RaidDensWorkflow } from './bridge/raidDensContracts';
 import { getPokeJobsPendingDisabled, type PokeJobsWorkflow } from './bridge/pokeJobsContracts';
 import { getYCommPendingDisabled, type YCommWorkflow } from './bridge/yCommContracts';
@@ -3256,6 +3258,7 @@ export function App({
   const titleCardWorkflow = useWorkbenchStore(state => state.titleCardWorkflow);
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
+  const dynamicGymLeadersWorkflow = useWorkbenchStore(state => state.dynamicGymLeadersWorkflow);
   const restoreMissingPokemonWorkflow = useWorkbenchStore(state => state.restoreMissingPokemonWorkflow);
   const setRestorationWorkflow = useWorkbenchStore(state => state.setRestorationWorkflow);
   const [isRestorationLoading, setIsRestorationLoading] = useState(false);
@@ -3287,6 +3290,7 @@ export function App({
   const setTitleCardWorkflow = useWorkbenchStore(state => state.setTitleCardWorkflow);
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
+  const setDynamicGymLeadersWorkflow = useWorkbenchStore(state => state.setDynamicGymLeadersWorkflow);
   const setShakingTreesWorkflow = useWorkbenchStore(state => state.setShakingTreesWorkflow);
   const setHeldItemChanceWorkflow = useWorkbenchStore(state => state.setHeldItemChanceWorkflow);
   const setGameOptionsWorkflow = useWorkbenchStore(state => state.setGameOptionsWorkflow);
@@ -3312,6 +3316,7 @@ export function App({
   const [isTitleCardLoading, setIsTitleCardLoading] = useState(false);
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
+  const [isDynamicGymLeadersLoading, setIsDynamicGymLeadersLoading] = useState(false);
   const [isShakingTreesLoading, setIsShakingTreesLoading] = useState(false);
   const [isHeldItemChanceLoading, setIsHeldItemChanceLoading] = useState(false);
   const [isGameOptionsLoading, setIsGameOptionsLoading] = useState(false);
@@ -3337,6 +3342,7 @@ export function App({
   const [isTitleCardStaging, setIsTitleCardStaging] = useState(false);
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
+  const [isDynamicGymLeadersStaging, setIsDynamicGymLeadersStaging] = useState(false);
   const [isShakingTreesStaging, setIsShakingTreesStaging] = useState(false);
   const [isHeldItemChanceStaging, setIsHeldItemChanceStaging] = useState(false);
   const [isGameOptionsStaging, setIsGameOptionsStaging] = useState(false);
@@ -3356,6 +3362,7 @@ export function App({
   const titanSwapperGenerationRef = useRef(0);
   const summaryStatsGenerationRef = useRef(0);
   const marnieBoostsGenerationRef = useRef(0);
+  const dynamicGymLeadersGenerationRef = useRef(0);
   const shakingTreesGenerationRef = useRef(0);
   const heldItemChanceGenerationRef = useRef(0);
   const gameOptionsGenerationRef = useRef(0);
@@ -4217,6 +4224,7 @@ export function App({
           titleCardWorkflow,
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
+          dynamicGymLeadersWorkflow,
           restoreMissingPokemonWorkflow,
           shakingTreesWorkflow,
           heldItemChanceWorkflow,
@@ -4286,6 +4294,7 @@ export function App({
       titleCardWorkflow,
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
+      dynamicGymLeadersWorkflow,
       restoreMissingPokemonWorkflow,
       shakingTreesWorkflow,
       heldItemChanceWorkflow,
@@ -4422,6 +4431,7 @@ export function App({
     titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
+    dynamicGymLeadersWorkflow,
     restoreMissingPokemonWorkflow,
     shakingTreesWorkflow,
     heldItemChanceWorkflow,
@@ -4550,6 +4560,8 @@ export function App({
   );
   const handleMarnieBoostsDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('marnieBoosts', dirty), [registerEditorDraftDirty]);
+  const handleDynamicGymLeadersDirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('dynamicGymLeaders', dirty), [registerEditorDraftDirty]);
   const handleRestorationDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('restoreMissingPokemon', dirty), [registerEditorDraftDirty]);
   const handleShakingTreesDirtyChange = useCallback(
@@ -10416,6 +10428,46 @@ export function App({
     finally { setIsMarnieBoostsStaging(false); }
     return accepted;
   };
+  const handleOpenDynamicGymLeadersWorkflow = async () => {
+    const generation = dynamicGymLeadersGenerationRef.current;
+    await runRetainedWorkflowLoad('dynamicGymLeaders', setIsDynamicGymLeadersLoading,
+      () => bridge.loadDynamicGymLeaders({ paths: createProjectPaths(draftPaths) }),
+      response => setDynamicGymLeadersWorkflow(response.workflow),
+      () => generation === dynamicGymLeadersGenerationRef.current);
+  };
+
+  const handleStageDynamicGymLeaders = async (enabled: boolean) => {
+    const activeSession = getEditSessionForSection('dynamicGymLeaders');
+    if (!activeSession) return false;
+    let accepted = false;
+    dynamicGymLeadersGenerationRef.current += 1;
+    setIsDynamicGymLeadersStaging(true);
+    prepareScopedEditorPanelAction('dynamicGymLeaders');
+    try {
+      await runEditSessionMutation(async session => {
+        const response = await bridge.stageDynamicGymLeaders({ paths: createProjectPaths(draftPaths), session, enabled });
+        const edits = response.session.pendingEdits.filter(edit => edit.domain === 'workflow.dynamicGymLeaders');
+        const acknowledged = edits.length === 0 ? response.workflow.enabled === enabled
+          : getDynamicGymLeadersPending(response.session) === enabled;
+        const matches = response.workflow.canEdit && response.workflow.detectedGame === draftPaths.selectedGame &&
+          response.session.sessionId === activeSession.sessionId && acknowledged;
+        const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
+          diagnostics.push({ severity: 'error', domain: 'workflow.dynamicGymLeaders', code: 'KM-SWSH-DYNAMIC-GYM-SESSION-INVALID', message: t('dynamicGymLeaders.failed') });
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
+      }, response => {
+        setScopedEditorPanelDiagnostics('dynamicGymLeaders', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setDynamicGymLeadersWorkflow(response.workflow);
+          setEditSessionSection('dynamicGymLeaders');
+        }
+      }, activeSession);
+    } catch (error) { setScopedEditorPanelDiagnostics('dynamicGymLeaders', toBridgeDiagnostics(error)); }
+    finally { setIsDynamicGymLeadersStaging(false); }
+    return accepted;
+  };
 
   const handleOpenRestorationWorkflow = async () => {
     const generation = restorationGenerationRef.current;
@@ -13194,6 +13246,9 @@ export function App({
         case 'marnieBoosts':
           if (!currentState.marnieBoostsWorkflow) await handleOpenMarnieBoostsWorkflow();
           break;
+        case 'dynamicGymLeaders':
+          if (!currentState.dynamicGymLeadersWorkflow) await handleOpenDynamicGymLeadersWorkflow();
+          break;
         case 'restoreMissingPokemon':
           if (!currentState.restoreMissingPokemonWorkflow) await handleOpenRestorationWorkflow();
           break;
@@ -13636,6 +13691,9 @@ export function App({
       case 'marnieBoosts':
         if (!marnieBoostsWorkflow && !isMarnieBoostsLoading) { markLazyLoadStarted(); void handleOpenMarnieBoostsWorkflow(); }
         break;
+      case 'dynamicGymLeaders':
+        if (!dynamicGymLeadersWorkflow && !isDynamicGymLeadersLoading) { markLazyLoadStarted(); void handleOpenDynamicGymLeadersWorkflow(); }
+        break;
       case 'restoreMissingPokemon':
         if (!restoreMissingPokemonWorkflow && !isRestorationLoading) { markLazyLoadStarted(); void handleOpenRestorationWorkflow(); }
         break;
@@ -13997,6 +14055,7 @@ export function App({
     titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
+    dynamicGymLeadersWorkflow,
     restoreMissingPokemonWorkflow,
     shakingTreesWorkflow,
     heldItemChanceWorkflow,
@@ -14049,6 +14108,7 @@ export function App({
     isTitleCardLoading,
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
+    isDynamicGymLeadersLoading,
     isRestorationLoading,
     isShakingTreesLoading,
     isHeldItemChanceLoading,
@@ -19384,6 +19444,7 @@ export function App({
       'titleCard',
       'summaryStats',
       'marnieBoosts',
+      'dynamicGymLeaders',
       'shakingTrees',
       'restoreMissingPokemon',
       'heldItemChance',
@@ -19458,6 +19519,7 @@ export function App({
       titleCard: setIsTitleCardLoading,
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
+      dynamicGymLeaders: setIsDynamicGymLeadersLoading,
       shakingTrees: setIsShakingTreesLoading,
       restoreMissingPokemon: setIsRestorationLoading,
       heldItemChance: setIsHeldItemChanceLoading,
@@ -19698,6 +19760,12 @@ export function App({
       reloadTasks.set('marnieBoosts', async () => {
         const response = await bridge.loadMarnieBoosts({ paths });
         if (canCommitRefresh()) setMarnieBoostsWorkflow(response.workflow);
+      });
+    }
+    if (dynamicGymLeadersWorkflow && refreshSections.has('dynamicGymLeaders')) {
+      reloadTasks.set('dynamicGymLeaders', async () => {
+        const response = await bridge.loadDynamicGymLeaders({ paths });
+        if (canCommitRefresh()) setDynamicGymLeadersWorkflow(response.workflow);
       });
     }
     if (restoreMissingPokemonWorkflow && refreshSections.has('restoreMissingPokemon')) {
@@ -21033,6 +21101,7 @@ export function App({
               isHyperTrainingLoading={isHyperTrainingLoading}
               isShinyRateLoading={isShinyRateLoading}
               isFairyGymBoostsLoading={isFairyGymBoostsLoading}
+              isDynamicGymLeadersLoading={isDynamicGymLeadersLoading}
               isFashionCatalogLoading={isFashionCatalogLoading}
               isHabitatCoordinatesLoading={isHabitatCoordinatesLoading}
               isFashionUnlockLoading={isFashionUnlockLoading}
@@ -21074,6 +21143,7 @@ export function App({
               onOpenCatchCapWorkflow={() => void handleNavigateSection('catchCap')}
               onOpenHyperTrainingWorkflow={() => void handleNavigateSection('hyperTraining')}
               onOpenShinyRateWorkflow={() => void handleNavigateSection('shinyRate')}
+              onOpenDynamicGymLeadersWorkflow={() => void handleNavigateSection('dynamicGymLeaders')}
               onOpenFairyGymBoostsWorkflow={() =>
                 void handleNavigateSection('fairyGymBoosts')
               }
@@ -22497,6 +22567,16 @@ export function App({
                 onDirtyStateChange={handleMarnieBoostsDirtyChange} onRefresh={handleOpenMarnieBoostsWorkflow}
                 isLoading={isMarnieBoostsLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('marnieBoosts')} />
           ) : null}
+          {activeSection === 'dynamicGymLeaders' ? (
+            isDynamicGymLeadersLoading && !dynamicGymLeadersWorkflow ? <WorkflowLoadingPanel label={t('dynamicGymLeaders.title')} /> :
+              <DynamicGymLeadersSection workflow={dynamicGymLeadersWorkflow} session={getEditSessionForSection('dynamicGymLeaders')}
+                key={getEditSessionForSection('dynamicGymLeaders')?.sessionId ?? 'viewing'}
+                isStaging={isDynamicGymLeadersStaging} isEditing={getEditSessionForSection('dynamicGymLeaders') !== null}
+                isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession} onStage={handleStageDynamicGymLeaders}
+                onDirtyStateChange={handleDynamicGymLeadersDirtyChange} onRefresh={handleOpenDynamicGymLeadersWorkflow}
+                isLoading={isDynamicGymLeadersLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('dynamicGymLeaders')} />
+          ) : null}
           {activeSection === 'restoreMissingPokemon' ? (
             isRestorationLoading && !restoreMissingPokemonWorkflow ? <WorkflowLoadingPanel label={t('restoration.title')} /> :
               <RestoreMissingPokemonSection desktopServices={desktopServices} workflow={restoreMissingPokemonWorkflow} paths={gameDumpPaths} bridge={bridge}
@@ -22824,6 +22904,7 @@ export function App({
                 sideMission104Workflow,
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
+                dynamicGymLeadersWorkflow,
                 shakingTreesWorkflow,
                 heldItemChanceWorkflow,
                 gameOptionsWorkflow,
@@ -36267,6 +36348,7 @@ function formatPendingEditDomain(domain: string) {
     'workflow.fashionCatalog': 'Fashion Catalog',
     'workflow.habitatCoordinates': 'Habitat Coordinates',
     'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
+    'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
     'workflow.shakingTrees': 'Shaking Trees',
     'workflow.restoreMissingPokemon': 'Restore Missing Pokemon',
     'workflow.heldItemChance': 'Held Item Chance',
@@ -36352,6 +36434,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.fashionCatalog': 'fashionCatalog',
     'workflow.habitatCoordinates': 'habitatCoordinates',
     'workflow.marnieBoosts': 'marnieBoosts',
+    'workflow.dynamicGymLeaders': 'dynamicGymLeaders',
     'workflow.shakingTrees': 'shakingTrees',
     'workflow.restoreMissingPokemon': 'restoreMissingPokemon',
     'workflow.heldItemChance': 'heldItemChance',
@@ -36829,6 +36912,11 @@ function getPendingEditDisplayDetails(
       return createPendingEditDisplayDetails(edit, {
         editorLabel, recordLocalizationKey: 'marnieBoosts.title', fieldLocalizationKey: 'marnieBoosts.outcomes',
         newValueLocalizationKey: 'marnieBoosts.staged'
+      });
+    case 'workflow.dynamicGymLeaders':
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel, recordLocalizationKey: 'dynamicGymLeaders.title', fieldLocalizationKey: 'dynamicGymLeaders.field',
+        newValueLocalizationKey: edit.newValue === 'true' ? 'dynamicGymLeaders.on' : 'dynamicGymLeaders.off'
       });
     case 'workflow.restoreMissingPokemon': {
       let enabled = false;
@@ -58335,6 +58423,7 @@ type PendingEdit = EditSession['pendingEdits'][number];
 
 export type PendingEditContext = {
   marnieBoostsWorkflow?: MarnieBoostsWorkflow | null;
+  dynamicGymLeadersWorkflow?: DynamicGymLeadersWorkflow | null;
   shakingTreesWorkflow?: ShakingTreesWorkflow | null;
   heldItemChanceWorkflow?: HeldItemChanceWorkflow | null;
   gameOptionsWorkflow?: GameOptionsWorkflow | null;

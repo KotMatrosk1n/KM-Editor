@@ -24,6 +24,7 @@ using KM.SwSh.HyperTraining;
 using KM.SwSh.Items;
 using KM.SwSh.IvScreen;
 using KM.SwSh.MarnieBoosts;
+using KM.SwSh.DynamicGymLeaders;
 using KM.SwSh.HeldItemChance;
 using KM.SwSh.GameOptions;
 using KM.SwSh.Obedience;
@@ -74,6 +75,7 @@ public sealed class SwShWorkflowService
     private readonly SwShHyperTrainingWorkflowService hyperTrainingWorkflowService;
     private readonly SwShFairyGymBoostsWorkflowService fairyGymBoostsWorkflowService;
     private readonly SwShMarnieBoostsService marnieBoostsService;
+    private readonly SwShDynamicGymLeadersService dynamicGymLeadersService;
     private readonly SwShHeldItemChanceService heldItemChanceService;
     private readonly SwShGameOptionsService gameOptionsService;
     private readonly SwShObedienceService obedienceService;
@@ -168,6 +170,7 @@ public sealed class SwShWorkflowService
         this.hyperTrainingWorkflowService = hyperTrainingWorkflowService ?? new SwShHyperTrainingWorkflowService();
         this.fairyGymBoostsWorkflowService = fairyGymBoostsWorkflowService ?? new SwShFairyGymBoostsWorkflowService();
         this.marnieBoostsService = marnieBoostsService ?? new SwShMarnieBoostsService(this.projectWorkspaceService);
+        this.dynamicGymLeadersService = new SwShDynamicGymLeadersService(this.projectWorkspaceService);
         this.heldItemChanceService = new SwShHeldItemChanceService(this.projectWorkspaceService);
         this.gameOptionsService = new SwShGameOptionsService(this.projectWorkspaceService);
         this.obedienceService = new SwShObedienceService(this.projectWorkspaceService);
@@ -238,6 +241,7 @@ public sealed class SwShWorkflowService
             typeChartWorkflowService.CreateSummary(project),
             fairyGymBoostsWorkflowService.CreateSummary(project),
             marnieBoostsService.CreateSummary(project),
+            dynamicGymLeadersService.CreateSummary(project),
             KM.SwSh.ShakingTrees.SwShShakingTreesService.CreateSummary(project),
             new(SwShWorkflowIds.RestoreMissingPokemon, "Restore Missing Pokemon", "Restore supported missing families from local game sources.",
                 !ProjectGameMetadata.IsSwordShield(project.Paths.SelectedGame) || !project.Health.CanOpenReadOnlyWorkflows

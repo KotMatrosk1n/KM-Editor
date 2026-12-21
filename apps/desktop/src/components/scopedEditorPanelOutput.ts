@@ -37,6 +37,7 @@ export const scopedEditorPanelSectionIds = new Set<WorkbenchSection>([
   'trainerWhiteout',
   'typeChart',
   'fairyGymBoosts',
+  'dynamicGymLeaders',
   'fashionUnlock',
   'fashionCatalog',
   'gymUniformRemoval',

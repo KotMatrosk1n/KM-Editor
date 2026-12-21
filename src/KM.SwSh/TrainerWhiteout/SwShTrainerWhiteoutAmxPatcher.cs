@@ -3,6 +3,8 @@
 using System.Security.Cryptography;
 using System.Collections.Concurrent;
 using KM.Formats.SwSh;
+using KM.SwSh.DynamicGymLeaders;
+using KM.SwSh.NpcItemGift;
 using KM.SwSh.Scripts;
 using KM.SwSh.RaidDens;
 using I = KM.Formats.SwSh.SwShAmxInstruction;
@@ -27,7 +29,56 @@ internal static partial class SwShTrainerWhiteoutAmxPatcher
     public static (IReadOnlyList<byte> Settings, bool VanillaRouting, bool RequiresUpgrade) ReadConfiguration(byte[] vanilla, byte[] source, string fileName)
     {
         var state = Inspect(vanilla, source, fileName);
-        return (state.Settings, state.VanillaRouting, state.RequiresUpgrade);
+        var standardRoutes = state.VanillaRouting;
+        if (!standardRoutes && !state.RequiresUpgrade && SwShGymLeaderScripts.SharedTrainerScript(fileName, vanilla) is { } gym)
+        {
+            var (off, on) = GymLayouts(vanilla, source, fileName, gym, state);
+            standardRoutes = source.AsSpan().SequenceEqual(off) || source.AsSpan().SequenceEqual(on);
+        }
+        return (state.Settings, standardRoutes, state.RequiresUpgrade);
+    }
+
+    // Rebuild both layouts because the Gym dialogue can move our appended helpers.
+    // Accept only a complete byte match so unrelated patches cannot be discarded.
+    internal static (byte[] Off, byte[] On) PreserveSettings(byte[] vanilla, byte[] source, string fileName, byte[] enabled)
+    {
+        var state = Inspect(vanilla, source, fileName);
+        if (state.RequiresUpgrade)
+            throw new InvalidDataException("Incompatible Trainer Whiteout script.");
+        var (off, on) = GymLayouts(vanilla, source, fileName, enabled, state);
+        if (!source.AsSpan().SequenceEqual(off) && !source.AsSpan().SequenceEqual(on))
+            throw new InvalidDataException("Incompatible trainer script changes.");
+        return (off, on);
+    }
+
+    private static (byte[] Off, byte[] On) GymLayouts(byte[] vanilla, byte[] source, string fileName, byte[] enabled, State state)
+    {
+        // NPC Item Gift changes only these packed constants. Preserve the item and
+        // quantity in both the reward and its companion calls in either layout.
+        var gift = SwShNpcItemGiftDefinitions.All.SingleOrDefault(definition =>
+            definition.IsDynamicGymLeader && Path.GetFileName(definition.RelativePath) == fileName);
+        if (gift is not null)
+        {
+            var reader = SwShAmxCellPatcher.OpenCodeCellReader(source);
+            int[] cells = [gift.QuantityCell!.Value, .. gift.CompanionQuantityCells,
+                .. gift.Items.SelectMany(item => item.CompanionItemCells.Prepend(item.ItemCell))];
+            var patches = cells.Select(cell => reader.TryReadPackedInt(cell, out var value)
+                ? new SwShAmxCellPatch(cell, value, RequirePackedConstantOperand: true)
+                : throw new InvalidDataException("Unsupported Gym Leader gift operand.")).ToArray();
+            vanilla = SwShAmxCellPatcher.ApplyCodeCellPatches(vanilla, patches);
+            enabled = SwShAmxCellPatcher.ApplyCodeCellPatches(enabled, patches);
+        }
+        return state.Installed
+            ? (WithSettings(vanilla, fileName, state), WithSettings(enabled, fileName, state))
+            : (vanilla, enabled);
+    }
+
+    private static byte[] WithSettings(byte[] script, string fileName, State state)
+    {
+        var doc = SwShAmxDocument.Parse(script);
+        var changes = state.Settings.Select((value, id) =>
+            new SwShAmxDataCellPatch(doc.DataCells.Count + SettingsOffset + id, value)).ToArray();
+        return SwShAmxCellPatcher.ApplyDataCellPatches(Build(doc, fileName), changes);
     }
 
     public static byte[] ApplySettings(byte[] vanilla, byte[] source, string fileName, IReadOnlyDictionary<int, bool?> changes)

@@ -81,7 +81,7 @@ public sealed class SwShNpcItemGiftEditSessionService
         }
 
         var payload = EncodeSelections(normalizedSelections);
-        var sourceReferences = CreateSelectionSources(project, normalizedSelections, payload);
+        var sourceReferences = CreateSelectionSources(project, workflow, normalizedSelections, payload);
         var updatedSession = currentSession with
         {
             PendingEdits = currentSession.PendingEdits
@@ -227,7 +227,7 @@ public sealed class SwShNpcItemGiftEditSessionService
             return new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics);
         }
 
-        var sourceReferences = CreateSelectionSources(project, selections, canonicalPayload);
+        var sourceReferences = CreateSelectionSources(project, workflow, selections, canonicalPayload);
         var writes = new List<PlannedFileWrite>();
         foreach (var fileGroup in fileGroups.OrderBy(group => group.RelativePath, StringComparer.Ordinal))
         {
@@ -689,12 +689,12 @@ public sealed class SwShNpcItemGiftEditSessionService
                 continue;
             }
 
-            var definition = SwShNpcItemGiftWorkflowService.FindGift(normalized.GiftId, game)!;
+            var current = currentByGiftId[normalized.GiftId];
             if (npcId is null)
             {
-                npcId = definition.NpcId;
+                npcId = current.NpcId;
             }
-            else if (!string.Equals(npcId, definition.NpcId, StringComparison.Ordinal))
+            else if (!string.Equals(npcId, current.NpcId, StringComparison.Ordinal))
             {
                 diagnostics.Add(CreateDiagnostic(
                     DiagnosticSeverity.Error,
@@ -723,7 +723,7 @@ public sealed class SwShNpcItemGiftEditSessionService
         }
 
         return byGiftId.Values
-            .OrderBy(selection => SwShNpcItemGiftWorkflowService.FindGift(selection.GiftId, game)?.DisplayOrder ?? int.MaxValue)
+            .OrderBy(selection => currentByGiftId[selection.GiftId].DisplayOrder)
             .ThenBy(selection => selection.GiftId, StringComparer.Ordinal)
             .ToArray();
     }
@@ -745,7 +745,8 @@ public sealed class SwShNpcItemGiftEditSessionService
             return null;
         }
 
-        var definition = SwShNpcItemGiftWorkflowService.FindGift(selection.GiftId, game);
+        // The loaded workflow is the authority for edition-specific gifts.
+        var definition = SwShNpcItemGiftWorkflowService.Gifts.FirstOrDefault(gift => gift.GiftId == selection.GiftId);
         if (definition is null || !currentByGiftId.TryGetValue(selection.GiftId, out var current))
         {
             diagnostics.Add(CreateDiagnostic(
@@ -997,15 +998,18 @@ public sealed class SwShNpcItemGiftEditSessionService
 
     private IReadOnlyList<ProjectFileReference> CreateSelectionSources(
         OpenedProject project,
+        SwShNpcItemGiftWorkflow workflow,
         IReadOnlyList<SwShNpcItemGiftSelection> selections,
         string canonicalPayload)
     {
         var game = project.Paths.SelectedGame!.Value;
         // Apply compares every staged gift, including unchanged gifts in other scripts.
         // Keep those sources in the verified snapshot without making them write targets.
-        var relativePaths = selections.Select(selection =>
-            SwShNpcItemGiftWorkflowService.FindGift(selection.GiftId, game)!.RelativePath);
-        return npcItemGiftWorkflowService.GetPlanSources(project, relativePaths)
+        var ids = selections.Select(selection => selection.GiftId).ToHashSet(StringComparer.Ordinal);
+        var definitions = SwShNpcItemGiftWorkflowService.Gifts.Where(gift => ids.Contains(gift.GiftId)).ToArray();
+        var needsGymChoice = definitions.Any(gift => gift.IsDynamicGymLeader && gift.Game != game);
+        return npcItemGiftWorkflowService.GetPlanSources(project, definitions.Select(gift => gift.RelativePath))
+            .Concat(needsGymChoice ? workflow.GymLeaderSources : [])
             .Append(CreatePendingPayloadSource(canonicalPayload))
             .Distinct()
             .OrderBy(reference => reference.Layer)

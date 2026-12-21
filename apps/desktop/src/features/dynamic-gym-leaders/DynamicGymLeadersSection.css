@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.gym-leader-options,
+.gym-leader-towns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.gym-leader-option {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  padding: 14px;
+}
+
+.gym-leader-option:has(input:enabled) {
+  cursor: pointer;
+}
+
+.gym-leader-option:has(input:checked) {
+  background: rgb(var(--color-accent-rgb) / 18%);
+  border-color: rgb(var(--color-accent-bright-rgb) / 62%);
+}
+
+.gym-leader-option > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.gym-leader-option > span:last-child,
+.gym-leader-towns p {
+  color: var(--color-text-soft);
+  line-height: 1.5;
+}
+
+.gym-leader-towns h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.gym-leader-towns p {
+  margin: 6px 0 0;
+}
