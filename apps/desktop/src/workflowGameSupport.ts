@@ -48,6 +48,7 @@ import type { TitleCardWorkflow } from './bridge/titleCardContracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
+import { type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
 import type { RestorationWorkflow } from './bridge/restorationContracts';
 import { type ShakingTreesWorkflow } from './bridge/shakingTreesContracts';
 import { type HeldItemChanceWorkflow } from './bridge/heldItemChanceContracts';
@@ -164,6 +165,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'titleCard',
       'fairyGymBoosts',
       'marnieBoosts',
+      'dynamicGymLeaders',
       'shakingTrees',
   'restoreMissingPokemon',
       'heldItemChance',
@@ -230,6 +232,7 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'titleCard',
   'summaryStats',
   'marnieBoosts',
+  'dynamicGymLeaders',
   'shakingTrees',
   'restoreMissingPokemon',
   'heldItemChance',
@@ -281,6 +284,7 @@ export const sharedStagedEditorDomains = new Set([
   'workflow.main-mission-20',
   'workflow.summaryStats',
   'workflow.marnieBoosts',
+  'workflow.dynamicGymLeaders',
   'workflow.shakingTrees',
   'workflow.restoreMissingPokemon',
   'workflow.heldItemChance',
@@ -384,6 +388,7 @@ export type LoadedWorkflowStateBySection = {
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
+  dynamicGymLeadersWorkflow: DynamicGymLeadersWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
   restoreMissingPokemonWorkflow: RestorationWorkflow | null;
   heldItemChanceWorkflow: HeldItemChanceWorkflow | null;
@@ -561,6 +566,8 @@ export function getLoadedWorkflowStateForSection(
       return state.obedienceWorkflow !== null;
     case 'marnieBoosts':
       return state.marnieBoostsWorkflow !== null;
+    case 'dynamicGymLeaders':
+      return state.dynamicGymLeadersWorkflow !== null;
     case 'raidDens':
       return state.raidDensWorkflow !== null;
     case 'pokeJobs':

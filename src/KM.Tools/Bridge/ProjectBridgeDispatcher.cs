@@ -50,12 +50,14 @@ using KM.Api.ProfanityFilter;
 using KM.Api.TrainerDynamax;
 using KM.SwSh.TrainerDynamax;
 using KM.Api.MarnieBoosts;
+using KM.Api.DynamicGymLeaders;
 using KM.Api.ShakingTrees;
 using KM.SwSh.ShakingTrees;
 using KM.Api.HeldItemChance;
 using KM.Api.GameOptions;
 using KM.Api.Obedience;
 using KM.SwSh.MarnieBoosts;
+using KM.SwSh.DynamicGymLeaders;
 using KM.SwSh.HeldItemChance;
 using KM.SwSh.GameOptions;
 using KM.SwSh.Obedience;
@@ -229,6 +231,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
     private readonly SwShModMergerWorkflowService modMergerWorkflowService;
     private readonly SwShFpsPatchService fpsPatchService;
     private readonly SwShMarnieBoostsService marnieBoostsService;
+    private readonly SwShDynamicGymLeadersService dynamicGymLeadersService;
     private readonly SwShShakingTreesService shakingTreesService;
     private readonly SwShHeldItemChanceService heldItemChanceService;
     private readonly SwShGameOptionsService gameOptionsService;
@@ -366,6 +369,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         this.modMergerWorkflowService = modMergerWorkflowService ?? new SwShModMergerWorkflowService(this.projectWorkspaceService);
         this.fpsPatchService = fpsPatchService ?? new SwShFpsPatchService(this.projectWorkspaceService);
         marnieBoostsService = new SwShMarnieBoostsService(this.projectWorkspaceService);
+        dynamicGymLeadersService = new SwShDynamicGymLeadersService(this.projectWorkspaceService);
         shakingTreesService = new SwShShakingTreesService(this.projectWorkspaceService);
         heldItemChanceService = new SwShHeldItemChanceService(this.projectWorkspaceService);
         gameOptionsService = new SwShGameOptionsService(this.projectWorkspaceService);
@@ -826,6 +830,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.ApplyFpsPatch => DispatchApplyFpsPatch(requestJson),
                 KmCommandNames.RestoreFpsPatch => DispatchRestoreFpsPatch(requestJson),
                 KmCommandNames.LoadMarnieBoosts => DispatchLoadMarnieBoosts(requestJson),
+                KmCommandNames.LoadDynamicGymLeaders => DispatchLoadDynamicGymLeaders(requestJson),
                 KmCommandNames.LoadShakingTrees => DispatchLoadShakingTrees(requestJson),
                 KmCommandNames.InspectRestorationDonor => DispatchRestoration(requestJson, command),
                 KmCommandNames.LoadRestoration => DispatchRestoration(requestJson, command),
@@ -845,6 +850,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 KmCommandNames.StageFixAiFlags => DispatchStageFixAiFlags(requestJson),
                 KmCommandNames.LoadTrainerWhiteout => DispatchLoadTrainerWhiteout(requestJson),
                 KmCommandNames.StageMarnieBoosts => DispatchStageMarnieBoosts(requestJson),
+                KmCommandNames.StageDynamicGymLeaders => DispatchStageDynamicGymLeaders(requestJson),
                 KmCommandNames.StageShakingTrees => DispatchStageShakingTrees(requestJson),
                 KmCommandNames.StageHeldItemChance => DispatchStageHeldItemChance(requestJson),
                 KmCommandNames.StageGameOptions => DispatchStageGameOptions(requestJson),
@@ -5961,6 +5967,27 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         workflow.Sources.Select(value => new MarnieBoostSourceDto(value.Path, value.Status, value.Layer)).ToArray(),
         workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
 
+    private string DispatchLoadDynamicGymLeaders(string requestJson)
+    {
+        var request = DeserializeRequest<LoadDynamicGymLeadersRequest>(requestJson);
+        return SerializeSuccess(new LoadDynamicGymLeadersResponse(ToDto(dynamicGymLeadersService.Load(
+            ProjectBridgeMapper.ToCore(request.Payload.Paths)))), request.RequestId);
+    }
+
+    private string DispatchStageDynamicGymLeaders(string requestJson)
+    {
+        var request = DeserializeRequest<StageDynamicGymLeadersRequest>(requestJson);
+        var result = dynamicGymLeadersService.Stage(ProjectBridgeMapper.ToCore(request.Payload.Paths),
+            request.Payload.Enabled,
+            request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session));
+        return SerializeSuccess(new StageDynamicGymLeadersResponse(ToDto(result.Workflow), EditSessionBridgeMapper.ToDto(result.Session),
+            result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+    }
+
+    private static DynamicGymLeadersWorkflowDto ToDto(SwShDynamicGymLeadersWorkflow workflow) => new(
+        workflow.CanEdit, workflow.DetectedGame is null ? null : ProjectBridgeMapper.ToDto(workflow.DetectedGame.Value),
+        workflow.Enabled, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+
     private string DispatchLoadRaidDens(string requestJson)
     {
         var request = DeserializeRequest<LoadRaidDensRequest>(requestJson);
@@ -6783,6 +6810,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.TypeChart => typeChartEditSessionService.Validate(paths, session),
             EditSessionDomain.FairyGymBoosts => fairyGymBoostsEditSessionService.Validate(paths, session),
             EditSessionDomain.MarnieBoosts => marnieBoostsService.Validate(paths, session),
+            EditSessionDomain.DynamicGymLeaders => dynamicGymLeadersService.Validate(paths, session),
             EditSessionDomain.ShakingTrees => shakingTreesService.Validate(paths, session),
             EditSessionDomain.HeldItemChance => heldItemChanceService.Validate(paths, session),
             EditSessionDomain.GameOptions => gameOptionsService.Validate(paths, session),
@@ -6839,6 +6867,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.TypeChart => typeChartEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.FairyGymBoosts => fairyGymBoostsEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.MarnieBoosts => marnieBoostsService.CreateChangePlan(paths, session),
+            EditSessionDomain.DynamicGymLeaders => dynamicGymLeadersService.CreateChangePlan(paths, session),
             EditSessionDomain.ShakingTrees => shakingTreesService.CreateChangePlan(paths, session),
             EditSessionDomain.HeldItemChance => heldItemChanceService.CreateChangePlan(paths, session),
             EditSessionDomain.GameOptions => gameOptionsService.CreateChangePlan(paths, session),
@@ -6896,6 +6925,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.TypeChart => typeChartEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.FairyGymBoosts => fairyGymBoostsEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.MarnieBoosts => marnieBoostsService.ApplyChangePlan(paths, session, reviewedPlan),
+            EditSessionDomain.DynamicGymLeaders => dynamicGymLeadersService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.ShakingTrees => shakingTreesService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.HeldItemChance => heldItemChanceService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.GameOptions => gameOptionsService.ApplyChangePlan(paths, session, reviewedPlan),
@@ -7197,6 +7227,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             "workflow.shinyRate" => EditSessionDomain.ShinyRate,
             "workflow.typeChart" => EditSessionDomain.TypeChart,
             "workflow.marnieBoosts" => EditSessionDomain.MarnieBoosts,
+            "workflow.dynamicGymLeaders" => EditSessionDomain.DynamicGymLeaders,
             "workflow.shakingTrees" => EditSessionDomain.ShakingTrees,
             "workflow.heldItemChance" => EditSessionDomain.HeldItemChance,
             "workflow.gameOptions" => EditSessionDomain.GameOptions,
@@ -7236,6 +7267,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.DynamaxAdventures or
             EditSessionDomain.BattleCafeRewards or
             EditSessionDomain.MarnieBoosts or
+            EditSessionDomain.DynamicGymLeaders or
             EditSessionDomain.ShakingTrees or
             EditSessionDomain.HeldItemChance or
             EditSessionDomain.GameOptions or
@@ -7298,6 +7330,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.ShinyRate => "workflow.shinyRate",
             EditSessionDomain.TypeChart => "workflow.typeChart",
             EditSessionDomain.MarnieBoosts => "workflow.marnieBoosts",
+            EditSessionDomain.DynamicGymLeaders => "workflow.dynamicGymLeaders",
             EditSessionDomain.ShakingTrees => "workflow.shakingTrees",
             EditSessionDomain.HeldItemChance => "workflow.heldItemChance",
             EditSessionDomain.GameOptions => "workflow.gameOptions",
@@ -7386,6 +7419,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             ["workflow.shinyRate"] => EditSessionDomain.ShinyRate,
             ["workflow.typeChart"] => EditSessionDomain.TypeChart,
             ["workflow.marnieBoosts"] => EditSessionDomain.MarnieBoosts,
+            ["workflow.dynamicGymLeaders"] => EditSessionDomain.DynamicGymLeaders,
             ["workflow.shakingTrees"] => EditSessionDomain.ShakingTrees,
             ["workflow.heldItemChance"] => EditSessionDomain.HeldItemChance,
             ["workflow.gameOptions"] => EditSessionDomain.GameOptions,
@@ -8896,6 +8930,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.LoadShinyRateWorkflow or
             KmCommandNames.StageShinyRate or
             KmCommandNames.LoadMarnieBoosts or
+            KmCommandNames.LoadDynamicGymLeaders or
             KmCommandNames.LoadShakingTrees or
             KmCommandNames.InspectRestorationDonor or KmCommandNames.LoadRestoration or KmCommandNames.PrepareRestoration or KmCommandNames.GetRestorationPreparation or
             KmCommandNames.CancelRestorationPreparation or KmCommandNames.StageRestoration or
@@ -8911,6 +8946,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             KmCommandNames.StageFixAiFlags or
             KmCommandNames.LoadTrainerWhiteout or
             KmCommandNames.StageMarnieBoosts or
+            KmCommandNames.StageDynamicGymLeaders or
             KmCommandNames.StageShakingTrees or
             KmCommandNames.StageHeldItemChance or
             KmCommandNames.StageGameOptions or
@@ -9568,6 +9604,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         ShinyRate,
         TypeChart,
         MarnieBoosts,
+        DynamicGymLeaders,
         ShakingTrees,
         HeldItemChance,
         GameOptions,

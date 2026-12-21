@@ -15,6 +15,7 @@
     "workflow.dump-import.items-price",
     "workflow.dynamaxAdventures",
     "workflow.dynamaxAdventures.seed",
+    "workflow.dynamicGymLeaders",
     "workflow.editSession",
     "workflow.encounters",
     "workflow.exefsPatches",

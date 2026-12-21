@@ -83,6 +83,7 @@ export const workbenchSectionLocalization = {
   fpsPatch: { label: 'workbench.section.fps-patch.label', description: 'workbench.section.fps-patch.description' },
   profanityFilter: { label: 'workbench.section.profanity-filter.label', description: 'workbench.section.profanity-filter.description' },
   marnieBoosts: { label: 'workbench.section.marnie-boosts.label', description: 'workbench.section.marnie-boosts.description' },
+  dynamicGymLeaders: { label: 'workbench.section.dynamic-gym-leaders.label', description: 'workbench.section.dynamic-gym-leaders.description' },
   restoreMissingPokemon: { label: 'workbench.section.restore-missing-pokemon.label', description: 'workbench.section.restore-missing-pokemon.description' },
   shakingTrees: { label: 'workbench.section.shaking-trees.label', description: 'workbench.section.shaking-trees.description' },
   heldItemChance: { label: 'workbench.section.held-item-chance.label', description: 'workbench.section.held-item-chance.description' },

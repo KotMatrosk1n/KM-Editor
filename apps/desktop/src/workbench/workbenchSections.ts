@@ -59,6 +59,7 @@ export const workbenchSections = [
   'titleCard',
   'fairyGymBoosts',
   'marnieBoosts',
+  'dynamicGymLeaders',
   'shakingTrees',
   'restoreMissingPokemon',
   'heldItemChance',

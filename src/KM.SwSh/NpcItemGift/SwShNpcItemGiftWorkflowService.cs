@@ -5,6 +5,7 @@ using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
 using KM.SwSh.BagHook;
+using KM.SwSh.DynamicGymLeaders;
 using KM.SwSh.HyperTraining;
 using KM.SwSh.Items;
 using KM.SwSh.RoyalCandy;
@@ -71,7 +72,8 @@ public sealed class SwShNpcItemGiftWorkflowService
             return CreateWorkflow(summary, [], [], [], diagnostics);
         }
 
-        var definitions = GetDefinitionsForGame(ResolveGame(project.Paths.SelectedGame));
+        var gymLeaderSources = SwShDynamicGymLeadersService.EnabledSources(project);
+        var definitions = GetDefinitionsForGame(ResolveGame(project.Paths.SelectedGame), gymLeaderSources.Count > 0);
         var royalCandyInstalled = ResolveRoyalCandyOwnership(project, diagnostics);
         var itemOptions = LoadItemOptions(project, diagnostics, royalCandyInstalled);
         var itemLookup = itemOptions.ToDictionary(item => item.ItemId);
@@ -89,10 +91,10 @@ public sealed class SwShNpcItemGiftWorkflowService
             .ToArray();
         var sources = analyses.Select(analysis => analysis.Source).ToArray();
 
-        return CreateWorkflow(summary, gifts, sources, itemOptions, diagnostics);
+        return CreateWorkflow(summary, gifts, sources, itemOptions, diagnostics) with { GymLeaderSources = gymLeaderSources };
     }
 
-    internal static IReadOnlyList<SwShNpcItemGiftDefinition> GetDefinitionsForGame(ProjectGame game)
+    internal static IReadOnlyList<SwShNpcItemGiftDefinition> GetDefinitionsForGame(ProjectGame game, bool dynamicGymLeaders)
     {
         if (!IsSupportedGame(game))
         {
@@ -100,16 +102,10 @@ public sealed class SwShNpcItemGiftWorkflowService
         }
 
         return Gifts
-            .Where(gift => gift.Game is null || gift.Game == game)
+            .Where(gift => gift.Game is null || gift.Game == game || (dynamicGymLeaders && gift.IsDynamicGymLeader))
             .OrderBy(gift => gift.DisplayOrder)
             .ThenBy(gift => gift.GiftId, StringComparer.Ordinal)
             .ToArray();
-    }
-
-    internal static SwShNpcItemGiftDefinition? FindGift(string giftId, ProjectGame game)
-    {
-        return GetDefinitionsForGame(game)
-            .FirstOrDefault(gift => string.Equals(gift.GiftId, giftId, StringComparison.Ordinal));
     }
 
     internal static bool IsSupportedGame(ProjectGame? game)

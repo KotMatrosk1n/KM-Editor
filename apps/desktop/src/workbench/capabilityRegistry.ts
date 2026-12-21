@@ -50,6 +50,7 @@ import {
   MapPin,
   MapPinned,
   Megaphone,
+  Signpost,
   MessageSquareOff,
   Mountain,
   Music,
@@ -546,6 +547,10 @@ export const workbenchCapabilityRegistry = [
   workflow({
     description: 'Edit Marnie cheering outcomes in the three Wyndon battles.',
     games: swordShieldGames, icon: Megaphone, id: 'marnieBoosts', label: 'Marnie Wyndon Boosts'
+  }),
+  workflow({
+    description: 'Let players choose their Gym Leaders in Stow-on-Side and Circhester.',
+    games: swordShieldGames, icon: Signpost, id: 'dynamicGymLeaders', label: 'Dynamic Gym Leaders'
   }),
   workflow({
     description: 'Restore missing Pokemon and manage their project assets.',

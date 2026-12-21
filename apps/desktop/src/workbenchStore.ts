@@ -56,6 +56,7 @@ import type { TitleCardWorkflow } from './bridge/titleCardContracts';
 import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
+import { type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
 import type { RestorationWorkflow } from './bridge/restorationContracts';
 import { type ShakingTreesWorkflow } from './bridge/shakingTreesContracts';
 import { type HeldItemChanceWorkflow } from './bridge/heldItemChanceContracts';
@@ -226,6 +227,7 @@ type WorkbenchState = {
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
+  dynamicGymLeadersWorkflow: DynamicGymLeadersWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
   restoreMissingPokemonWorkflow: RestorationWorkflow | null;
   heldItemChanceWorkflow: HeldItemChanceWorkflow | null;
@@ -375,6 +377,7 @@ type WorkbenchState = {
   setGameOptionsWorkflow: (gameOptionsWorkflow: GameOptionsWorkflow) => void;
   setObedienceWorkflow: (obedienceWorkflow: ObedienceWorkflow) => void;
   setMarnieBoostsWorkflow: (marnieBoostsWorkflow: MarnieBoostsWorkflow) => void;
+  setDynamicGymLeadersWorkflow: (dynamicGymLeadersWorkflow: DynamicGymLeadersWorkflow) => void;
   setRaidDensWorkflow: (raidDensWorkflow: RaidDensWorkflow) => void;
   setPokeJobsWorkflow: (pokeJobsWorkflow: PokeJobsWorkflow) => void;
   setYCommWorkflow: (yCommWorkflow: YCommWorkflow) => void;
@@ -587,6 +590,7 @@ function createLoadedWorkflowResetState(): Partial<WorkbenchState> {
     titleCardWorkflow: null,
     summaryStatsWorkflow: null,
     marnieBoostsWorkflow: null,
+    dynamicGymLeadersWorkflow: null,
     shakingTreesWorkflow: null,
     restoreMissingPokemonWorkflow: null,
     heldItemChanceWorkflow: null,
@@ -730,6 +734,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   titleCardWorkflow: null,
   summaryStatsWorkflow: null,
   marnieBoostsWorkflow: null,
+  dynamicGymLeadersWorkflow: null,
   shakingTreesWorkflow: null,
   restoreMissingPokemonWorkflow: null,
   heldItemChanceWorkflow: null,
@@ -1171,6 +1176,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   })),
   setMarnieBoostsWorkflow: (marnieBoostsWorkflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'marnieBoosts'), marnieBoostsWorkflow
+  })),
+  setDynamicGymLeadersWorkflow: (dynamicGymLeadersWorkflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'dynamicGymLeaders'), dynamicGymLeadersWorkflow
   })),
   setRaidDensWorkflow: (raidDensWorkflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'raidDens'), raidDensWorkflow

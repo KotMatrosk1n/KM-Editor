@@ -70,7 +70,10 @@ public sealed record SwShNpcItemGiftWorkflow(
     IReadOnlyList<SwShNpcItemGiftSourceRecord> Sources,
     IReadOnlyList<SwShNpcItemGiftItemOptionRecord> ItemOptions,
     SwShNpcItemGiftWorkflowStats Stats,
-    IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    IReadOnlyList<ValidationDiagnostic> Diagnostics)
+{
+    internal IReadOnlyList<ProjectFileReference> GymLeaderSources { get; init; } = [];
+}
 
 public sealed record SwShNpcItemGiftSelection(
     string GiftId,
@@ -100,7 +103,10 @@ internal sealed record SwShNpcItemGiftDefinition(
     IReadOnlyList<int> CompanionQuantityCells,
     IReadOnlyList<SwShNpcItemGiftItemSlotDefinition> Items,
     ProjectGame? Game = null,
-    bool IsMoney = false);
+    bool IsMoney = false)
+{
+    internal bool IsDynamicGymLeader => NpcId is "bea" or "allister" or "gordie" or "melony";
+}
 
 internal sealed record SwShNpcItemGiftItemSlotDefinition(
     string SlotId,

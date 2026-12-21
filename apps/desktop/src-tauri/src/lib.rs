@@ -170,6 +170,8 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "dynamaxAdventures.seed.plan",
     "dynamaxAdventures.seed.save.set",
     "dynamaxAdventures.seed.search",
+    "dynamicGymLeaders.load",
+    "dynamicGymLeaders.stage",
     "editSession.start",
     "editSession.validate",
     "encounters.load",
@@ -233,6 +235,8 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "main-mission-20.load",
     "marnieBoosts.load",
     "marnieBoosts.stage",
+    "mission-pokemon.fields.stage",
+    "mission-pokemon.load",
     "modMerger.apply",
     "modMerger.load",
     "modMerger.packages.scan",
@@ -361,9 +365,7 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "shops.inventory.update",
     "shops.load",
     "side-mission-70.fields.stage",
-    "mission-pokemon.fields.stage",
     "side-mission-70.load",
-    "mission-pokemon.load",
     "spreadsheetImport.load",
     "spreadsheetImport.preview",
     "starBarrage.load",
@@ -2998,6 +3000,7 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "restoreMissingPokemon.load"
             | "gameOptions.load"
             | "marnieBoosts.load"
+            | "dynamicGymLeaders.load"
             | "raidDens.load"
             | "pokeJobs.load"
             | "yComm.load"
@@ -3175,6 +3178,7 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "restoreMissingPokemon.preparation.cancel"
             | "gameOptions.stage"
             | "marnieBoosts.stage"
+            | "dynamicGymLeaders.stage"
             | "raidDens.stage"
             | "pokeJobs.stage"
             | "yComm.stage"
