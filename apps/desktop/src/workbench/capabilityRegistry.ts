@@ -516,7 +516,7 @@ export const workbenchCapabilityRegistry = [
   workflow({
     id: 'mainMission35',
     label: 'Main Mission 35',
-    description: 'Choose the three Pokémon in Lysandre Labs and their Alpha status.',
+    description: 'Choose field and battle Pokemon separately in Lysandre Labs.',
     domain: 'workflow.main-mission-35',
     games: ['za'],
     icon: Clapperboard
@@ -526,6 +526,22 @@ export const workbenchCapabilityRegistry = [
     label: 'Side Mission 96',
     description: 'Choose the three Pokemon in the artist’s victory scene.',
     domain: 'workflow.side-mission-96',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
+    id: 'endgameScenes',
+    label: 'Endgame Scenes',
+    description: 'Choose the Mega Pokemon in the scenes before the Ange fight.',
+    domain: 'workflow.endgame-scenes',
+    games: ['za'],
+    icon: Clapperboard
+  }),
+  workflow({
+    id: 'sideMission103',
+    label: 'Side Mission 103',
+    description: 'Choose the Pokemon in the Furfrou League scenes.',
+    domain: 'workflow.side-mission-103',
     games: ['za'],
     icon: Clapperboard
   }),

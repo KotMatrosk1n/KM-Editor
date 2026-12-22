@@ -66,6 +66,8 @@ export const workbenchSectionLocalization = {
   sideMission70: { label: 'workbench.section.side-mission-70.label', description: 'workbench.section.side-mission-70.description' },
   mainMission35: { label: 'workbench.section.main-mission-35.label', description: 'workbench.section.main-mission-35.description' },
   sideMission96: { label: 'workbench.section.side-mission-96.label', description: 'workbench.section.side-mission-96.description' },
+  endgameScenes: { label: 'workbench.section.endgame-scenes.label', description: 'workbench.section.endgame-scenes.description' },
+  sideMission103: { label: 'workbench.section.side-mission-103.label', description: 'workbench.section.side-mission-103.description' },
   sideMission104: { label: 'workbench.section.side-mission-104.label', description: 'workbench.section.side-mission-104.description' },
   titleCard: { label: 'workbench.section.title-card.label', description: 'workbench.section.title-card.description' },
   angeFight: { label: 'workbench.section.ange-fight.label', description: 'workbench.section.ange-fight.description' },

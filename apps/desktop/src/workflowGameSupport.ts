@@ -127,14 +127,14 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     label: 'Main Missions',
     labelKey: 'workbench.navigation.mainMissions',
     games: ['za'],
-    sectionIds: ['mainMission20', 'mainMission35']
+    sectionIds: ['mainMission20', 'mainMission35', 'endgameScenes']
   },
   {
     id: 'sideMissions',
     label: 'Side Missions',
     labelKey: 'workbench.navigation.sideMissions',
     games: ['za'],
-    sectionIds: ['sideMission70', 'sideMission96', 'sideMission104']
+    sectionIds: ['sideMission70', 'sideMission96', 'sideMission103', 'sideMission104']
   },
   {
     id: 'economy',
@@ -228,6 +228,8 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'sideMission70',
   'mainMission35',
   'sideMission96',
+  'endgameScenes',
+  'sideMission103',
   'sideMission104',
   'titleCard',
   'summaryStats',
@@ -384,6 +386,8 @@ export type LoadedWorkflowStateBySection = {
   sideMission70Workflow: SideMission70Workflow | null;
   mainMission35Workflow: MissionPokemonWorkflow | null;
   sideMission96Workflow: MissionPokemonWorkflow | null;
+  endgameScenesWorkflow: MissionPokemonWorkflow | null;
+  sideMission103Workflow: MissionPokemonWorkflow | null;
   sideMission104Workflow: MissionPokemonWorkflow | null;
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
@@ -546,6 +550,10 @@ export function getLoadedWorkflowStateForSection(
       return state.mainMission35Workflow !== null;
     case 'sideMission96':
       return state.sideMission96Workflow !== null;
+    case 'endgameScenes':
+      return state.endgameScenesWorkflow !== null;
+    case 'sideMission103':
+      return state.sideMission103Workflow !== null;
     case 'sideMission104':
       return state.sideMission104Workflow !== null;
     case 'titleCard':

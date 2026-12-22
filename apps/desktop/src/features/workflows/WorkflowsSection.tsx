@@ -63,6 +63,8 @@ export function WorkflowsSection({
   isSideMission70Loading,
   isMainMission35Loading,
   isSideMission96Loading,
+  isEndgameScenesLoading,
+  isSideMission103Loading,
   isSideMission104Loading,
   isTitleCardLoading,
   isRoyalCandyLoading,
@@ -97,6 +99,8 @@ export function WorkflowsSection({
   onOpenSideMission70,
   onOpenMainMission35,
   onOpenSideMission96,
+  onOpenEndgameScenes,
+  onOpenSideMission103,
   onOpenSideMission104,
   onOpenTitleCard,
   onOpenItemsWorkflow,
@@ -169,6 +173,8 @@ export function WorkflowsSection({
   isSideMission70Loading: boolean;
   isMainMission35Loading: boolean;
   isSideMission96Loading: boolean;
+  isEndgameScenesLoading: boolean;
+  isSideMission103Loading: boolean;
   isSideMission104Loading: boolean;
   isTitleCardLoading: boolean;
   isRoyalCandyLoading: boolean;
@@ -203,6 +209,8 @@ export function WorkflowsSection({
   onOpenSideMission70: () => void;
   onOpenMainMission35: () => void;
   onOpenSideMission96: () => void;
+  onOpenEndgameScenes: () => void;
+  onOpenSideMission103: () => void;
   onOpenSideMission104: () => void;
   onOpenTitleCard: () => void;
   onOpenItemsWorkflow: () => void;
@@ -279,6 +287,8 @@ export function WorkflowsSection({
     sideMission70: action(t('sideMission70.open'), isSideMission70Loading, onOpenSideMission70),
     mainMission35: action(t('mainMission35.open'), isMainMission35Loading, onOpenMainMission35),
     sideMission96: action(t('sideMission96.open'), isSideMission96Loading, onOpenSideMission96),
+    endgameScenes: action(t('endgameScenes.open'), isEndgameScenesLoading, onOpenEndgameScenes),
+    sideMission103: action(t('sideMission103.open'), isSideMission103Loading, onOpenSideMission103),
     sideMission104: action(t('sideMission104.open'), isSideMission104Loading, onOpenSideMission104),
     titleCard: action(t('titleCard.open'), isTitleCardLoading, onOpenTitleCard),
     angeFight: action('Open Ange Fight', isAngeFightLoading, onOpenAngeFightWorkflow),

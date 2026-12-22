@@ -21,6 +21,13 @@
   }
 }
 
+.mission-scene-heading {
+  grid-column: 1 / -1;
+  margin: .45rem 0 0;
+  font-size: .95rem;
+  color: var(--color-text-muted);
+}
+
 .mission-pokemon-alpha {
   display: flex;
   align-items: center;
@@ -31,6 +38,8 @@
 
 @container (min-width: 54rem) {
   .main-mission-35-grid,
+  .endgame-scenes-grid,
+  .side-mission-103-grid,
   .side-mission-96-grid,
   .side-mission-104-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

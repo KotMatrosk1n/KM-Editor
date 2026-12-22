@@ -608,7 +608,7 @@ internal sealed class ZaEncountersWorkflowService
                     "AZ's temporary Lucario could not be matched safely and will remain hidden. "
                         + blockedReason,
                     candidateSource.RelativePath,
-                    expected: $"Unique '{ZaEncounterPlayerPartnerCatalog.PokemonDataId}' row at source index {ZaEncounterPlayerPartnerCatalog.PokemonDataSourceIndex}"));
+                    expected: $"Unique '{ZaEncounterPlayerPartnerCatalog.PokemonDataId}' row in its verified group and position"));
                 return tables.ToArray();
             }
 
@@ -696,7 +696,7 @@ internal sealed class ZaEncountersWorkflowService
             if (!ZaEncounterPlayerPartnerCatalog.TryResolveExactRow(
                     document,
                     out var row,
-                    out var identityBlockedReason))
+                    out var identityBlockedReason, readBase: true))
             {
                 blockedReason = identityBlockedReason;
                 return false;
@@ -929,6 +929,16 @@ internal sealed class ZaEncountersWorkflowService
             foreach (var spawner in scalarSpawners.Values)
                 if (spawner.EncountDataInfoList.Any(slot => slot is not null && pokemonRows.TryGetValue(slot.EncountDataId ?? string.Empty, out var pokemon) && selectedSources.Contains(pokemon.SourceIndex)))
                     selectedTables.Add(CreateTableId(spawner.GroupIndex, spawner.SpawnerIndex));
+
+            // Both finale trios share one intro. Restoring one lead must take the other into account.
+            var trioIds = scalarSpawners.Values
+                .Where(row => ZaRogueMegaBattleIntro.UsesIntro(row.Id))
+                .Select(row => CreateTableId(row.GroupIndex, row.SpawnerIndex))
+                .ToArray();
+            if (selectedTables.Overlaps(trioIds))
+            {
+                selectedTables.UnionWith(trioIds);
+            }
         }
 
         var bossBattleContextResolver = new ZaBossBattleContextResolver(

@@ -656,8 +656,9 @@ internal sealed class ZaEncountersEditSessionService
         var baseReference = new ProjectFileReference(
             ProjectFileLayer.Base,
             baseSource.RelativePath);
+        // This tag records intent. Only baseReference names a real file.
         var restoreMarker = new ProjectFileReference(
-            ProjectFileLayer.Base,
+            ProjectFileLayer.Pending,
             ZaEncounterPlayerPartnerCatalog.VanillaRestoreMarker);
         var restoreFields = CreatePlayerPartnerRestoreFields(currentRow, baseRow);
         var stagedFieldCount = 0;
@@ -736,7 +737,8 @@ internal sealed class ZaEncountersEditSessionService
             return ZaEncounterPlayerPartnerCatalog.TryResolveExactRow(
                 document,
                 out row,
-                out blockedReason);
+                out blockedReason,
+                readBase);
         }
         catch (Exception exception) when (exception is IOException
             or InvalidDataException
@@ -950,7 +952,7 @@ internal sealed class ZaEncountersEditSessionService
         try
         {
             var project = projectWorkspaceService.Open(paths);
-            var normalizationState = PrepareSpecialSpawnNormalization(project, session);
+            var normalizationState = PrepareSpecialSpawnNormalization(project, session, outputMode);
             AppendSpecialSpawnNormalizationErrors(
                 normalizationState.Result,
                 diagnostics);
@@ -967,16 +969,7 @@ internal sealed class ZaEncountersEditSessionService
             var playerPartnerSemanticSources = session.PendingEdits.Any(IsPlayerPartnerEdit)
                 ? CreatePlayerPartnerPlanSemanticSources(project)
                 : Array.Empty<PlanFingerprintSource>();
-            var plannedVirtualPaths = session.PendingEdits
-                .Select(GetSourcePathForEdit)
-                .Append(normalizationState.Result.HasChanges
-                    ? ZaDataPaths.PokemonSpawnerDataArray
-                    : null)
-                .Where(path => path is not null)
-                .Select(path => path!)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToArray();
+            var plannedVirtualPaths = GetPlannedVirtualPaths(session, normalizationState);
             var writes = plannedVirtualPaths
                 .Select(virtualPath =>
                 {
@@ -1024,6 +1017,10 @@ internal sealed class ZaEncountersEditSessionService
                         normalizationState.Result);
                     var reason = editCount switch
                     {
+                        0 when virtualPath == ZaRogueMegaBattleIntro.VirtualPath =>
+                            normalizationState.BattleIntro!.Restore
+                                ? "Restore the original Rogue Mega battle intro."
+                                : "Position all three Rogue Megas separately for small and medium leads.",
                         0 => specialSpawnReason,
                         1 => $"Apply pending Wild Encounters edit: {plannedEdits[0].Summary} "
                             + $"Change set SHA-256 {CreatePlanChangeSetFingerprint(plannedEdits)}.",
@@ -1163,7 +1160,7 @@ internal sealed class ZaEncountersEditSessionService
         try
         {
             var project = projectWorkspaceService.Open(paths);
-            var normalizationState = PrepareSpecialSpawnNormalization(project, session);
+            var normalizationState = PrepareSpecialSpawnNormalization(project, session, outputMode);
             var workflow = normalizationState.CurrentWorkflow;
             var writesPlayerPartnerData = session.PendingEdits.Any(IsPlayerPartnerEdit);
             var writesEncounterData = session.PendingEdits.Any(edit =>
@@ -1186,6 +1183,12 @@ internal sealed class ZaEncountersEditSessionService
                     paths,
                     currentPlan,
                     ZaDataPaths.EncountDataArray,
+                    outputMode,
+                    capturedSemanticSources))
+                || (normalizationState.BattleIntro?.Output is not null && !CapturedSourcesMatchPlan(
+                    paths,
+                    currentPlan,
+                    ZaRogueMegaBattleIntro.VirtualPath,
                     outputMode,
                     capturedSemanticSources))
                 || (writesSpawnerData && !CapturedSourcesMatchPlan(
@@ -1223,15 +1226,7 @@ internal sealed class ZaEncountersEditSessionService
             byte[]? reviewedStandaloneDescriptorBytes = null;
             if (outputMode == ZaOutputMode.Standalone)
             {
-                var plannedVirtualPaths = session.PendingEdits
-                    .Select(GetSourcePathForEdit)
-                    .Append(normalizationState.Result.HasChanges
-                        ? ZaDataPaths.PokemonSpawnerDataArray
-                        : null)
-                    .Where(path => path is not null)
-                    .Select(path => path!)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
+                var plannedVirtualPaths = GetPlannedVirtualPaths(session, normalizationState);
                 reviewedStandaloneDescriptorBytes =
                     ZaWorkflowFileSource.CreateStandaloneDescriptorPreview(
                         paths,
@@ -1314,6 +1309,11 @@ internal sealed class ZaEncountersEditSessionService
             }
 
             var outputWrites = new List<ZaWorkflowFileWrite>();
+            if (normalizationState.BattleIntro?.Output is { } introBytes)
+            {
+                outputWrites.Add(new ZaWorkflowFileWrite(ZaRogueMegaBattleIntro.VirtualPath, introBytes));
+            }
+
             if (encounterDocument is not null)
             {
                 outputWrites.Add(new ZaWorkflowFileWrite(
@@ -1561,9 +1561,22 @@ internal sealed class ZaEncountersEditSessionService
                     sources));
     }
 
+    private static string[] GetPlannedVirtualPaths(
+        EditSession session,
+        PreparedSpecialSpawnNormalization state) =>
+        session.PendingEdits
+            .Select(GetSourcePathForEdit)
+            .Append(state.Result.HasChanges ? ZaDataPaths.PokemonSpawnerDataArray : null)
+            .Append(state.BattleIntro?.Output is not null ? ZaRogueMegaBattleIntro.VirtualPath : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
     private PreparedSpecialSpawnNormalization PrepareSpecialSpawnNormalization(
         OpenedProject project,
-        EditSession session)
+        EditSession session,
+        ZaOutputMode outputMode)
     {
         var currentWorkflow = LoadForSession(project, session);
         var effectiveWorkflow = OverlayPendingEdits(
@@ -1582,6 +1595,8 @@ internal sealed class ZaEncountersEditSessionService
             spawnerDocument,
             baseSpawnerDocument,
             baseEncounterDocument);
+        var battleIntro = ZaRogueMegaBattleIntro.Prepare(
+            fileSource, project, session, currentWorkflow, effectiveWorkflow, outputMode);
         return new PreparedSpecialSpawnNormalization(
             currentWorkflow,
             effectiveWorkflow,
@@ -1591,11 +1606,13 @@ internal sealed class ZaEncountersEditSessionService
             baseSpawnerDocument,
             baseEncounterDocument,
             result,
+            battleIntro,
             CreatePlanSemanticSources(
                 encounterSource,
                 spawnerSource,
                 baseEncounterSource,
-                baseSpawnerSource));
+                baseSpawnerSource,
+                battleIntro?.Source));
     }
 
     private static void AppendSpecialSpawnNormalizationErrors(
@@ -1698,7 +1715,8 @@ internal sealed class ZaEncountersEditSessionService
         ZaWorkflowFile encounterSource,
         ZaWorkflowFile spawnerSource,
         ZaWorkflowFile? baseEncounterSource = null,
-        ZaWorkflowFile? baseSpawnerSource = null)
+        ZaWorkflowFile? baseSpawnerSource = null,
+        ZaWorkflowFile? battleIntro = null)
     {
         var sources = new List<PlanFingerprintSource>
         {
@@ -1715,6 +1733,16 @@ internal sealed class ZaEncountersEditSessionService
                 spawnerSource.RelativePath,
                 spawnerSource.SourceLayer),
         };
+        if (battleIntro is not null)
+        {
+            sources.Add(new PlanFingerprintSource(
+                ZaRogueMegaBattleIntro.VirtualPath,
+                battleIntro.Bytes,
+                battleIntro.SourceLayer.ToString(),
+                battleIntro.RelativePath,
+                battleIntro.SourceLayer));
+        }
+
         if (baseEncounterSource is not null && baseSpawnerSource is not null)
         {
             sources.Add(new PlanFingerprintSource(
@@ -1790,7 +1818,7 @@ internal sealed class ZaEncountersEditSessionService
         var hasBaseRow = ZaEncounterPlayerPartnerCatalog.TryResolveExactRow(
             baseDocument,
             out _,
-            out var baseBlockedReason);
+            out var baseBlockedReason, readBase: true);
         if (!hasSourceRow || !hasBaseRow)
         {
             throw new InvalidDataException(
@@ -1998,7 +2026,6 @@ internal sealed class ZaEncountersEditSessionService
         var normalizedField = field.Trim();
         if (!ZaEncounterPlayerPartnerCatalog.IsTargetTable(table)
             || partner.Slot != ZaEncounterPlayerPartnerCatalog.EditSlot
-            || partner.PokemonDataSourceIndex != ZaEncounterPlayerPartnerCatalog.PokemonDataSourceIndex
             || !string.Equals(
                 partner.PokemonDataId,
                 ZaEncounterPlayerPartnerCatalog.PokemonDataId,
@@ -2845,7 +2872,6 @@ internal sealed class ZaEncountersEditSessionService
             .Cast<ZaEncounterPlayerPartnerRecord>()
             .ToArray();
         if (matches.Length != 1
-            || matches[0].PokemonDataSourceIndex != ZaEncounterPlayerPartnerCatalog.PokemonDataSourceIndex
             || !string.Equals(
                 matches[0].PokemonDataId,
                 ZaEncounterPlayerPartnerCatalog.PokemonDataId,
@@ -3329,7 +3355,7 @@ internal sealed class ZaEncountersEditSessionService
     private static bool HasPlayerPartnerVanillaRestoreSourceMarker(PendingEdit edit)
     {
         return edit.Sources.Any(source =>
-            source.Layer == ProjectFileLayer.Base
+            source.Layer == ProjectFileLayer.Pending
             && string.Equals(
                 source.RelativePath,
                 ZaEncounterPlayerPartnerCatalog.VanillaRestoreMarker,
@@ -4850,7 +4876,7 @@ internal sealed class ZaEncountersEditSessionService
             diagnostics.Add(CreatePlayerPartnerDiagnostic(
                 "Pending temporary partner edit target is no longer exact. " + blockedReason,
                 edit.Field,
-                "Unique vsmega_init_rukario row at source index 772"));
+                "Unique vsmega_init_rukario in its verified group and row"));
             return;
         }
 
@@ -4965,7 +4991,7 @@ internal sealed class ZaEncountersEditSessionService
                             ? outputBlockedReason
                             : sourceBlockedReason),
                     field: null,
-                    "Unique vsmega_init_rukario row at source index 772"));
+                    "Unique vsmega_init_rukario in its verified group and row"));
                 return false;
             }
 
@@ -4990,7 +5016,7 @@ internal sealed class ZaEncountersEditSessionService
                 diagnostics.Add(CreatePlayerPartnerDiagnostic(
                     "Temporary partner output changed the PokemonData group count.",
                     field: null,
-                    "Unchanged PokemonData structure outside source index 772"));
+                    "Unchanged PokemonData structure outside the verified partner row"));
                 return false;
             }
 
@@ -5003,7 +5029,7 @@ internal sealed class ZaEncountersEditSessionService
                     diagnostics.Add(CreatePlayerPartnerDiagnostic(
                         "Temporary partner output changed a PokemonData group shape.",
                         field: null,
-                        "Unchanged PokemonData structure outside source index 772"));
+                        "Unchanged PokemonData structure outside the verified partner row"));
                     return false;
                 }
 
@@ -5011,7 +5037,7 @@ internal sealed class ZaEncountersEditSessionService
                 {
                     var before = sourceRows[rowIndex];
                     var after = outputRows[rowIndex];
-                    if (before?.SourceIndex == ZaEncounterPlayerPartnerCatalog.PokemonDataSourceIndex)
+                    if (ReferenceEquals(before, sourceRow))
                     {
                         continue;
                     }
@@ -5021,7 +5047,7 @@ internal sealed class ZaEncountersEditSessionService
                         diagnostics.Add(CreatePlayerPartnerDiagnostic(
                             "Temporary partner output changed an unrelated PokemonData row.",
                             field: null,
-                            "Only vsmega_init_rukario at source index 772 may change"));
+                            "Only the verified vsmega_init_rukario row may change"));
                         return false;
                     }
                 }
@@ -5047,7 +5073,7 @@ internal sealed class ZaEncountersEditSessionService
         ZaEncounterPlayerPartnerRecord expected)
     {
         var outputMoves = output.WazaList?.Values.Take(4).ToArray() ?? [0, 0, 0, 0];
-        return output.SourceIndex == ZaEncounterPlayerPartnerCatalog.PokemonDataSourceIndex
+        return output.SourceIndex == source.SourceIndex
             && string.Equals(output.Id, ZaEncounterPlayerPartnerCatalog.PokemonDataId, StringComparison.Ordinal)
             && output.DevNo == expected.SpeciesId
             && output.FormNo == expected.Form
@@ -5445,5 +5471,6 @@ internal sealed class ZaEncountersEditSessionService
         ZaPokemonSpawnerDataDocument BaseSpawnerDocument,
         ZaEncounterDataDocument BaseEncounterDocument,
         ZaSpecialSpawnNormalizationResult Result,
+        ZaRogueMegaBattleIntro? BattleIntro,
         IReadOnlyList<PlanFingerprintSource> SemanticSources);
 }

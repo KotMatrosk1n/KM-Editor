@@ -223,6 +223,8 @@ type WorkbenchState = {
   sideMission70Workflow: SideMission70Workflow | null;
   mainMission35Workflow: MissionPokemonWorkflow | null;
   sideMission96Workflow: MissionPokemonWorkflow | null;
+  endgameScenesWorkflow: MissionPokemonWorkflow | null;
+  sideMission103Workflow: MissionPokemonWorkflow | null;
   sideMission104Workflow: MissionPokemonWorkflow | null;
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
@@ -368,6 +370,8 @@ type WorkbenchState = {
   setSideMission70Workflow: (sideMission70Workflow: SideMission70Workflow) => void;
   setMainMission35Workflow: (mainMission35Workflow: MissionPokemonWorkflow) => void;
   setSideMission96Workflow: (sideMission96Workflow: MissionPokemonWorkflow) => void;
+  setEndgameScenesWorkflow: (endgameScenesWorkflow: MissionPokemonWorkflow) => void;
+  setSideMission103Workflow: (sideMission103Workflow: MissionPokemonWorkflow) => void;
   setSideMission104Workflow: (sideMission104Workflow: MissionPokemonWorkflow) => void;
   setTitleCardWorkflow: (titleCardWorkflow: TitleCardWorkflow) => void;
   setSummaryStatsWorkflow: (summaryStatsWorkflow: SummaryStatsWorkflow) => void;
@@ -586,6 +590,8 @@ function createLoadedWorkflowResetState(): Partial<WorkbenchState> {
     sideMission70Workflow: null,
     mainMission35Workflow: null,
     sideMission96Workflow: null,
+    endgameScenesWorkflow: null,
+    sideMission103Workflow: null,
     sideMission104Workflow: null,
     titleCardWorkflow: null,
     summaryStatsWorkflow: null,
@@ -730,6 +736,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   sideMission70Workflow: null,
   mainMission35Workflow: null,
   sideMission96Workflow: null,
+  endgameScenesWorkflow: null,
+  sideMission103Workflow: null,
   sideMission104Workflow: null,
   titleCardWorkflow: null,
   summaryStatsWorkflow: null,
@@ -1149,6 +1157,12 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   })),
   setSideMission96Workflow: (sideMission96Workflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission96'), sideMission96Workflow
+  })),
+  setEndgameScenesWorkflow: (endgameScenesWorkflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'endgameScenes'), endgameScenesWorkflow
+  })),
+  setSideMission103Workflow: (sideMission103Workflow) => set((state) => ({
+    activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission103'), sideMission103Workflow
   })),
   setSideMission104Workflow: (sideMission104Workflow) => set((state) => ({
     activeSection: resolveWorkflowLoadSection(state.activeSection, 'sideMission104'), sideMission104Workflow

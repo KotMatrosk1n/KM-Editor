@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { Clapperboard, Save, X } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import type { EditSession } from '../../bridge/contracts';
+import { endgameActorLabel } from '../../bridge/missionPokemonContracts';
 import { readMainMission20PendingPokemon, sameMainMission20Pokemon, type MainMission20Pokemon,
   type MainMission20Workflow } from '../../bridge/mainMission20Contracts';
 import { ContextHelp } from '../../components/ContextHelp';
@@ -18,8 +19,12 @@ import './mainMission20Section.css';
 const missionSlugs = {
   mainMission20: 'main-mission-20', mainMission35: 'main-mission-35',
   sideMission70: 'side-mission-70', sideMission96: 'side-mission-96',
-  sideMission104: 'side-mission-104'
+  sideMission103: 'side-mission-103', sideMission104: 'side-mission-104',
+  endgameScenes: 'endgame-scenes'
 } as const;
+const sceneStarts = ['gengar', 'kangaskhan', 'scizor', 'falinks', 'blastoise', 'lopunny',
+  'salamence', 'houndoom1', 'gardevoir', 'metagross', 'pinsir'];
+
 type MissionSection = keyof typeof missionSlugs;
 type MissionUpdate<SlotId extends string> = MainMission20Pokemon & { slotId: SlotId };
 type MissionWorkflow<SlotId extends string> = Omit<MainMission20Workflow, 'slots'> & {
@@ -129,7 +134,12 @@ export function MissionPokemonSection<SlotId extends string>({ section, renderPo
             <div className={'editor-detail-columns main-mission-20-fields ' + slug + '-grid'}>
               {slots.map(slot => {
                 const inputId = `${id}-${slot.id}`;
-                const label = t(`${section}.slot.${slot.id}`);
+                const label = section === 'endgameScenes' ? endgameActorLabel(workflow, slot.id)
+                  : t(`${section}.slot.${slot.id}`);
+                const scene = section === 'endgameScenes' ? sceneStarts.indexOf(slot.id) : -1;
+                const heading = scene >= 0 ? t('endgameScenes.group', { number: String(scene + 1) })
+                  : section === 'mainMission35' && slot.id === 'aegislash' ? t('mainMission35.field')
+                  : section === 'mainMission35' && slot.id === 'battle-aegislash' ? t('mainMission35.battle') : null;
                 const value = drafts[slot.id] ?? slot.staged;
                 const selected = options.find(option => option.value === value.species);
                 const forms = selected?.formOptions ?? [];
@@ -138,52 +148,55 @@ export function MissionPokemonSection<SlotId extends string>({ section, renderPo
                   ?? (slot.originalForm === 0 ? 'Base' : `${formLabel} ${slot.originalForm}`);
                 const originalLabel = `${original?.label ?? slot.originalSpecies} (${translateLiteral(originalForm)})`;
                 return (
-                  <EditorFieldGroup key={slot.id} label={renderPokemon ? (
-                    <span className="mission-scene-pokemon">
-                      {renderPokemon(value.species, value.form, selected?.spriteName ?? selected?.label ?? '')}
-                      {label}
-                    </span>
-                  ) : label} headingValue={
-                    <ContextHelp label={label}><p>{t('mainMission20.original', { pokemon: slot.originalAlpha ? originalLabel + ' (' + translateLiteral('Alpha') + ')' : originalLabel })}</p></ContextHelp>
-                  }>
-                    <div className="main-mission-20-slot-fields">
-                      <div className={`path-field editable-field-control${value.species !== slot.staged.species ? ' editable-field-changed' : ''}`}>
-                        <FieldLabel htmlFor={`${inputId}-species`} label={speciesLabel} />
-                        <SearchableOptionInput ariaLabel={speciesLabel} id={`${inputId}-species`} disabled={!session || !canEdit}
-                          data-km-source-site={slug + '-species'} isFiniteCatalog localizeOptions={false}
-                          options={options} value={String(value.species)} wrapSelectedValue
-                          onChange={next => {
-                            const species = options.find(option => String(option.value) === next);
-                            if (!species || species.value === value.species) return;
-                            selectPokemon(slot.id, { species: species.value, form: species.formOptions[0].value, alpha: value.alpha }, slot.staged);
-                          }} />
+                  <Fragment key={slot.id}>
+                    {heading ? <h3 className="mission-scene-heading">{heading}</h3> : null}
+                    <EditorFieldGroup label={renderPokemon ? (
+                      <span className="mission-scene-pokemon">
+                        {renderPokemon(value.species, value.form, selected?.spriteName ?? selected?.label ?? '')}
+                        {label}
+                      </span>
+                    ) : label} headingValue={
+                      <ContextHelp label={label}><p>{t('mainMission20.original', { pokemon: slot.originalAlpha ? originalLabel + ' (' + translateLiteral('Alpha') + ')' : originalLabel })}</p></ContextHelp>
+                    }>
+                      <div className="main-mission-20-slot-fields">
+                        <div className={`path-field editable-field-control${value.species !== slot.staged.species ? ' editable-field-changed' : ''}`}>
+                          <FieldLabel htmlFor={`${inputId}-species`} label={speciesLabel} />
+                          <SearchableOptionInput ariaLabel={speciesLabel} id={`${inputId}-species`} disabled={!session || !canEdit}
+                            data-km-source-site={slug + '-species'} isFiniteCatalog localizeOptions={false}
+                            options={options} value={String(value.species)} wrapSelectedValue
+                            onChange={next => {
+                              const species = options.find(option => String(option.value) === next);
+                              if (!species || species.value === value.species) return;
+                              selectPokemon(slot.id, { species: species.value, form: species.formOptions[0].value, alpha: value.alpha }, slot.staged);
+                            }} />
+                        </div>
+                        <div className={`path-field editable-field-control${value.form !== slot.staged.form ? ' editable-field-changed' : ''}`}>
+                          <FieldLabel htmlFor={`${inputId}-form`} label={formLabel} />
+                          <SearchableOptionInput ariaLabel={formLabel} id={`${inputId}-form`} disabled={!session || !canEdit || !forms.length}
+                            data-km-source-site={slug + '-form'} isFiniteCatalog options={forms}
+                            value={String(value.form)} wrapSelectedValue onChange={next => {
+                              const form = forms.find(option => String(option.value) === next);
+                              if (form) selectPokemon(slot.id, { species: value.species, form: form.value, alpha: value.alpha }, slot.staged);
+                            }} />
+                        </div>
+                        {value.alpha != null ? (
+                          <label className={`mission-pokemon-alpha editable-field-control${value.alpha !== slot.staged.alpha ? ' editable-field-changed' : ''}`}>
+                            <input type="checkbox" checked={value.alpha} disabled={!session || !canEdit}
+                              onChange={event => selectPokemon(slot.id, { species: value.species, form: value.form,
+                                alpha: event.target.checked }, slot.staged)} />
+                            {translateLiteral('Alpha')}
+                          </label>
+                        ) : null}
                       </div>
-                      <div className={`path-field editable-field-control${value.form !== slot.staged.form ? ' editable-field-changed' : ''}`}>
-                        <FieldLabel htmlFor={`${inputId}-form`} label={formLabel} />
-                        <SearchableOptionInput ariaLabel={formLabel} id={`${inputId}-form`} disabled={!session || !canEdit || !forms.length}
-                          data-km-source-site={slug + '-form'} isFiniteCatalog options={forms}
-                          value={String(value.form)} wrapSelectedValue onChange={next => {
-                            const form = forms.find(option => String(option.value) === next);
-                            if (form) selectPokemon(slot.id, { species: value.species, form: form.value, alpha: value.alpha }, slot.staged);
-                          }} />
-                      </div>
-                      {value.alpha != null ? (
-                        <label className={`mission-pokemon-alpha editable-field-control${value.alpha !== slot.staged.alpha ? ' editable-field-changed' : ''}`}>
-                          <input type="checkbox" checked={value.alpha} disabled={!session || !canEdit}
-                            onChange={event => selectPokemon(slot.id, { species: value.species, form: value.form,
-                              alpha: event.target.checked }, slot.staged)} />
-                          {translateLiteral('Alpha')}
-                        </label>
+                      {slot.needsSceneSync && session ? (
+                        <button type="button" className="secondary-button"
+                          disabled={!canEdit || isStaging || Boolean(drafts[slot.id])}
+                          onClick={() => setDrafts(current => ({ ...current, [slot.id]: slot.staged }))}>
+                          {t(section === 'sideMission70' ? 'sideMission70.syncScene' : 'mainMission35.syncScene')}
+                        </button>
                       ) : null}
-                    </div>
-                    {slot.needsSceneSync && session ? (
-                      <button type="button" className="secondary-button"
-                        disabled={!canEdit || isStaging || Boolean(drafts[slot.id])}
-                        onClick={() => setDrafts(current => ({ ...current, [slot.id]: slot.staged }))}>
-                        {t(section === 'mainMission35' ? 'mainMission35.syncScene' : 'sideMission70.syncScene')}
-                      </button>
-                    ) : null}
-                  </EditorFieldGroup>
+                    </EditorFieldGroup>
+                  </Fragment>
                 );
               })}
             </div>

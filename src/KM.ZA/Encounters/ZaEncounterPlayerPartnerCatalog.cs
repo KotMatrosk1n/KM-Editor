@@ -7,13 +7,15 @@ namespace KM.ZA.Encounters;
 internal static class ZaEncounterPlayerPartnerCatalog
 {
     public const int EditSlot = -1;
-    public const int PokemonDataSourceIndex = 772;
+    private const int BaseSourceIndex = 772;
+    private const int PartnerGroup = 1;
+    private const int PartnerRow = 3;
     public const string PokemonDataId = "vsmega_init_rukario";
     public const string BossSpawnerId = "btl_spn_boss_0359_01";
     public const string BossContextKey = "story";
     public const string RecordId = "player-partner:vsmega_init_rukario:772";
     public const string VanillaRestoreMarker =
-        "verified-base:world/ik_data/field/pokemon/pokemon_data/pokemon_data/pokemon_data_array.bin";
+        "verified-base/partner-restore";
 
     public static bool IsTargetTable(ZaEncounterTableRecord table)
     {
@@ -37,14 +39,15 @@ internal static class ZaEncounterPlayerPartnerCatalog
     public static bool TryResolveExactRow(
         ZaPokemonDataDocument document,
         out ZaPokemonDataEntry row,
-        out string blockedReason)
+        out string blockedReason,
+        bool readBase = false)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var sourceMatches = document.Entries
-            .Where(candidate => candidate.SourceIndex == PokemonDataSourceIndex)
-            .Take(2)
-            .ToArray();
+        // Mission actors are appended to the preceding group. Only the flattened
+        // index changes. Keep the original group, local row and unique ID mandatory.
+        var rows = document.Groups.Count > PartnerGroup ? document.Groups[PartnerGroup].Rows : null;
+        var candidate = rows is { Count: > PartnerRow } ? rows[PartnerRow] : null;
         var idMatches = document.Entries
             .Where(candidate => string.Equals(
                 candidate.Id,
@@ -52,11 +55,10 @@ internal static class ZaEncounterPlayerPartnerCatalog
                 StringComparison.Ordinal))
             .Take(2)
             .ToArray();
-        if (sourceMatches.Length == 1
-            && idMatches.Length == 1
-            && ReferenceEquals(sourceMatches[0], idMatches[0]))
+        if (candidate is not null && idMatches.Length == 1 && ReferenceEquals(candidate, idMatches[0])
+            && (!readBase || candidate.SourceIndex == BaseSourceIndex))
         {
-            row = sourceMatches[0];
+            row = candidate;
             blockedReason = string.Empty;
             return true;
         }
@@ -66,9 +68,7 @@ internal static class ZaEncounterPlayerPartnerCatalog
         {
             0 => $"PokemonData row '{PokemonDataId}' is missing.",
             > 1 => $"PokemonData row '{PokemonDataId}' is duplicated.",
-            _ when idMatches[0].SourceIndex != PokemonDataSourceIndex =>
-                $"PokemonData row '{PokemonDataId}' moved from verified source index {PokemonDataSourceIndex} to {idMatches[0].SourceIndex}.",
-            _ => $"PokemonData source index {PokemonDataSourceIndex} no longer has the verified '{PokemonDataId}' identity.",
+            _ => $"PokemonData row '{PokemonDataId}' is outside its verified location.",
         };
         return false;
     }

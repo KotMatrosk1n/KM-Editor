@@ -120,6 +120,8 @@ const registrations = {
   sideMission70: sourceRevisionBound('sideMission70', 'overworld actor and exact source revision'),
   mainMission35: sourceRevisionBound('mainMission35', 'mission slot and exact source revision'),
   sideMission96: sourceRevisionBound('sideMission96', 'mission slot and exact source revision'),
+  endgameScenes: sourceRevisionBound('endgameScenes', 'mission slot and exact source revision'),
+  sideMission103: sourceRevisionBound('sideMission103', 'mission slot and exact source revision'),
   sideMission104: sourceRevisionBound('sideMission104', 'mission slot and exact source revision'),
   titleCard: sourceRevisionBound('titleCard', 'game language and exact source revision'),
   angeFight: sourceRevisionBound(
