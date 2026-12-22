@@ -30,7 +30,7 @@ public sealed partial class SwShRestorationService
             var (_, edit) = InspectTracking(paths);
             return new(current with { PendingEdits = [edit] }, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(exception, SessionCode)]); }
     }
 
     // Only the two shared tables can be accepted. Never synthesize a missing

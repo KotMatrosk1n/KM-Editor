@@ -283,6 +283,7 @@ public sealed partial class ProjectBridgeDispatcher
                 foreach (var source in repair.Sources) sources.Add(source);
                 foreach (var file in repair.Files.Keys) targets.Add(file);
             }
+            var nativeFormSources = initial.State.NativeFormSources;
             if (remove.PendingEdits.Count > 0)
             {
                 var removalSession = remove with { PendingEdits = [] };
@@ -296,6 +297,7 @@ public sealed partial class ProjectBridgeDispatcher
                 var preview = service.Preview(view.Paths, removalSession);
                 SwShRestorationService.WritePreview(view.Paths, preview);
                 view.State = new(preview.StateHash, preview.State);
+                nativeFormSources = preview.State.NativeFormSources;
                 foreach (var selection in preview.State.Selections)
                     selections[selection.DefinitionId] = selection;
                 foreach (var source in preview.Sources) sources.Add(source);
@@ -307,7 +309,8 @@ public sealed partial class ProjectBridgeDispatcher
             var files = targets.ToDictionary(p => p, p => File.Exists(view.Output(p)) ? File.ReadAllBytes(view.Output(p)) : null, StringComparer.Ordinal);
             var combinedPreview = initial with { Files = files, Sources = sources.ToArray() };
             if (initial.StateHash is null) return CapturePlan(combinedPreview);
-            var finalState = new SwShRestorationState(1, selections.Values.OrderBy(s => s.DefinitionId, StringComparer.Ordinal).ToArray());
+            var finalState = new SwShRestorationState(1, selections.Values.OrderBy(s => s.DefinitionId, StringComparer.Ordinal).ToArray())
+                { NativeFormSources = nativeFormSources };
             var stored = SwShRestorationStateStore.Store(paths, finalState); using (stored.Lease) { }
             finalState = SwShRestorationStateStore.ReadState(paths, stored.Hash).State;
             return CapturePlan(combinedPreview with { StateHash = stored.Hash, State = finalState });
@@ -328,8 +331,9 @@ public sealed partial class ProjectBridgeDispatcher
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or JsonException or OverflowException or KM.Core.Output.OutputCoordinatorException)
         {
-            return new(new(session.Id, [], [new(DiagnosticSeverity.Error, exception.Message, Domain: SwShRestorationDefinitions.Domain)
-                { Code = SwShRestorationService.ConflictCode }]), null);
+            var failure = DiagnosticFailure.From(exception);
+            return new(new(session.Id, [], [new(DiagnosticSeverity.Error, exception.Message, Domain: SwShRestorationDefinitions.Domain, Field: failure?.Field)
+                { Code = failure?.Code ?? SwShRestorationService.ConflictCode }]), null);
         }
         finally { ClearCriticalSwShApplyCaches(); }
     }

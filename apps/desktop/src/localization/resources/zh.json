@@ -5462,6 +5462,7 @@
     "restoration.diagnostic.source": "所需来源数据缺失、已更改或无法读取。",
     "restoration.diagnostic.conflict": "恢复内容与当前项目冲突。请检查相关资源。",
     "restoration.diagnostic.session": "暂存的恢复无效。请刷新并重新暂存。",
+    "restoration.diagnostic.formConflict": "无法安全移动形态数据。请检查受影响的行后重试。",
     "restoration.diagnostic.reference": "此宝可梦仍被引用。移除前请清除列出的分配。",
     "restoration.diagnostic.stale": "恢复来源或设置已更改。请重新准备或检查该宝可梦。",
     "workbench.section.restore-missing-pokemon.label": "恢复缺失的宝可梦",

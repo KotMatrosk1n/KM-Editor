@@ -1169,6 +1169,12 @@ public static class SwShChangePlanSourceGuard
                     if (File.Exists(source))
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(destination)!); File.Copy(source, destination, overwrite: true);
+                        if ((relative is SwShRestorationComposer.PersonalPath or SwShRestorationComposer.LearnsetPath
+                                || relative.StartsWith("romfs/bin/pml/evolution/", StringComparison.Ordinal)
+                                || relative.StartsWith("romfs/bin/pml/tamagowaza/", StringComparison.Ordinal))
+                            && initialSnapshotFileStates.TryGetValue(relative, out var before)
+                            && finalSnapshotFileStates.TryGetValue(relative, out var after))
+                            preview.RecordChange(relative, before.Fingerprint, after.Fingerprint);
                     }
                     else if (File.Exists(destination)) File.Delete(destination);
                 }

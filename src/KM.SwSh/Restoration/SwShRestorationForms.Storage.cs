@@ -67,46 +67,53 @@ public static partial class SwShRestorationForms
 
     /// <summary>Remove or derive shared form mappings around ordinary contribution composition.</summary>
     internal static IReadOnlyDictionary<string, byte[]?> Storage(Func<string, byte[]?> native,
-        Func<string, byte[]?> current, SwShRestorationState state, bool normalize)
+        Func<string, byte[]?> current, SwShRestorationState state, NativeCopies copies, bool normalize)
     {
         var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
-        byte[] Required(string path) => current(path) ?? throw new InvalidDataException($"Form storage is missing: {path}");
+        var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        byte[] Required(string path)
+        {
+            if (inputs.TryGetValue(path, out var input)) return input;
+            return inputs[path] = current(path) ?? throw new InvalidDataException($"Form storage is missing: {path}");
+        }
         var originalPersonal = native(SwShRestorationComposer.PersonalPath)
             ?? throw new InvalidDataException("Native personal data is missing.");
+        byte[]? originalLearnset = null;
         var personal = Required(SwShRestorationComposer.PersonalPath);
-        if (normalize) personal = NormalizeHeaders(originalPersonal, personal, state);
-        outputs[SwShRestorationComposer.PersonalPath] = personal;
+        outputs[SwShRestorationComposer.PersonalPath] = normalize ? NormalizeHeaders(originalPersonal, personal, state) : personal.ToArray();
 
-        void CloneFile(string source, string destination)
+        void CloneFile(NativeCopy copy, string source, string destination)
         {
-            var value = Required(source);
-            var baseline = native(destination);
+            var value = current(source) ?? throw copy.Conflict("missing", "The original form file is missing.");
             var actual = current(destination);
-            if (!(normalize ? Equal(actual, value) : Equal(actual, baseline)))
-                throw new InvalidDataException($"Native form copy changed outside the restoration workflow: {destination}");
-            outputs[destination] = normalize ? baseline : value.ToArray();
+            outputs[destination] = copies.Compose(copy, normalize, destination, actual, actual, native(destination),
+                source, 0, value, native(source));
         }
 
-        void CloneRecord(string path, int size, int source, int destination)
+        void CloneRecord(NativeCopy copy, string path, int size)
         {
-            var value = outputs.TryGetValue(path, out var changed) ? changed! : Required(path).ToArray();
-            var original = native(path) ?? throw new InvalidDataException("Native form table is missing.");
-            if (value.Length % size != 0 || original.Length % size != 0 || (source + 1) * size > value.Length)
-                throw new InvalidDataException("Native form table has an incompatible length.");
+            var source = copy.Source;
+            var destination = copy.Destination;
+            var input = Required(path);
+            var value = outputs.TryGetValue(path, out var changed) ? changed! : input.ToArray();
+            var original = path == SwShRestorationComposer.PersonalPath ? originalPersonal
+                : originalLearnset ??= native(path) ?? throw copy.Conflict("missing", "The native form table is missing.");
+            if (value.Length % size != 0 || original.Length % size != 0 || source >= value.Length / size || source >= original.Length / size)
+                throw copy.Conflict("invalid", "The form table has an incompatible length.");
             var expected = value.AsSpan(source * size, size).ToArray();
             var baseline = destination < original.Length / size ? original.AsSpan(destination * size, size).ToArray()
                 : SwShRestorationSpecies.EmptyRecord(size);
             var actual = destination < value.Length / size ? value.AsSpan(destination * size, size).ToArray()
-                : SwShRestorationSpecies.EmptyRecord(size);
-            if (!actual.AsSpan().SequenceEqual(normalize ? expected : baseline))
-                throw new InvalidDataException("Native form record changed outside the restoration workflow.");
+                : normalize ? null : SwShRestorationSpecies.EmptyRecord(size);
+            var replacement = copies.Compose(copy, normalize, path, input, actual, baseline, path, source * size,
+                expected, original.AsSpan(source * size, size).ToArray());
             if (destination >= value.Length / size)
             {
                 var first = value.Length / size;
                 Array.Resize(ref value, checked((destination + 1) * size));
                 for (var row = first; row <= destination; row++) SwShRestorationSpecies.EmptyRecord(size).CopyTo(value, row * size);
             }
-            (normalize ? baseline : expected).CopyTo(value, destination * size);
+            replacement!.CopyTo(value, destination * size);
             outputs[path] = value;
         }
 
@@ -119,36 +126,48 @@ public static partial class SwShRestorationForms
                     if (group.Any(i => i.Form == form)) continue;
                     var source = block.NativeFirstRow + form - 1;
                     var destination = block.PersonalRow(form);
-                    CloneRecord(SwShRestorationComposer.PersonalPath, SwShPersonalTable.RecordSize, source, destination);
-                    CloneRecord(SwShRestorationComposer.LearnsetPath, 260, source, destination);
-                    CloneFile($"romfs/bin/pml/evolution/evo_{source:000}.bin", $"romfs/bin/pml/evolution/evo_{destination:000}.bin");
+                    CloneRecord(new("personal", group.Key, form, source, destination), SwShRestorationComposer.PersonalPath, SwShPersonalTable.RecordSize);
+                    CloneRecord(new("learnset", group.Key, form, source, destination), SwShRestorationComposer.LearnsetPath, 260);
+                    CloneFile(new("evolution", group.Key, form, source, destination),
+                        $"romfs/bin/pml/evolution/evo_{source:000}.bin", $"romfs/bin/pml/evolution/evo_{destination:000}.bin");
                 }
 
             if (!group.Any(HasSeparateEggFiles)) continue;
             var eggPath = EggPath(group.Key);
             var nativeEgg = native(eggPath) ?? throw new InvalidDataException("Native base egg list is missing.");
             var egg = Required(eggPath).ToArray();
-            ValidateEgg(nativeEgg); ValidateEgg(egg);
+            ValidateEgg(nativeEgg);
             var nativeFirst = BinaryPrimitives.ReadUInt16LittleEndian(nativeEgg);
             var restoredFirst = checked((ushort)(OlderFormEggOffset + block.FirstRow));
+            if (!ValidEgg(egg))
+                throw FormConflict("eggMoves", "invalid", group.Key, 0, nativeFirst, restoredFirst,
+                    "The form egg move list has an incompatible length.");
             var currentFirst = BinaryPrimitives.ReadUInt16LittleEndian(egg);
             // Older base egg lists used the species number as their form pointer.
             var legacyMegaMapping = !normalize && currentFirst == group.Key && group.Any(IsMega);
             if (currentFirst != (normalize ? restoredFirst : nativeFirst) && !legacyMegaMapping)
-                throw new InvalidDataException("Form egg mapping changed outside the restoration workflow.");
+                throw FormConflict("eggMoves", "ownership", group.Key, 0, nativeFirst, restoredFirst,
+                    "Form egg mapping changed outside the restoration workflow.");
             BinaryPrimitives.WriteUInt16LittleEndian(egg, normalize ? nativeFirst : restoredFirst);
             outputs[eggPath] = egg;
             for (var form = 1; form <= block.NativeAlternateCount; form++)
                 if (!group.Any(i => i.Form == form))
-                    CloneFile(EggPath(nativeFirst + form - 1), EggPath(OlderFormEggOffset + block.PersonalRow(form)));
+                {
+                    var source = nativeFirst + form - 1;
+                    var destination = OlderFormEggOffset + block.PersonalRow(form);
+                    CloneFile(new("eggMoves", group.Key, form, source, destination), EggPath(source), EggPath(destination));
+                }
         }
         if (!normalize) outputs[SwShRestorationComposer.PersonalPath] = ApplyHeaders(outputs[SwShRestorationComposer.PersonalPath]!, EnabledForms(state));
         return outputs;
     }
 
+    private static bool ValidEgg(byte[] data) =>
+        data.Length >= 4 && data.Length == 4 + BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) * 2;
+
     private static void ValidateEgg(byte[] data)
     {
-        if (data.Length < 4 || data.Length != 4 + BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) * 2)
+        if (!ValidEgg(data))
             throw new InvalidDataException("Egg move list has an incompatible length.");
     }
     private static bool Equal(byte[]? a, byte[]? b) => a is null ? b is null : b is not null && a.AsSpan().SequenceEqual(b);

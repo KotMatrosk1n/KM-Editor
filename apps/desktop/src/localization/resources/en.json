@@ -5462,6 +5462,7 @@
     "restoration.diagnostic.source": "Required restoration sources are missing, changed, or unreadable.",
     "restoration.diagnostic.conflict": "The restoration conflicts with current project content. Review the affected resource.",
     "restoration.diagnostic.session": "The staged restoration is invalid. Refresh and stage it again.",
+    "restoration.diagnostic.formConflict": "The restoration cannot safely move form data. Check the affected rows before trying again.",
     "restoration.diagnostic.reference": "This Pokémon is still referenced. Clear the listed assignments before removing it.",
     "restoration.diagnostic.stale": "Restoration sources or settings changed. Prepare or review the Pokémon again.",
     "workbench.section.restore-missing-pokemon.label": "Restore Missing Pokemon",

@@ -9,6 +9,25 @@ namespace KM.SwSh.Restoration;
 public sealed class SwShRestorationView : IDisposable
 {
     private static readonly ConcurrentDictionary<string, SwShRestorationView> Views = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    // Temporary, per-preview evidence for a later removal in the same batch. Trust a
+    // transition only when its input chains back to an exact owned file on disk.
+    private readonly Dictionary<string, (string Original, string Current)> changes = new(StringComparer.Ordinal);
+
+    internal void RecordChange(string path, string before, string after)
+    {
+        if (changes.TryGetValue(path, out var prior))
+        {
+            if (!string.Equals(prior.Current, before, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Prospective form data changed during validation.");
+            before = prior.Original;
+        }
+        changes[path] = (before, after);
+    }
+
+    internal string ExpectedFingerprint(string path, string original) =>
+        changes.TryGetValue(path, out var change) && string.Equals(change.Original, original, StringComparison.OrdinalIgnoreCase)
+            ? change.Current.ToLowerInvariant() : original;
+
     private readonly string root;
     private bool disposed;
     public ProjectPaths SourcePaths { get; }

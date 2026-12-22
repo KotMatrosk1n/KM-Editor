@@ -81,6 +81,7 @@ public static class BridgeErrorCodes
 
     public const string RestorationSourceUnavailable = "KM-SWSH-RESTORATION-SOURCE-UNAVAILABLE";
     public const string RestorationConflict = "KM-SWSH-RESTORATION-CONFLICT";
+    public const string RestorationFormConflict = "KM-SWSH-RESTORATION-FORM-CONFLICT";
     public const string RestorationSessionInvalid = "KM-SWSH-RESTORATION-SESSION-INVALID";
     public const string RestorationReference = "KM-SWSH-RESTORATION-REFERENCE";
     public const string RestorationPreparedStale = "KM-SWSH-RESTORATION-PREPARED-STALE";

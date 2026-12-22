@@ -18,6 +18,9 @@ public sealed record SwShRestorationSelection(string DefinitionId, string Prepar
 public sealed record SwShRestorationState(int Schema, IReadOnlyList<SwShRestorationSelection> Selections)
 {
     public string? DataHash { get; init; }
+    // Only customized native sources need a fingerprint when a form moves to a larger block.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? NativeFormSources { get; init; }
     public static SwShRestorationState Empty { get; } = new(1, []);
 }
 public sealed record SwShRestorationStateSnapshot(string? Hash, SwShRestorationState State);
@@ -214,6 +217,12 @@ public static partial class SwShRestorationStateStore
         if (state.Schema != 1 || state.Selections is null || state.Selections.Any(s => s is null) || state.Selections.Count > SwShRestorationDefinitions.All.Count || state.Selections.Select(s => s.DefinitionId).Distinct(StringComparer.Ordinal).Count() != state.Selections.Count)
             throw new InvalidDataException("Restoration state schema or selection count is invalid.");
         if (state.DataHash is not null) ValidateHash(state.DataHash);
+        if (state.NativeFormSources is { } sources)
+        {
+            if (sources.Count > 256 || sources.Keys.Any(k => k.Length is 0 or > 64))
+                throw new InvalidDataException("Native form source index is invalid.");
+            foreach (var fingerprint in sources.Values) ValidateHash(fingerprint);
+        }
         foreach (var selection in state.Selections)
         {
             _ = SwShRestorationDefinitions.Get(selection.DefinitionId); ValidateHash(selection.PreparedHash);

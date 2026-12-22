@@ -97,6 +97,7 @@ const diagnosticLocalizationKeys: Readonly<Record<string, string>> = {
   'KM-SV-TITAN-RECOVERY-APPLY-FAILED': 'titanRecovery.apply',
   'KM-SWSH-RESTORATION-SOURCE-UNAVAILABLE': 'restoration.diagnostic.source',
   'KM-SWSH-RESTORATION-CONFLICT': 'restoration.diagnostic.conflict',
+  'KM-SWSH-RESTORATION-FORM-CONFLICT': 'restoration.diagnostic.formConflict',
   'KM-SWSH-RESTORATION-SESSION-INVALID': 'restoration.diagnostic.session',
   'KM-SWSH-RESTORATION-REFERENCE': 'restoration.diagnostic.reference',
   'KM-SWSH-RESTORATION-PREPARED-STALE': 'restoration.diagnostic.stale',

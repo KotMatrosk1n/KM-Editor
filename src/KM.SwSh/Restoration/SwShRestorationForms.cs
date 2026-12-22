@@ -32,20 +32,26 @@ public static partial class SwShRestorationForms
 
     internal static byte[] NormalizeHeaders(byte[] native, byte[] current, SwShRestorationState state)
     {
-        SwShRestorationFormSlots.Validate(native, current);
         var result = current.ToArray();
         foreach (var group in EnabledForms(state).GroupBy(i => i.Species))
         {
             var offset = SwShRestorationSpecies.BaseRow(group.Key) * SwShPersonalTable.RecordSize;
             var first = group.Select(i => PersonalRow(i) - i.Form + 1).Distinct().Single();
-            if (BinaryPrimitives.ReadUInt16LittleEndian(result.AsSpan(offset + 30)) != first || result[offset + 32] != Math.Max(SwShRestorationFormSlots.Blocks.Single(b => b.Species == group.Key).NativeAlternateCount, group.Max(i => i.Form)) + 1)
-                throw new InvalidDataException("Restored form ownership changed outside the restoration workflow.");
+            if (result.Length % SwShPersonalTable.RecordSize != 0 || native.Length % SwShPersonalTable.RecordSize != 0
+                || offset + SwShPersonalTable.RecordSize > result.Length)
+                throw FormConflict("personal", "invalid", group.Key, 0, offset / SwShPersonalTable.RecordSize, first,
+                    "The personal table has an incompatible length.");
+            if (BinaryPrimitives.ReadUInt16LittleEndian(result.AsSpan(offset + 30)) != first
+                || result[offset + 32] != Math.Max(SwShRestorationFormSlots.Blocks.Single(b => b.Species == group.Key).NativeAlternateCount, group.Max(i => i.Form)) + 1)
+                throw FormConflict("header", "ownership", group.Key, 0, offset / SwShPersonalTable.RecordSize, first,
+                    "Restored form ownership changed outside the restoration workflow.");
             if (offset < native.Length) native.AsSpan(offset + 30, 3).CopyTo(result.AsSpan(offset + 30));
             else result.AsSpan(offset + 30, 3).Clear();
             // An independently restored base owns its ordinary one-form header.
             if (state.Selections.Where(s => s.Enabled).SelectMany(s => SwShRestorationDefinitions.Get(s.DefinitionId).Identities)
                 .Contains(new(group.Key, 0))) result[offset + 32] = 1;
         }
+        SwShRestorationFormSlots.Validate(native, current);
         return result;
     }
 
@@ -59,7 +65,8 @@ public static partial class SwShRestorationForms
             if (result.Length % SwShPersonalTable.RecordSize != 0 || offset + SwShPersonalTable.RecordSize > result.Length
                 || group.Any(i => PersonalRow(i) >= result.Length / SwShPersonalTable.RecordSize)
                 || BinaryPrimitives.ReadUInt16LittleEndian(result.AsSpan(offset + 30)) != SwShRestorationFormSlots.Blocks.Single(b => b.Species == group.Key).NativeFirstRow)
-                throw new InvalidDataException("Restoration cannot replace another form block.");
+                throw FormConflict("header", "ownership", group.Key, 0, offset / SwShPersonalTable.RecordSize, first,
+                    "Restoration cannot replace another form block.");
             BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(offset + 30), checked((ushort)first));
             result[offset + 32] = checked((byte)(Math.Max(SwShRestorationFormSlots.Blocks.Single(b => b.Species == group.Key).NativeAlternateCount, group.Max(i => i.Form)) + 1));
         }
