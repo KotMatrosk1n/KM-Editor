@@ -27,23 +27,36 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
 {
     internal const string Main35 = "workflow.main-mission-35";
     internal const string Side96 = "workflow.side-mission-96";
+    internal const string Side103 = "workflow.side-mission-103";
+    internal const string EndgameScenes = "workflow.endgame-scenes";
     internal const string Side104 = "workflow.side-mission-104";
-    private bool IsMain => id == ZaWorkflowIds.MainMission35;
+    private bool HasAlpha => id == ZaWorkflowIds.MainMission35;
     private string Domain => id switch
     {
         ZaWorkflowIds.MainMission35 => Main35,
         ZaWorkflowIds.SideMission96 => Side96,
+        ZaWorkflowIds.SideMission103 => Side103,
         ZaWorkflowIds.SideMission104 => Side104,
+        ZaWorkflowIds.EndgameScenes => EndgameScenes,
         _ => throw new ArgumentException("Unknown mission.", nameof(id))
     };
-    private int SideMissionId => id == ZaWorkflowIds.SideMission104 ? 64 : 41;
-    private string Label => IsMain ? "Main Mission 35" : id == ZaWorkflowIds.SideMission104 ? "Side Mission 104" : "Side Mission 96";
-    private string Field => IsMain ? "species-form-alpha" : "species-form";
+    private string Label => id switch
+    {
+        ZaWorkflowIds.MainMission35 => "Main Mission 35",
+        ZaWorkflowIds.SideMission96 => "Side Mission 96",
+        ZaWorkflowIds.SideMission103 => "Side Mission 103",
+        ZaWorkflowIds.SideMission104 => "Side Mission 104",
+        ZaWorkflowIds.EndgameScenes => "Endgame Scenes",
+        _ => throw new ArgumentException("Unknown mission.", nameof(id))
+    };
+    private string Field => HasAlpha ? "species-form-alpha" : "species-form";
 
     internal ZaWorkflowSummary CreateSummary(OpenedProject project) =>
         ZaWorkflowSupport.CreateSummary(project, id, Label, id switch
         {
-            ZaWorkflowIds.MainMission35 => "Replace the three Pokémon in Lysandre Labs and choose which are Alpha.",
+            ZaWorkflowIds.MainMission35 => "Choose separate field and battle Pokemon in Lysandre Labs.",
+            ZaWorkflowIds.SideMission103 => "Choose the five Furfrou League actors and their forms.",
+            ZaWorkflowIds.EndgameScenes => "Choose the Mega Pokemon shown in the scenes leading up to Ange.",
             _ => "Choose the three Pokemon shown after the battle."
         });
 
@@ -57,15 +70,25 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             return new(summary with { Availability = ZaWorkflowAvailability.Disabled }, "", "", [], [], diagnostics);
 
         var labels = ZaTextLabelLookup.Load(project, files, diagnostics, paths);
-        var spriteLabels = IsMain ? null : ZaGameTextLanguage.Resolve(paths) == ZaGameTextLanguage.English
+        var spriteLabels = ZaGameTextLanguage.Resolve(paths) == ZaGameTextLanguage.English
             ? labels : ZaTextLabelLookup.Load(project, files, diagnostics);
         var options = state.Availability.CreateSpeciesOptions(labels.PokemonNameCount, labels.Pokemon, includeNone: false)
             .Select(option => new ZaMissionPokemonSpeciesOption(option.Value, option.Label,
                 state.Availability.CreateFormOptions(option.Value, form => new ZaMissionPokemonFormOption(form,
-                    ZaLabels.PokemonFormLabel(option.Value, form, labels.Pokemon(option.Value)))), spriteLabels?.Pokemon(option.Value)))
+                    ZaLabels.PokemonFormLabel(option.Value, form, labels.Pokemon(option.Value)))), spriteLabels.Pokemon(option.Value)))
             .ToArray();
-        var found = IsMain ? ZaMissionCatalog.TryGetMainMission(35, out var mission)
-            : ZaMissionCatalog.TryGetSideMissionByInternalId(SideMissionId, out mission);
+        ZaMissionDescriptor mission;
+        var found = id switch
+        {
+            ZaWorkflowIds.MainMission35 => ZaMissionCatalog.TryGetMainMission(35, out mission),
+            ZaWorkflowIds.EndgameScenes => ZaMissionCatalog.TryGetMainMission(37, out mission),
+            _ => ZaMissionCatalog.TryGetSideMissionByInternalId(id switch
+            {
+                ZaWorkflowIds.SideMission96 => 41,
+                ZaWorkflowIds.SideMission103 => 61,
+                _ => 64
+            }, out mission)
+        };
         return new(summary, state.Revision, found ? labels.MissionTitle(mission) : Label,
             state.Data.Slots.Select(slot => new ZaMissionPokemonSlot(slot.Id, slot.Pokemon, slot.Original, slot.NeedsSync)).ToArray(),
             options, diagnostics);
@@ -100,7 +123,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             pending.RemoveAll(edit => edit.Domain == Domain && edit.RecordId == slot.Id && edit.Field == Field);
             if (slot.Pokemon != value || slot.NeedsSync)
             {
-                var description = IsMain ? $"{Label} {slot.Id} Pokémon = {value.Value}"
+                var description = HasAlpha ? $"{Label} {slot.Id} Pokemon = {value.Value}"
                     : $"{Label} scene Pokemon {state.Data.Slots.IndexOf(slot) + 1} = {value.Value}";
                 pending.Add(new(Domain, description, slot.Sources, slot.Id, Field, value.Value, revision));
             }
@@ -134,7 +157,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
                         ? sources.Concat(dialogue).Distinct().ToArray() : sources;
                     var file = ZaWorkflowFileSource.CreatePlannedWrite(paths, path, inputs, mode);
                     writes.Add(new(file.TargetRelativePath, file.Sources, file.ReplacesExistingOutput,
-                        IsMain ? $"Update {Label} Pokémon." : $"Update the {Label} victory scene."));
+                        $"Update {Label} Pokemon."));
                 }
                 if (mode == ZaOutputMode.Standalone)
                 {
@@ -213,7 +236,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         }
         if (state.Data.Writes.Count > 0)
             return state.Data;
-        diagnostics.Add(Error("SESSION-EMPTY", "Stage mission Pokémon before reviewing changes."));
+        diagnostics.Add(Error("SESSION-EMPTY", "Stage mission Pokemon before reviewing changes."));
         return null;
     }
 
@@ -235,11 +258,15 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         }
         try
         {
-            var data = IsMain ? ZaMainMission35.Read(project, files)
-                : ZaSideMissionScene.Read(project, files, id);
+            var data = id switch
+            {
+                ZaWorkflowIds.MainMission35 => ZaMainMission35.Read(project, files),
+                ZaWorkflowIds.EndgameScenes or ZaWorkflowIds.SideMission103 => ZaMissionScenes.Read(project, files, id),
+                _ => ZaSideMissionScene.Read(project, files, id)
+            };
             var availability = ZaPokemonAvailability.Load(project, files, diagnostics, Label);
             if (!availability.HasKnownAvailability)
-                throw new InvalidDataException("Missing Pokémon availability.");
+                throw new InvalidDataException("Missing Pokemon availability.");
             // Other editors can change unrelated entries in the same files during a combined apply.
             var selections = string.Join('|', data.Slots.Select(slot => $"{slot.Id}:{slot.Pokemon.Value}:{slot.Scene?.Value}"));
             var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(selections)));
@@ -256,17 +283,17 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
     {
         pokemon = default;
         var parts = value?.Split(':');
-        if (parts is null || parts.Length != (IsMain ? 3 : 2)
+        if (parts is null || parts.Length != (HasAlpha ? 3 : 2)
             || !ushort.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var species)
             || !ushort.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var form)
-            || (IsMain && parts[2] is not ("0" or "1")))
+            || (HasAlpha && parts[2] is not ("0" or "1")))
             return false;
-        pokemon = new(species, form, IsMain ? parts[2] == "1" : null);
+        pokemon = new(species, form, HasAlpha ? parts[2] == "1" : null);
         return true;
     }
 
     private bool IsAvailable(State state, ZaMissionPokemon pokemon) =>
-        pokemon.Alpha.HasValue == IsMain && pokemon.Species is > 0 and <= ushort.MaxValue
+        pokemon.Alpha.HasValue == HasAlpha && pokemon.Species is > 0 and <= ushort.MaxValue
         && pokemon.Form is >= 0 and <= short.MaxValue && state.Availability.IsPresentSpeciesForm(pokemon.Species, pokemon.Form);
 
     internal static bool IsSourceFailure(Exception exception) =>
@@ -278,7 +305,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             ? fallback with { Code = reason.Code, Message = exception.Message }
             : fallback;
 
-    private ValidationDiagnostic InvalidSelection() => Error("SELECTION-INVALID", "Choose an available Pokémon and form for each changed slot.");
+    private ValidationDiagnostic InvalidSelection() => Error("SELECTION-INVALID", "Choose an available Pokemon and form for each changed slot.");
     private ValidationDiagnostic Error(string code, string message) =>
         new(DiagnosticSeverity.Error, message, null, Domain) { Code = $"KM-ZA-MISSION-POKEMON-{code}" };
 

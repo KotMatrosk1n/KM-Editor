@@ -67,7 +67,7 @@ public sealed class WorkspacePersonalStateApplicationService
     [
         "staticEncounters", "teraRaids", "fashionUnlock", "hyperspaceBypass",
     ];
-    private static readonly HashSet<string> ZaSections = ["dexLayout", "angeFight", "mainMission20", "mainMission35", "sideMission70", "sideMission96", "sideMission104"];
+    private static readonly HashSet<string> ZaSections = ["dexLayout", "angeFight", "mainMission20", "mainMission35", "sideMission70", "sideMission96", "sideMission103", "sideMission104", "endgameScenes"];
 
     private readonly VersionedWorkspaceDocumentStore store;
 

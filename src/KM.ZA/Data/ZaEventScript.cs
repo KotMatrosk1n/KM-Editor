@@ -11,8 +11,6 @@ internal sealed class ZaEventScript
     private const string VerifiedBaseHash = "F238160475095B02E8C5302D907ADBD1B48B2FD793A4A8C72EE8C9689FDFD698";
     private const int SignedImmediateBias = 65535;
     private const int InstructionSize = sizeof(uint);
-    private const int CallPrefixSize = 10 * InstructionSize;
-    private const int CallSuffixSize = 2 * InstructionSize;
 
     private readonly byte[] baseBytes;
     private readonly byte[] effectiveBytes;
@@ -30,10 +28,12 @@ internal sealed class ZaEventScript
     internal ((int Species, int Form) Current, (int Species, int Form) Original) ReadActor(ActorCall call)
     {
         // Keep the actor ID, positioning, other arguments, and call bound to the verified scene.
-        var prefix = call.Offset - CallPrefixSize;
+        var prefixSize = call.PrefixInstructions * InstructionSize;
+        var suffixSize = call.SuffixInstructions * InstructionSize;
+        var prefix = call.Offset - prefixSize;
         var suffix = call.Offset + 2 * InstructionSize;
-        if (!effectiveBytes.AsSpan(prefix, CallPrefixSize).SequenceEqual(baseBytes.AsSpan(prefix, CallPrefixSize))
-            || !effectiveBytes.AsSpan(suffix, CallSuffixSize).SequenceEqual(baseBytes.AsSpan(suffix, CallSuffixSize)))
+        if (!effectiveBytes.AsSpan(prefix, prefixSize).SequenceEqual(baseBytes.AsSpan(prefix, prefixSize))
+            || !effectiveBytes.AsSpan(suffix, suffixSize).SequenceEqual(baseBytes.AsSpan(suffix, suffixSize)))
             throw new InvalidDataException("A cutscene actor call has changed.");
 
         return (ReadPokemon(effectiveBytes, call), ReadPokemon(baseBytes, call));
@@ -64,5 +64,6 @@ internal sealed class ZaEventScript
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, InstructionSize),
             ((uint)(value + SignedImmediateBias) << 15) | instruction);
 
-    internal readonly record struct ActorCall(int Offset, uint SpeciesLoad, uint FormLoad);
+    internal readonly record struct ActorCall(int Offset, uint SpeciesLoad, uint FormLoad,
+        int PrefixInstructions = 10, int SuffixInstructions = 2);
 }
