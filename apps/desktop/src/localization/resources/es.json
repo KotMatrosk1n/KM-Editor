@@ -5462,6 +5462,7 @@
     "restoration.diagnostic.source": "Faltan fuentes necesarias, han cambiado o no se pueden leer.",
     "restoration.diagnostic.conflict": "La restauración entra en conflicto con el proyecto actual. Revisa el recurso afectado.",
     "restoration.diagnostic.session": "La restauración preparada no es válida. Actualiza y prepárala de nuevo.",
+    "restoration.diagnostic.formConflict": "No se pueden mover los datos de la forma de manera segura. Revisa las filas afectadas antes de volver a intentarlo.",
     "restoration.diagnostic.reference": "Este Pokémon aún tiene referencias. Quita las asignaciones indicadas antes de eliminarlo.",
     "restoration.diagnostic.stale": "Las fuentes o los ajustes de restauración cambiaron. Vuelve a preparar o revisar el Pokémon.",
     "workbench.section.restore-missing-pokemon.label": "Restaurar Pokémon ausentes",

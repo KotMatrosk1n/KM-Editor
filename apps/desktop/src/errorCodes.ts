@@ -129,6 +129,7 @@ export const projectBridgeErrorCodes = {
   dynamicGymLeadersApplyFailed: "KM-SWSH-DYNAMIC-GYM-APPLY-FAILED",
   restorationSourceUnavailable: "KM-SWSH-RESTORATION-SOURCE-UNAVAILABLE",
   restorationConflict: "KM-SWSH-RESTORATION-CONFLICT",
+  restorationFormConflict: "KM-SWSH-RESTORATION-FORM-CONFLICT",
   restorationSessionInvalid: "KM-SWSH-RESTORATION-SESSION-INVALID",
   restorationReference: "KM-SWSH-RESTORATION-REFERENCE",
   restorationPreparedStale: "KM-SWSH-RESTORATION-PREPARED-STALE",

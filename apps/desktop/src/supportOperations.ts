@@ -46,6 +46,20 @@ export function requestContext(payload: unknown) {
   return { game, outputMode, missionId };
 }
 
+// Only decode the bounded form conflict fields supplied by the restoration service.
+// Messages, file paths and arbitrary diagnostic fields must stay out of exported reports.
+function formConflict(field: unknown) {
+  if (typeof field !== 'string' || field.length > 64) return null;
+  const match = /^(personal|learnset|evolution|eggMoves|header):(missing|invalid|unverified|occupied|ownership|diverged):(\d{1,4}):(\d{1,3}):(\d{1,4}):(\d{1,4})$/.exec(field);
+  if (!match) return null;
+  const species = Number(match[3]);
+  const form = Number(match[4]);
+  const sourceRow = Number(match[5]);
+  const destinationRow = Number(match[6]);
+  if (species < 1 || species > 1025 || form > 255 || sourceRow > 4095 || destinationRow > 4095) return null;
+  return { resource: match[1], reason: match[2], species, form, sourceRow, destinationRow };
+}
+
 export function inspectOperation(value: unknown, failed: boolean) {
   const found = new Set<string>();
   const seen = new Set<object>();
@@ -53,6 +67,7 @@ export function inspectOperation(value: unknown, failed: boolean) {
   let truncated = false;
   let errors = 0;
   let warnings = 0;
+  let restorationConflict: ReturnType<typeof formConflict> = null;
   let giftKind: string | null = null;
   let hitboxTarget: string | null = null;
   const result = record(value);
@@ -76,6 +91,9 @@ export function inspectOperation(value: unknown, failed: boolean) {
     if (item.severity === 'warning') warnings++;
     if (approvedCode(item.code)) {
       found.add(item.code);
+      if (item.code === 'KM-SWSH-RESTORATION-FORM-CONFLICT') {
+        restorationConflict ??= formConflict(item.field);
+      }
       if (item.code.startsWith('KM-ZA-MYSTERY-GIFT-')) {
         giftKind ??= choice(item.field, ['builtInEvent', 'customGift', 'mixed']);
       }
@@ -94,6 +112,7 @@ export function inspectOperation(value: unknown, failed: boolean) {
   return {
     bridgeOutcome: failed ? 'failure' : 'success', operationOutcome,
     errors, warnings, canApply, transactionOutcome, giftKind, hitboxTarget,
+    ...(restorationConflict ? { restorationConflict } : {}),
     codes: [...found], diagnosticsTruncated: Boolean(truncated)
   } as const;
 }

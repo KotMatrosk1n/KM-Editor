@@ -5462,6 +5462,7 @@
     "restoration.diagnostic.source": "Erforderliche Quelldaten fehlen, wurden geändert oder sind nicht lesbar.",
     "restoration.diagnostic.conflict": "Die Wiederherstellung kollidiert mit aktuellen Projektdaten. Betroffene Ressource prüfen.",
     "restoration.diagnostic.session": "Die vorgemerkte Wiederherstellung ist ungültig. Aktualisieren und erneut vormerken.",
+    "restoration.diagnostic.formConflict": "Die Formdaten können nicht sicher verschoben werden. Prüfe die betroffenen Zeilen vor einem erneuten Versuch.",
     "restoration.diagnostic.reference": "Dieses Pokémon wird noch verwendet. Die aufgeführten Zuweisungen vor dem Entfernen ändern.",
     "restoration.diagnostic.stale": "Die Quellen oder Einstellungen haben sich geändert. Bereite das Pokémon erneut vor oder überprüfe es.",
     "workbench.section.restore-missing-pokemon.label": "Fehlende Pokémon wiederherstellen",

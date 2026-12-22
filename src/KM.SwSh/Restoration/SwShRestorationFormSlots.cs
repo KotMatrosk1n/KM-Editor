@@ -166,7 +166,8 @@ public static class SwShRestorationFormSlots
             var baseRow = SwShRestorationSpecies.BaseRow(block.Species);
             var original = baseRow < native.Count ? native[baseRow] : null;
             if ((original?.FormStatsIndex ?? 0) != block.NativeFirstRow || Math.Max(0, (original?.FormCount ?? 0) - 1) != block.NativeAlternateCount)
-                throw new InvalidDataException($"Species {block.Species} has incompatible native form ownership.");
+                throw SwShRestorationForms.FormConflict("header", "ownership", block.Species, 0, baseRow, block.NativeFirstRow,
+                    $"Species {block.Species} has incompatible native form ownership.");
             for (var form = 1; form <= block.AlternateCount; form++)
             {
                 var row = block.PersonalRow(form);
@@ -175,12 +176,14 @@ public static class SwShRestorationFormSlots
                     || SwShRestorationSpecies.SpeciesAtReservedRow(row) is not null
                     || nativeOwners.TryGetValue(row, out var owner) && owner != identity
                     || currentOwners.TryGetValue(row, out owner) && owner != identity)
-                    throw new InvalidDataException($"Planned form row {row} is already owned by another identity.");
+                    throw SwShRestorationForms.FormConflict("personal", "ownership", block.Species, form, baseRow, row,
+                        $"Planned form row {row} is already owned by another identity.");
                 if (!currentOwners.ContainsKey(row) && row < current.Count && (row < native.Count
                     ? !currentData.Slice(row * SwShPersonalTable.RecordSize, SwShPersonalTable.RecordSize)
                         .SequenceEqual(nativeData.Slice(row * SwShPersonalTable.RecordSize, SwShPersonalTable.RecordSize))
                     : currentData.Slice(row * SwShPersonalTable.RecordSize, SwShPersonalTable.RecordSize).ContainsAnyExcept((byte)0)))
-                    throw new InvalidDataException($"Planned form row {row} contains other personal data.");
+                    throw SwShRestorationForms.FormConflict("personal", "occupied", block.Species, form, baseRow, row,
+                        $"Planned form row {row} contains other personal data.");
             }
         }
     }

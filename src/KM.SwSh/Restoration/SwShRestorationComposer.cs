@@ -357,7 +357,20 @@ public static class SwShRestorationComposer
                     return desired;
                 }
                 if (!allowOwnedCustomizations || current is null || ownedPaths is not null && !ownedPaths.Contains(item.Path))
+                {
+                    if (item.Writer is SwShRestorationWriter.Personal or SwShRestorationWriter.Learnset)
+                    {
+                        var row = Number(item.Key);
+                        var block = SwShRestorationFormSlots.Blocks.SingleOrDefault(b => row >= b.FirstRow && row < b.FirstRow + b.AlternateCount);
+                        if (block is not null)
+                        {
+                            var resource = item.Writer == SwShRestorationWriter.Personal ? "personal" : "learnset";
+                            throw SwShRestorationForms.FormConflict(resource, "occupied", block.Species, row - block.FirstRow + 1,
+                                SwShRestorationSpecies.BaseRow(block.Species), row, $"The reserved {resource} row {row} already contains other data.");
+                        }
+                    }
                     throw new InvalidDataException($"Restoration contribution conflicts with the current project: {item.Path} ({item.Key}).");
+                }
                 if (enable) return current;
             }
             if (!enable && current is not null) retained.Add(item with { After = current });

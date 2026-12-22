@@ -195,7 +195,7 @@ public sealed partial class SwShRestorationService
             _ = PreviewIntegrityRepairs(paths, next.PendingEdits);
             return new(next, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(exception, SessionCode)]); }
     }
 
     public static bool CanRepairPokedex(ProjectPaths paths)
@@ -232,7 +232,7 @@ public sealed partial class SwShRestorationService
             var edits = upToDate ? remaining : remaining.Append(repair);
             return new(current with { PendingEdits = edits.ToArray() }, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(exception, SessionCode)]); }
     }
 
     private static SwShRestorationPreview PreviewIntegrityRepairs(ProjectPaths paths, IReadOnlyList<PendingEdit> staged)
@@ -343,7 +343,7 @@ public sealed partial class SwShRestorationService
             _ = Preview(paths, next, reportProgress);
             return new(next, []);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(DiagnosticFailure.From(exception)?.Code ?? SessionCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(current, [Error(exception, SessionCode)]); }
     }
 
     private static EditSession StageSelection(ProjectPaths paths, SwShRestorationStageSelection selection, EditSession session, string? stateHash)
@@ -406,7 +406,7 @@ public sealed partial class SwShRestorationService
                 repairOnly ? IntegrityRepairSummary(session.PendingEdits) : "Update restored Pokemon while retaining unrelated resources and project customizations.")).ToArray();
             return SwShChangePlanSourceGuard.Capture(paths, new(session.Id, writes, []) { EffectivePendingEdits = session.PendingEdits }, preserveExplicitSourceLayers: true);
         }
-        catch (Exception exception) when (SourceError(exception)) { return new(session.Id, [], [Error(DiagnosticFailure.From(exception)?.Code ?? SourceCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return new(session.Id, [], [Error(exception, SourceCode)]); }
     }
 
     public static IReadOnlyList<ValidationDiagnostic> ReferenceDiagnostics(SwShPokemonReferences references) => references.References.Select(r =>
@@ -443,7 +443,7 @@ public sealed partial class SwShRestorationService
             var written = WritePreview(verified.ApplyPaths, preview);
             return verified.Commit(Result(prepared, written, []));
         }
-        catch (Exception exception) when (SourceError(exception)) { return Result(reviewed, [], [Error(DiagnosticFailure.From(exception)?.Code ?? ConflictCode, exception.Message)]); }
+        catch (Exception exception) when (SourceError(exception)) { return Result(reviewed, [], [Error(exception, ConflictCode)]); }
     }
 
     public SwShRestorationPreview Preview(ProjectPaths paths, EditSession session) => Preview(paths, session, null);
@@ -477,7 +477,7 @@ public sealed partial class SwShRestorationService
         void ReportSelection() => reportProgress?.Invoke(new("staging", ++completed, edits.Length));
 
         var snapshot = SwShRestorationStateStore.Read(paths); var selections = snapshot.State.Selections.ToDictionary(s => s.DefinitionId, StringComparer.Ordinal);
-        var owned = SwShRestorationOwnership.ExactFiles(paths);
+        var owned = SwShRestorationOwnership.ExactFiles(paths, out var fingerprints);
         var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal); var sources = new HashSet<ProjectFileReference>(); var removed = new HashSet<SwShPokemonIdentity>();
         var targetFingerprints = new Dictionary<string, SwShRestorationSourceFingerprint>(StringComparer.Ordinal);
         // Only retain resource identities here. Payloads remain under the existing
@@ -529,8 +529,9 @@ public sealed partial class SwShRestorationService
             sources.Add(new(ProjectFileLayer.Base, path));
             return BoundedRead(physical);
         }
+        var copies = new SwShRestorationForms.NativeCopies(fingerprints, snapshot.State.NativeFormSources);
         var normalizedFormStorage = hasForms
-            ? SwShRestorationForms.Storage(NativeFormFile, Current, snapshot.State, normalize: true)
+            ? SwShRestorationForms.Storage(NativeFormFile, Current, snapshot.State, copies, normalize: true)
             : null;
         if (normalizedFormStorage is not null)
             foreach (var file in normalizedFormStorage) outputs[file.Key] = file.Value;
@@ -697,7 +698,11 @@ public sealed partial class SwShRestorationService
         if (!assetsOnly)
             foreach (var file in SwShRestorationDependencies.Reconcile(paths, snapshot.State, state, Current)) outputs[file.Key] = file.Value;
         if (hasForms)
-            foreach (var file in SwShRestorationForms.Storage(NativeFormFile, Current, state, normalize: false)) outputs[file.Key] = file.Value;
+        {
+            foreach (var file in SwShRestorationForms.Storage(NativeFormFile, Current, state, copies, normalize: false)) outputs[file.Key] = file.Value;
+            copies.RestoreUnmapped(Current, outputs);
+        }
+        state = state with { NativeFormSources = hasForms ? copies.Sources : snapshot.State.NativeFormSources };
         if (!assetsOnly && (outputs.ContainsKey(SwShRestorationComposer.PersonalPath) || outputs.ContainsKey(SwShRestorationComposer.LearnsetPath)))
         {
             var personal = Current(SwShRestorationComposer.PersonalPath)!;
@@ -921,12 +926,16 @@ public sealed partial class SwShRestorationService
     public static IReadOnlyList<ProjectFileReference> WritePreview(ProjectPaths paths, SwShRestorationPreview preview)
     {
         var written = new List<ProjectFileReference>();
+        var view = SwShRestorationView.Find(paths);
         foreach (var (path, bytes) in preview.Files)
         {
             var target = Output(paths, path, includeExecutable: true);
             if (bytes is null) { if (System.IO.File.Exists(target)) System.IO.File.Delete(target); }
             else
             {
+                if (view is not null && path is (SwShRestorationComposer.PersonalPath or SwShRestorationComposer.LearnsetPath)
+                    && System.IO.File.Exists(target))
+                    view.RecordChange(path, Convert.ToHexString(SHA256.HashData(BoundedRead(target))), Convert.ToHexString(SHA256.HashData(bytes)));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!); System.IO.File.WriteAllBytes(target, bytes);
                 if (!System.IO.File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes)) throw new IOException("Restoration output failed its readback check.");
             }
@@ -1081,6 +1090,11 @@ public sealed partial class SwShRestorationService
     }
     internal static bool SourceError(Exception exception) => exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException
         or JsonException or OverflowException or KM.Core.Output.OutputCoordinatorException;
+    private static ValidationDiagnostic Error(Exception exception, string fallback)
+    {
+        var failure = DiagnosticFailure.From(exception);
+        return Error(failure?.Code ?? fallback, exception.Message) with { Field = failure?.Field };
+    }
     internal static ValidationDiagnostic Error(string code, string message) => new(DiagnosticSeverity.Error, message, Domain: Domain) { Code = code };
     private static ApplyResult Result(ChangePlan plan, IReadOnlyList<ProjectFileReference> written, IReadOnlyList<ValidationDiagnostic> diagnostics)
     {

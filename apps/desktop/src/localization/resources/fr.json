@@ -5462,6 +5462,7 @@
     "restoration.diagnostic.source": "Les sources nécessaires sont absentes, modifiées ou illisibles.",
     "restoration.diagnostic.conflict": "La restauration entre en conflit avec le projet actuel. Vérifiez la ressource concernée.",
     "restoration.diagnostic.session": "La restauration préparée est invalide. Actualisez et préparez de nouveau.",
+    "restoration.diagnostic.formConflict": "Impossible de déplacer les données de la forme en toute sécurité. Vérifiez les lignes concernées avant de réessayer.",
     "restoration.diagnostic.reference": "Ce Pokémon est encore référencé. Retirez les attributions indiquées avant de le supprimer.",
     "restoration.diagnostic.stale": "Les sources ou les paramètres de restauration ont changé. Préparez ou vérifiez à nouveau le Pokémon.",
     "workbench.section.restore-missing-pokemon.label": "Restaurer les Pokémon manquants",
