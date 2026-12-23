@@ -14,6 +14,12 @@ export function sculpt(s:Shape,p:Part,point:Vector3,radius:number,strength:numbe
       for (const j of face) linked.get(i)!.add(j);
     }
   }
+  const plane=new Vector3();
+  if(tool==='clay'||tool==='scrape')for(const i of linked.keys()){
+    const d=positions[i].distanceTo(point);
+    if(d<radius&&!mask?.has(i))plane.addScaledVector(xyz(s.vertices[i],3),1-d/radius);
+  }
+  plane.normalize();
   const reflected = point.clone(); reflected.x*=-1;
   for (const [i,neighbors] of linked) {
     const v = s.vertices[i], a = positions[i];
@@ -25,7 +31,14 @@ export function sculpt(s:Shape,p:Part,point:Vector3,radius:number,strength:numbe
     const amount = (1-d/radius)**falloff*strength;
     const normal=xyz(v,3).normalize();
     const toward=center.clone().sub(a);
-    if(tool==='grab'){
+    if(tool==='clay'||tool==='scrape'){
+      const axis=plane.clone();if(flip)axis.x*=-1;
+      if(normal.dot(axis)<=0)continue;
+      const sign=Math.sign(amount);
+      const height=toward.dot(axis)*sign;
+      const delta=tool==='clay'?Math.max(0,height+radius*.12):Math.min(0,height);
+      a.clone().addScaledVector(axis,delta*amount).toArray(v);
+    } else if(tool==='grab'){
       const delta=movement.clone(); if(flip)delta.x*=-1;
       a.clone().addScaledVector(delta,amount).toArray(v);
     } else if(tool==='flatten'){

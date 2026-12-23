@@ -8,7 +8,7 @@ import { previewMap } from './meshMaterials';
 import { makeRig, skin, textureMap } from './meshExchange';
 import { useLocalization } from '../../localization';
 
-export type Pick = { shape: number; part: number; triangle: number[]; point: T.Vector3; uv: T.Vector2; add: boolean; start: boolean; sample: boolean };
+export type Pick = { shape: number; part: number; triangle: number[]; point: T.Vector3; uv: T.Vector2; add: boolean; start: boolean; pressure?:number; sample: boolean };
 type Props = {
   region?:string; selectRegion:(ids:number[],add:boolean)=>void;
   gizmo?:string; local:boolean; snap:number; transform:(matrix:T.Matrix4)=>void;
@@ -245,7 +245,7 @@ export function MeshViewport(props: Props) {
       return;
     }
     props.onPick({shape:hit.object.userData.shape,part:hit.object.userData.part,point:hit.object.worldToLocal(hit.point.clone()),
-      uv:hit.uv,triangle:[hit.face.a,hit.face.b,hit.face.c],add:event.shiftKey,start,sample:event.altKey});
+      uv:hit.uv,triangle:[hit.face.a,hit.face.b,hit.face.c],add:event.shiftKey,start,pressure:event.pointerType==="pen"?event.pressure:1,sample:event.altKey});
   }
   return <div className="mesh-view">
     <canvas ref={canvas} onContextMenu={e => e.preventDefault()} onPointerDown={e => {

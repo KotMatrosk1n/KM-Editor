@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { Vector3, Mesh, MeshBasicMaterial } from 'three';
+import { remesh } from './meshWorkshop';
 import { bind } from './meshBrush';
 import { compact, type MeshFile, geometry, recalculate, topology, xyz, type Part, type Shape } from './mesh';
 import { conform } from './meshProjection';
@@ -58,6 +59,8 @@ export function modify(base:Shape,index:number,stack:Modifier[]){
       }
       const before=p.indices.length;
       for(let i=0;i<before;i+=3)p.indices.push(...[0,2,1].map(k=>copies.get(p.indices[i+k])!));
+    } else if(kind==='remesh'){
+      remesh(s,p,value);
     } else if(kind==='smooth'){
       const positions=s.vertices.map(v=>xyz(v));
       for(const [i,neighbors] of graph(p)){

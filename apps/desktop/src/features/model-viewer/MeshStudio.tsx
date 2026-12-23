@@ -3,6 +3,9 @@ import { cancelled, useModelFailure } from './useModelFailure';
 import { VariantColors, type Variant } from './VariantColors';
 import { Presets } from './ModelProjects';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { replaceCharacter } from './characterSwap';
+import { appendBone, rigPlan, skeletonFor, withJoints } from './rigExtensions';
+import { cut, refineBrush, charts, inset, remesh, relax, stitch } from './meshWorkshop';
 import { accessory, attach, extend, modify, type Modifier } from './meshTools';
 import type { Mesh } from 'three';
 import { ChevronDown, Undo2, Redo2, Scan, Box, Check, Download, Upload } from 'lucide-react';
@@ -21,7 +24,7 @@ import { MeshViewport, type Pick } from './MeshViewport';
 import { generateLevels, transferLevels } from './meshLevels';
 import { diff, verifyMesh, meshChanges, islands, label, loadMesh, readNative, writeNative, meshSchema, issues, resume, span, topology, transform, unwrap, recalculate, xyz,
   compact, type MeshFile, type Shape, type Part } from './mesh';
-import { bakeRig, bakePose, matchParts, sourceParts, exportMesh, importMesh, pixels, replacePart, textureFor } from './meshExchange';
+import { transferRestPose, bakeRig, bakePose, matchParts, sourceParts, exportMesh, importMesh, pixels, replacePart, textureFor } from './meshExchange';
 import { captureProjection, restoreProjection, dds, layout, Painting, png, readLayer, type PaintSettings } from './meshPaint';
 import { bind, sculpt, inspectUv } from './meshBrush';
 
@@ -58,8 +61,12 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   const base=data.files[lod];
   const [packageDraft,setPackageDraft]=useState<{assets:AssetChange[];textures:TextureChange[]}>();
   const saved=assets.find(a=>a.asset===base.id)?.geometry??assets.find(a=>a.asset===base.descriptor?.id)?.geometry;
-  const initial=useMemo(()=>{try{return resume(base,saved);}catch{return null;}},[base,saved]);
+  const skeleton=skeletonFor(base,properties);
+  const stagedRig=assets.find(a=>a.asset===skeleton);
+  const initial=useMemo(()=>{try{return withJoints(resume(base,saved),stagedRig);}catch{return null;}},[base,saved,stagedRig]);
   const [sync,setSync]=useState(false);
+  const [resolution,setResolution]=useState(48),[chartAngle,setChartAngle]=useState(55);
+  const [transfer,setTransfer]=useState<ReturnType<typeof replaceCharacter>>();
   const [generate,setGenerate]=useState(false);
   const [draft,setDraft]=useState<MeshFile>();
   const file=draft??initial??base;
@@ -71,6 +78,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   const [tool,setTool]=useState('move'),[radius,setRadius]=useState(0),[size,setSize]=useState(10);
   const [strength,setStrength]=useState(35),[mirror,setMirror]=useState(false),[sculptKind,setSculptKind]=useState('inflate');
   const [power,setPower]=useState(2),[protect,setProtect]=useState(false);
+  const [adaptive,setAdaptive]=useState(false),[detail,setDetail]=useState(4);
   const previousPoint=useRef<Pick['point']|undefined>(undefined);
   const [gizmo,setGizmo]=useState(false),[local,setLocal]=useState(false),[snap,setSnap]=useState(0);
   const [stack,setStack]=useState<Modifier[]>([]);
@@ -98,6 +106,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   const matches=useMemo(()=>matchParts(file,sources).map((source,i)=>assigned[i]??source),[file,sources,assigned]);
   const [mappingOpen,setMappingOpen]=useState(false);
   const [influence,setInfluence]=useState(50);
+  const [extendSkin,setExtendSkin]=useState(false);
   const [weights,setWeights]=useState(false),[turn,setTurn]=useState(0),[format,setFormat]=useState('glb'),[single,setSingle]=useState(false);
   const [key,setKey]=useState<MeshFile>(),[blend,setBlend]=useState(50);
   const [uvChecks,setUvChecks]=useState<{overlap:number[],stretched:number[]}>();
@@ -116,7 +125,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     group.current={undo:[],redo:[],dirty:new Set()};
   }},[paint]);
   useProjectSection('mesh/'+lod,()=>({
-    draft,shape,part,selected,brush,key,stack,sculptKind,power,protect,packageDraft,textureId,changed,channel,flat,
+    draft,shape,part,selected,brush,key,stack,sculptKind,power,protect,adaptive,detail,packageDraft,textureId,changed,channel,flat,
     sync,generate,mirror,radius,size,strength,local,snap,gizmo,bone,angle,selection,axis,amount,tool,
     bakeMap,destination,readChannel,hsl,weights,
     paint:paint?.snapshot(),projected:paints&&paint?captureProjection(paints,paint):undefined,
@@ -128,6 +137,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     setAmount(v.amount??.05);setTool(v.tool??'move');setWeights(!!v.weights);
     setBakeMap(v.bakeMap??'normal');setDestination(v.destination??-1);setReadChannel(v.readChannel??-1);
     setHsl(v.hsl??[0,0,0]);
+    setAdaptive(!!v.adaptive);setDetail(v.detail??4);
     setStack(v.stack??[]);setSculptKind(v.sculptKind??"inflate");setProtect(!!v.protect);setPower(v.power??2);
     setDraft(v.draft);setShape(v.shape);setPart(v.part);setSelected(v.selected);setBrush(v.brush);setKey(v.key);
     setPackageDraft(v.packageDraft);setTextureId(v.textureId);setChanged(v.changed);setChannel(v.channel);setFlat(v.flat);
@@ -145,7 +155,15 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   const colorMap=(a:ModelTexture)=>/_(alb|col|lyc|albedo|diffuse)(?:[._]|$)/i.test(a.id);
   const joint=file.joints.indexOf(bone);
   const pose=useMemo(()=>new Map<number,number>(angle&&(rigging||expression)?[[bone,angle]]:[]),[angle,bone,rigging,expression]);
-  const edits=useMemo(()=>draft ? diff(base,draft) : saved,[base,draft,saved]);
+  const plan=useMemo(()=>{
+    try{return rigPlan(base,file,properties,packageDraft?.assets??assets);}catch{return null;}
+  },[base,file,properties,packageDraft,assets]);
+  const edits=useMemo(()=>{
+    if(!draft)return saved;
+    if(plan===null)return null;
+    const patch=diff(base,plan?.plain??draft);
+    return plan&&patch?JSON.stringify({...JSON.parse(patch),rig:plan.change.asset,extensions:plan.extensions}):patch;
+  },[base,draft,plan,saved]);
   const [samples,setSamples]=useState<ModelTexture[]>([]);
   useEffect(()=>{
     let live=true;
@@ -275,8 +293,12 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
         commit(stroke.current);
       }
       const target=stroke.current.shapes[shape];
-      sculpt(target,target.parts[part],hit.point,measure*size/100,strength/100,rigging?'weights':sculptKind,mirror,joint,
-        !rigging&&protect?new Set(selected):undefined,rigging?2:power,hit.point.clone().sub(previousPoint.current??hit.point));
+      const mask=!rigging&&protect?new Set(selected):undefined;
+      const reach=measure*size/100,pressure=hit.pressure??1;
+      if(!rigging&&adaptive&&pressure>0&&strength!==0&&!hit.add)
+        refineBrush(target,target.parts[part],hit.point,reach,detail,mirror,mask);
+      sculpt(target,target.parts[part],hit.point,reach,strength*pressure/100,rigging?'weights':hit.add?'smooth':sculptKind,
+        mirror,joint,mask,rigging?2:power,hit.point.clone().sub(previousPoint.current??hit.point));
       previousPoint.current=hit.point;
       setDraft({...stroke.current});return;
     }
@@ -331,7 +353,8 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
       if(!batch.length||!await onStage(model,batch.length===1?batch[0]:batch))throw Error();
       setChanged(false);setPaint(undefined);
     }else if(edits){
-      const current=meshChanges(base,edits,assets);
+      await verifyOutput(bundleChanges());
+      const current=activeChanges();
       const levels=linkedLevels();
       if(packageDraft){
         const combined=new Map(packageDraft.assets.map(a=>[a.asset,a]));
@@ -347,23 +370,38 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
   const [checks,setChecks]=useState<{title:string;go?:()=>void}[]>([]);
   useEffect(()=>setChecks([]),[file,assets,textures,clip,properties,sync,generate]);
   function linkedLevels(){
-    if(generate)return generateLevels(file,data.files,assets);
+    if(generate){
+      const changes=generateLevels(plan?.plain??file,data.files,assets);
+      if(plan)for(const c of changes)if(c.geometry)c.geometry=JSON.stringify({
+        ...JSON.parse(c.geometry),rig:plan.change.asset,extensions:plan.extensions
+      });
+      return changes;
+    }
     if(!sync||!draft)return [];
     if(!initial)throw Error('lod');
     const levels=transferLevels(base,initial,file,data.files,assets);
     if(levels.length!==data.files.length-1)throw Error('lod');
     return levels;
   }
-  function bundleChanges(){
-    const levels=linkedLevels();
-    const descriptors=edits?meshChanges(base,edits,assets).slice(1):[];
+  const [restCount,setRestCount]=useState(0);
+  function activeChanges(){
     const source=packageDraft?.assets??assets;
-    const changes=source.filter(a=>a.asset!==base.id&&![...descriptors,...levels].some(level=>level.asset===a.asset));
-    changes.push(...descriptors);
-    changes.push(...levels);
-    const previous=source.find(a=>a.asset===base.id);
-    if(edits || previous) changes.push({asset:base.id,sourceHash:base.sourceHash,changes:previous?.changes??[],structure:previous?.structure,geometry:edits??undefined});
-    return changes;
+    const result=edits?meshChanges(base,edits,source):[];
+    if(plan){
+      const i=result.findIndex(c=>c.asset===plan.change.asset);
+      if(i>=0)result[i].structure=plan.change.structure;
+      else{
+        const patch=edits&&JSON.parse(edits);
+        if(patch&&!patch.topology&&!patch.edits.length)result.length=0;
+        result.push(plan.change);
+      }
+    }
+    return result;
+  }
+  function bundleChanges(){
+    const changes=new Map((packageDraft?.assets??assets).map(c=>[c.asset,c]));
+    for(const c of [...activeChanges(),...linkedLevels()])changes.set(c.asset,c);
+    return [...changes.values()];
   }
   const scan=useRef(0);
   const [progress,setProgress]=useState('');
@@ -458,17 +496,29 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     }
     try{
       if(!bundle)throw Error();
-      const output=await writeNative(paths,model,base.id,true,bundle,packageDraft?.textures??textures);
-      if(!output.size)throw Error();
-      const reopened=await readNative(paths,model,base,new File([output],'check.zip'));
-      verifyMesh(base,file,reopened);
+      await verifyOutput(bundle);
       add(tr('bundle')+' ✓');
     }catch(cause){if(cancelled(cause))return;flagIssue();add(tr('bundle')+' · '+tr('error'));}
     setChecks(results);
   }
+  async function verifyOutput(changes:AssetChange[]){
+    const output=await writeNative(paths,model,base.id,true,changes,packageDraft?.textures??textures);
+    const reopened=await readNative(paths,model,base,new File([output],'check.zip'),undefined,files=>{
+      for(const other of data.files){
+        const geometry=changes.find(c=>c.asset===other.id)?.geometry;
+        if(other===base||!geometry)continue;
+        const actual=files.find(f=>f.id===other.id);
+        if(!actual)throw Error('lod');
+        verifyMesh(other,resume(other,geometry),actual);
+      }
+    });
+    verifyMesh(base,plan?.plain??file,reopened);
+    return output;
+  }
   async function native(bundle:boolean) {
     const changes=bundleChanges();
-    download(bundle?stem+'.zip':leaf(base.id),await writeNative(paths,model,base.id,bundle,changes,packageDraft?.textures??textures));
+    const verified=await verifyOutput(changes);
+    download(bundle?stem+'.zip':leaf(base.id),bundle?verified:await writeNative(paths,model,base.id,false,changes,packageDraft?.textures??textures));
   }
   async function output(){
     const out=structuredClone(file);
@@ -598,16 +648,27 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
               choose(shape,a.parts.length-1,ids);
             })}/>
           <details><summary>{tr('modifiers')} · {stack.length}</summary>
-            <div className="mesh-row">{['mirror','smooth','subdivide','shrinkwrap'].map(kind=>
+            <div className="mesh-row">{['mirror','smooth','subdivide','remesh','shrinkwrap'].map(kind=>
               <button type="button" key={kind} disabled={stack.length>=8} onClick={()=>setStack([...stack,{kind,axis,value:kind==='mirror'?0:50}])}>{tr(kind)}</button>)}</div>
             {stack.map((item,i)=><div key={i}>
               <div className="mesh-row"><span>{i+1} · {tr(item.kind)} {item.kind==='mirror'?'XYZ'[item.axis]:''}</span>
               <button type="button" onClick={()=>setStack(stack.filter((_,n)=>n!==i))}>{tr('removeModifier')}</button></div>
-              {item.kind!=='subdivide'&&number('value',item.value,value=>setStack(stack.map((a,n)=>n===i?{...a,value}:a)),item.kind==='mirror'?-10000:1,item.kind==='mirror'?10000:100)}
+              {item.kind!=='subdivide'&&number(item.kind==='remesh'?'cells':'value',item.value,value=>setStack(stack.map((a,n)=>n===i?{...a,value}:a)),item.kind==='mirror'?-10000:item.kind==='remesh'?2:1,item.kind==='mirror'?10000:item.kind==='remesh'?512:100)}
             </div>)}
             {preview===null&&<p role="alert">{tr('error')}</p>}
             {!!stack.length&&<div className="mesh-row"><button type="button" disabled={!preview} onClick={()=>{if(preview){commit(preview);setStack([]);setSelected([]);}}}>{tr('apply')}</button>
               <button type="button" onClick={()=>setStack([])}>{tr('reset')}</button></div>}
+          </details>
+          <details><summary>{tr('surface')}</summary>
+            <div className="mesh-row">
+              {['inset','bevel'].map(k=><button type="button" key={k} disabled={selected.length<3}
+                onClick={()=>edit((a,b)=>inset(a,b,selected,amount,k==='bevel'),true)}>{tr(k)}</button>)}
+              {['knife','loopCut'].map(k=><button type="button" key={k} disabled={k==='loopCut'&&selected.length<2}
+                onClick={()=>edit((a,b)=>cut(a,b,selected,axis,amount,k==='loopCut'),true)}>{tr(k)} · {'XYZ'[axis]}</button>)}
+            </div>
+            <div className="mesh-row">{number('cells',resolution,setResolution,2,512)}
+              <button type="button" onClick={()=>edit((a,b)=>remesh(a,b,resolution),true)}>{tr('remesh')}</button>
+            </div>
           </details>
           <h4>{tr('topology')}</h4>
           <label>{t('modelEditor.material')}
@@ -630,6 +691,13 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
             <button type="button" onClick={()=>edit((a,b)=>unwrap(a,b,slot,true))}>{tr('pack')}</button>
             <button type="button" disabled={selected.length<3} onClick={()=>edit((a,b)=>topology(a,b,selected,'seam',0),true)}>{tr('seam')}</button>
           </div>
+          <details><summary>{tr('charts')}</summary>
+            <div className="mesh-row">{number('angle',chartAngle,setChartAngle,1,89)}
+              <button type="button" onClick={()=>edit((a,b)=>charts(a,b,slot,chartAngle),true)}>{tr('charts')}</button>
+              <button type="button" onClick={()=>edit((a,b)=>relax(a,b,slot,selected))}>{tr('relax')}</button>
+              <button type="button" disabled={!selected.length} onClick={()=>edit((a,b)=>stitch(a,b,slot,selected))}>{tr('stitch')}</button>
+            </div>
+          </details>
           <button type="button" onClick={()=>void run(()=>setUvChecks(inspectUv(s,p,slot)))}>{tr('checkUv')}</button>
           {uvChecks&&<div className="mesh-row">{(['overlap','stretched'] as const).map(k=><button type="button" key={k} onClick={()=>setSelected(uvChecks[k])}>
             {tr(k)} · {uvChecks[k].length}</button>)}</div>}
@@ -639,6 +707,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
       </>}
       {mode==='sculpt'&&<><h4>{tr('brush')}</h4>{options(['inflate','smooth','grab'],sculptKind,setSculptKind)}
         {options(['flatten','pinch','crease'],sculptKind,setSculptKind)}
+        {options(['clay','scrape'],sculptKind,setSculptKind)}
+        {option('adaptive',adaptive,setAdaptive)}
+        {adaptive&&<>{slider('density',detail,setDetail,1,12)}<small>{tr('detailHint')}</small></>}
+        <small>{s.vertices.length} · {tr('penHint')}</small>
         <Presets kind="sculpt" label={tr('presets')} disabled={locked}
           read={()=>({size,strength,mirror,sculptKind,power})} apply={v=>{
             setSize(v.size);setStrength(v.strength);setMirror(v.mirror);setSculptKind(v.sculptKind);setPower(v.power);
@@ -673,7 +745,20 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
           </>}
         </>}
         <details><summary>{tr('skeleton')}</summary>
-          <p>{tr('projectOnly')}</p>
+          <small>{tr('extendHint')}</small>
+          {plan&&<p>{tr('newJoint')} · {plan.extensions.length}</p>}
+          {skeleton&&<>
+            <div className="mesh-row">
+              {input('restPose',skeleton.endsWith('.trskl')?'.trskl':'.gfbmdl',async f=>{
+                const donor=await readNative(paths,model,base,f,undefined,undefined,skeleton);
+                edit((_,__,target)=>setRestCount(transferRestPose(target,donor)));
+              })}
+              <button type="button" onClick={()=>void run(async()=>download(leaf(skeleton),
+                await writeNative(paths,model,skeleton,false,bundleChanges(),[])))}>
+                <Download size={14}/>{tr('nativeRig')}</button>
+            </div>
+            {restCount>0&&<small>{tr('matched')} · {restCount} / {file.bones.length}</small>}
+          </>}
           {edits === null && <details><summary>{tr('bakeRig')}</summary>
             <small>{tr('bakeRigHelp')}</small>
             <button type="button" onClick={() => edit((_, __, f) => {
@@ -692,7 +777,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
             <button type="button" onClick={()=>edit((_,__,f)=>{f.bones[bone].translation[axis]+=amount;})}>{tr('offset')}</button>
             <button type="button" disabled={!rename.trim()||file.bones.some(b=>b.name===rename)||file.bones.length>=512||file.joints.length>=512}
               onClick={()=>edit((_,__,f)=>{
-                f.joints.push(f.bones.length);f.bones.push({...structuredClone(activeBone),parent:bone,name:rename,translation:[0,amount,0],rotation:[0,0,0,1],scale:[1,1,1]});
+                appendBone(f,rename,bone,[0,1,2].map(i=>i===axis?amount:0));
                 setBone(f.bones.length-1);
               })}>{tr('add')}</button>
             <button type="button" disabled={bone===0||file.bones.some(b=>b.parent===bone)||file.shapes.some(a=>a.rigid===bone||
@@ -700,6 +785,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
               onClick={()=>edit((_,__,f)=>{
                 f.bones.splice(bone,1);for(const b of f.bones)if(b.parent>bone)b.parent--;
                 f.joints=f.joints.map(j=>j===bone?-1:j>bone?j-1:j);
+                if(bone>=base.bones.length&&bone===f.bones.length&&f.joints.at(-1)===-1)f.joints.pop();
                 for(const a of f.shapes)if(a.rigid>bone)a.rigid--;setBone(0);
               })}>{tr('remove')}</button>
           </div>
@@ -856,6 +942,14 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
               }
             },true)}>{tr('matched')}</button>
           </details>
+          {weights&&skeleton&&option('extendSkin',extendSkin,setExtendSkin)}
+          <button type="button" disabled={!sources.length||!!stack.length} onClick={()=>edit((_,__,f)=>{
+            const report=replaceCharacter(f,sources,fit,turn,weights,extendSkin&&!!skeleton);
+            if(report.added&&!rigPlan(base,f,properties,assets))throw Error('joint');
+            setTransfer(report);
+            setSync(false);setGenerate(lod===0&&data.files.length>1);choose(0,0);
+          },true)}>{tr('character')}</button>
+          {transfer&&<small>{tr('weights')} · {transfer.matched} / {tr('transferred')} · {transfer.transferred}{transfer.added>0&&' · '+tr('newJoint')+' '+transfer.added}</small>}
           <button type="button" disabled={sources.length!==partList.length} onClick={()=>edit((_,__,f)=>{
             let n=0;
             for(const a of f.shapes)for(const b of a.parts)replacePart(f,a,b,sources[n++],fit,turn,weights);

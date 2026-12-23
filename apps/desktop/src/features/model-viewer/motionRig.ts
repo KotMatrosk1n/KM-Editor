@@ -108,7 +108,7 @@ export function worldPose(rig: Rig, at: Evaluate, frame: number, overrides = new
 }
 
 const point = (m: Matrix4) => new Vector3().setFromMatrixPosition(m);
-export function pin(rig: Rig, sheet: Sheet, tip: number, start: number, end: number, follow?: number, target?: Vector3, locks: string[] = []) {
+export function pin(rig: Rig, sheet: Sheet, tip: number, start: number, end: number, follow?: number, target?: Vector3, locks: string[] = [], pole?: Vector3) {
   const at = evaluator(rig, sheet);
   const joint = rig.bones[tip].parent, base = rig.bones[joint]?.parent;
   const movable = (index: number) => rig.bones[index] && editableBone(rig, index) && rig.clip.tracks.some(t => t.bone === index);
@@ -137,6 +137,19 @@ export function pin(rig: Rig, sheet: Sheet, tip: number, start: number, end: num
         const rotate = new Quaternion().setFromUnitVectors(a.transformDirection(inv), b.transformDirection(inv));
         const local = overrides.get(i) ?? new Quaternion().fromArray(at(i, 'rotation', f));
         overrides.set(i, local.multiply(rotate).normalize());
+        world = worldPose(rig, at, f, overrides);
+      }
+    }
+    if (pole && !locks.includes(rig.bones[base].name)) {
+      const origin = point(world[base]);
+      const axis = point(world[tip]).sub(origin).normalize();
+      const bend = point(world[joint]).sub(origin).projectOnPlane(axis);
+      const aim = pole.clone().sub(origin).projectOnPlane(axis);
+      if (axis.lengthSq() && bend.lengthSq() > 1e-12 && aim.lengthSq() > 1e-12) {
+        const angle = Math.atan2(axis.dot(bend.clone().cross(aim)), bend.dot(aim));
+        const local = overrides.get(base) ?? new Quaternion().fromArray(at(base, 'rotation', f));
+        const twist = new Quaternion().setFromAxisAngle(axis.transformDirection(world[base].clone().invert()), angle);
+        overrides.set(base, local.multiply(twist).normalize());
         world = worldPose(rig, at, f, overrides);
       }
     }

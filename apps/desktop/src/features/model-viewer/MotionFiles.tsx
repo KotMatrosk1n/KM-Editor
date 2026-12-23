@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
 import type { ProjectPaths } from '../../bridge/contracts';
 import { editableBone, blankLayer, paths, type Path, type Rig, type Sheet } from './motion';
-import { download, exportNative, loadRig, validateProject, type Project } from './motionBridge';
+import { download, exportNative, loadRig, packMotion, unpackMotion, type Project } from './motionBridge';
 import { suggestMapping, transfer, worldPose } from './motionRig';
 import type { AssetChange } from './modelTextureBridge';
 
@@ -81,7 +81,8 @@ export function MotionFiles({ project, paths: projectPaths, change, library, set
     setItem(source); setMapping(suggestMapping(source.rig, rig)); setError(false);
   };
   const save = (items: Project[]) => {
-    setLibrary([...items, ...library].slice(0, 24)); choose(items[0]);
+    const entries=items.map(item=>({...item,libraryId:crypto.randomUUID()}));
+    setLibrary([...entries, ...library].slice(0, 24)); choose(entries[0]);
   };
   const run = async (operation: () => Promise<void>) => {
     setBusy(true); setError(false);
@@ -90,15 +91,17 @@ export function MotionFiles({ project, paths: projectPaths, change, library, set
   const write = async () => {
     if (format === 'tracm' && rig.signals) return exportNative(projectPaths, model, rig, signalChange, rig.signals);
     if (format === 'native') return exportNative(projectPaths, model, rig, change);
-    const blob = format === 'kmanim' ? new Blob([JSON.stringify(project)]) :
+    const blob = format === 'kmanim' ? packMotion(project,library) :
       await (await import('./motionExchange')).exportExchange(rig, sheet, format as 'gltf' | 'glb' | 'bvh' | 'fbx');
     download(rig.clip.id + '.' + format, blob);
   };
   const read = async (file: File) => {
     if (file.size > 32000000) throw new Error('size');
     if (/\.kmanim$/i.test(file.name)) {
-      const imported = validateProject(JSON.parse(await file.text()));
-      save([imported]);
+      const imported=unpackMotion(JSON.parse(await file.text()));
+      imported[0]={...imported[0],libraryId:crypto.randomUUID()};
+      setLibrary([...imported,...library].slice(0,24));
+      choose(imported[0]);
       return;
     }
     let sources: Rig[];

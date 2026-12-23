@@ -12,6 +12,7 @@ import type { ModelViewOptions, useModelViewport } from './useModelViewport';
 import { assignMotion, bake, blankLayer, type Rig, type Sheet } from './motion';
 import { storage } from './ModelProjects';
 import { loadRig, readSheet, projectSchema, type Project } from './motionBridge';
+import { MotionWorkshop } from './MotionWorkshopPanel';
 import { MotionCompose } from './MotionCompose';
 import type { Segment } from './motionTools';
 import { MotionGround } from './MotionGround';
@@ -27,9 +28,10 @@ function subscribe(listener: () => void) {
   return () => { subscribers.delete(listener); };
 }
 if(typeof indexedDB!=='undefined')void storage<Project[]>('motion').then(items=>{
-  if(items&&!shelf.length){shelf=items.map(item=>projectSchema.parse(item));subscribers.forEach(fn=>fn());}
+  if(items&&!shelf.length){setLibrary(items.map(item=>projectSchema.parse(item)));}
 }).catch(()=>{});
 function setLibrary(items: Project[]) {
+  items=items.map(item=>item.libraryId?item:{...item,libraryId:crypto.randomUUID()});
   void storage('motion',items).catch(()=>{});
   shelf = items;
   subscribers.forEach(fn => fn());
@@ -104,7 +106,7 @@ export function MotionEditor(props: MotionProps) {
     if (locked) return;
     setFailure('');
     const next = { ...drafts };
-    if (!companion || sheet.layers !== value.layers || sheet.markers !== value.markers || sheet.original !== value.original || sheet.timing !== value.timing || sheet.fresh !== value.fresh || sheet.root !== value.root)
+    if (!companion || sheet.shots !== value.shots || sheet.effects !== value.effects || sheet.strips !== value.strips || sheet.controls !== value.controls || sheet.layers !== value.layers || sheet.markers !== value.markers || sheet.original !== value.original || sheet.timing !== value.timing || sheet.fresh !== value.fresh || sheet.root !== value.root)
       next[rig.id] = { rig, sheet: companion ? { ...value, signals: undefined } : value };
     if (companion && (sheet.signals !== value.signals || sheet.timing?.rate !== value.timing?.rate))
       next[companion.id] = { rig, sheet: { ...empty, signals: value.signals ?? [],
@@ -125,8 +127,12 @@ export function MotionEditor(props: MotionProps) {
     if (locked || !asset) return;
     setFailure(''); setBusy(true); history?.lock(true);
     try {
-      const batch = linkedTiming && signalChange ? [asset, signalChange] : [asset];
-      if (await onStage(model, batch.length === 1 ? asset : batch)) {
+      const batch = (linkedTiming && signalChange ? [asset, signalChange] : [asset]).map(item => {
+        const prior = (props.assets ?? saved).find(c => c.asset === item.asset);
+        if (prior?.restore || prior && prior.sourceHash !== item.sourceHash) throw Error('source');
+        return prior?.structure ? {...item,structure:prior.structure} : item;
+      });
+      if (await onStage(model, batch.length === 1 ? batch[0] : batch)) {
         replace(without(...batch.map(item => item.asset))); history?.clear();
       }
       else setFailure('KM-MODEL-MOTION-STAGE-FAILED');
@@ -173,6 +179,7 @@ export function MotionEditor(props: MotionProps) {
     <fieldset disabled={locked}>
       <MotionStudio {...props} controls={controls} rig={rig} sheet={sheet} update={update} disabled={locked} />
       <MotionGround {...props} rig={rig} sheet={sheet} update={update} />
+      <MotionWorkshop key={'workshop'+rig.id} studio={controls} {...props} project={project} update={update} library={library} change={current ? change : saved.find(c => c.asset === rig.id)} />
       <MotionCompose key={'compose'+rig.id} rig={rig} sheet={sheet} update={update} clip={segment} copy={setSegment}
         frame={Math.min(frames-1, Math.round(viewer.position*rate))} bone={props.options.bone ?? -1} />
       <MotionControls key={rig.id} {...props} disabled={locked} rig={rig} sheet={sheet} update={update} preview={setTrial}

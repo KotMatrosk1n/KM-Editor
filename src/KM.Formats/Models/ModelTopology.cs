@@ -13,9 +13,17 @@ public static partial class ModelGeometryDocument
     public static void ValidatePair(IEnumerable<ModelTextureResource> assets, ModelTextureIntent intent,
         IEnumerable<ModelTextureIntent> pending)
     {
-        if (intent.Kind != "geometry" || Path.GetExtension(intent.Texture) == ".gfbmdl") return;
+        if (intent.Kind != "geometry") return;
         var patch = JsonSerializer.Deserialize<Patch>(intent.Geometry!, JsonSerializerOptions.Web) ?? throw Invalid();
-        if (patch.Topology is not { } topology) return;
+        if (patch.Extensions is { } extensions)
+        {
+            var skeleton = pending.SingleOrDefault(p => p.Model == intent.Model && p.Texture == patch.Rig);
+            if (skeleton?.Structure is not { } structure) throw Invalid();
+            var ops = JsonSerializer.Deserialize<ModelStructureDocument.Operation[]>(structure, JsonSerializerOptions.Web) ?? throw Invalid();
+            var joints = ops.Where(op => op?.Kind == "joint").Take(extensions.Length);
+            if (JsonSerializer.Serialize(joints) != JsonSerializer.Serialize(extensions)) throw Invalid();
+        }
+        if (Path.GetExtension(intent.Texture) == ".gfbmdl" || patch.Topology is not { } topology) return;
         var resources = assets.ToArray();
         var buffer = patch.Buffer ?? intent.Texture;
         var mesh = Open(resources, resources.Single(r => r.Id == buffer));

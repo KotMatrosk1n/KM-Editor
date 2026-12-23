@@ -28,8 +28,10 @@ export function useStudioControls({model,catalog}:MotionProps){
   const [peer,setPeer]=useState(other?.id??catalog.find(m=>m.id!==model&&m.category==='pokemon')?.id??model);
   const [choice,setChoice]=useState('');
   const [playing,setPlaying]=useState(true);
+  const time=useRef(0), stage=useRef<ReturnType<typeof createStage> | undefined>(undefined);
+  const [comparison,setComparison]=useState<{rig:Rig; layers:Sheet['layers']}>();
   const [primary,setPrimary]=useState(false);
-  return {mode,setMode,camera,setCamera,light,setLight,original,setOriginal,locks,setLocks,flip,setFlip,path,setPath,peer,setPeer,choice,setChoice,playing,setPlaying,primary,setPrimary,entry};
+  return {stage,time,comparison,setComparison,mode,setMode,camera,setCamera,light,setLight,original,setOriginal,locks,setLocks,flip,setFlip,path,setPath,peer,setPeer,choice,setChoice,playing,setPlaying,primary,setPrimary,entry};
 }
 
 export function MotionStudio(props: MotionProps & {controls:ReturnType<typeof useStudioControls>;rig:Rig;sheet:Sheet;update:(sheet:Sheet)=>void}) {
@@ -39,14 +41,15 @@ export function MotionStudio(props: MotionProps & {controls:ReturnType<typeof us
   const pair=mode==='pair';
   const [actors,setActors]=useState<Actor[]>([]), [clips,setClips]=useState<string[]>([]);
   const [error,setError]=useState(false), [residual,setResidual]=useState<number>();
-  const canvas=useRef<HTMLCanvasElement>(null), stage=useRef<ReturnType<typeof createStage> | undefined>(undefined);
-  const bone=options.bone??-1, name=rig.bones[bone]?.name, time=useRef(0);
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const bone=options.bone??-1, name=rig.bones[bone]?.name, {stage,time,comparison}=props.controls;
   const frame=Math.min(rig.clip.frames-1,Math.round(viewer.position*rig.clip.rate));
   const appearance=JSON.stringify(props.assets?.filter(c=>c.geometry||c.changes.length));
   const key=JSON.stringify(['km.pose',paths.selectedGame,model]);
   const select=(i:number)=>{ void viewer.playback('pause'); onOptions({...options,bone:i}); };
   const state=useRef(()=>({} as ReturnType<Parameters<typeof createStage>[2]>));
   state.current=()=>({sheet:original?empty:sheet,frame,bone,path,camera,light,time:time.current,select,
+    comparison:!original&&comparison?.layers===sheet.layers?comparison.rig:undefined,
     drag:(tip:number,target:Vector3)=>{
       if (props.disabled || original || locks.includes(rig.bones[tip].name)) return;
       try {

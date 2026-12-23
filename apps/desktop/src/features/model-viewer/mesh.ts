@@ -2,6 +2,7 @@
 import { Box3, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { z } from 'zod';
 import { textureRuleSchema, type AssetChange, type TextureChange } from './modelTextureBridge';
+import { readOps, type Operation } from './resourceEdits';
 import { invoke } from '@tauri-apps/api/core';
 import { kmCommandNames, type ProjectPaths } from '../../bridge/contracts';
 import { sendProjectBridgeRequest } from '../../bridge/projectBridgeRequest';
@@ -35,8 +36,25 @@ export const loadMesh = (paths: ProjectPaths, id: string) => sendProjectBridgeRe
   requestJson => invoke<string>('project_bridge', { requestJson }), kmCommandNames.modelProperties,
   { paths, id, geometry: true }, z.object({ files: z.array(meshSchema).min(1) }));
 
+// A checked package can append joints to the native rig. Geometry edits still
+// refer to the original joint table until the structure changes are applied.
+export function originalBinding(file:MeshFile,added:Operation[]):MeshFile {
+  if(!added.length)return file;
+  const count=file.bones.length-added.length;
+  if(count<0 || added.some((op,i)=>{
+    const b=file.bones[count+i];
+    return b.name!==op.name || b.parent!==op.index || op.offset?.length!==3 ||
+      b.translation.some((x,j)=>Math.abs(x-op.offset![j])>Math.max(1,Math.abs(x))*1e-6) ||
+      !file.joints.includes(count+i);
+  }))throw Error('joint');
+  // Separate skeletons can use reserved slots. Packed models append to the compact skin table.
+  const joints=file.joints.map(n=>n>=count?-1:n);
+  joints.length-=added.length;
+  return {...file,bones:file.bones.slice(0,count),joints};
+}
+
 export async function readNative(paths: ProjectPaths, id: string, base: MeshFile, file: File,
-  receive?:(assets:AssetChange[],textures:TextureChange[])=>void) {
+  receive?:(assets:AssetChange[],textures:TextureChange[])=>void, verify?:(files:MeshFile[])=>void, skeleton?:string) {
   if (file.size > 64 * 1024 * 1024) throw Error('size');
   const upload = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -45,14 +63,26 @@ export async function readNative(paths: ProjectPaths, id: string, base: MeshFile
     reader.readAsDataURL(file);
   });
   const result = await sendProjectBridgeRequest(requestJson => invoke<string>('project_bridge', { requestJson }),
-    kmCommandNames.modelProperties, { paths, id, texture: base.id, geometry: true, bundle: /[.]zip$/i.test(file.name), import: upload },
+    kmCommandNames.modelProperties, { paths, id, texture: skeleton??base.id, geometry: true, bundle: /[.]zip$/i.test(file.name), import: upload },
     z.union([z.object({ files:z.array(meshSchema) }),z.object({mesh:z.object({files:z.array(meshSchema)}),
       package:z.object({assets:z.array(z.object({asset:z.string(),sourceHash:z.string(),structure:z.string().nullish(),motion:z.string().nullish(),geometry:z.string().nullish(),
         changes:z.array(z.object({key:z.string(),values:z.array(z.number()),text:z.string().nullish()}))})),
         textures:z.array(z.object({texture:z.string(),sourceHash:z.string(),changes:z.array(textureRuleSchema)}))})})]));
-  const imported = ('mesh' in result?result.mesh:result).files.find(r => r.id === base.id);
+  const files = 'mesh' in result ? result.mesh.files.map(file=>{
+    const added=result.package.assets.filter(a=>a.asset===file.id||a.asset.endsWith('.trskl'))
+      .flatMap(a=>readOps({structure:a.structure??undefined}))
+      .filter(op=>op.kind==='joint');
+    return originalBinding(file,added);
+  }) : result.files;
+  verify?.(files);
+  const imported = files.find(r => r.id === base.id);
+  if(skeleton && imported && imported.bones.length) return imported;
   if (!imported || diff(base, imported) === null) throw Error('layout');
   if ('package' in result) receive?.(result.package.assets.map(a=>({...a,structure:a.structure??undefined,motion:a.motion??undefined,geometry:a.geometry??undefined})),result.package.textures);
+  if ('package' in result && receive) {
+    const native = result.mesh.files.find(f=>f.id===base.id);
+    if(native && native.bones.length>base.bones.length) return native;
+  }
   return { ...base, shapes: imported.shapes };
 }
 
@@ -127,6 +157,7 @@ export function diff(base: MeshFile, file: MeshFile) {
 }
 
 export function verifyMesh(base:MeshFile, intended:MeshFile, reopened:MeshFile) {
+  if(diff(base,reopened)===null)throw Error('skeleton');
   const planned=diff(base,intended);
   if(!planned)throw Error('layout');
   const expected=resume(base,planned);

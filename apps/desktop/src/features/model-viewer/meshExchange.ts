@@ -296,3 +296,21 @@ export function replacePart(file: MeshFile, shape: Shape, part: Part, mesh: T.Me
   meshSchema.parse(file);
   g.dispose();
 }
+
+// Transfer only compatible local transforms. Native slot numbers and inverse binds belong to the target.
+export function transferRestPose(file:MeshFile, donor:MeshFile) {
+  const source=new Map(donor.bones.map(b=>[jointName(b.name),b]));
+  if(source.size!==donor.bones.length)throw Error('ambiguous');
+  let matches=0;
+  for(const b of file.bones){
+    const from=source.get(jointName(b.name));
+    if(!from || jointName(donor.bones[from.parent]?.name??'')!==jointName(file.bones[b.parent]?.name??''))continue;
+    if(from.scale.some(x=>Math.abs(x)<1e-8)||Math.abs(new T.Quaternion().fromArray(from.rotation).length()-1)>.01)throw Error('transform');
+    b.rotation=[...from.rotation];
+    b.translation=[...from.translation];
+    b.scale=[...from.scale];
+    matches++;
+  }
+  if(!matches)throw Error('joint');
+  return matches;
+}
