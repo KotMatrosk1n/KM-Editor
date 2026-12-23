@@ -11,16 +11,52 @@ internal static class SwShWeathermanScript
     internal const string Actor = "z_wr0105_WEATHERMAN";
     internal const string HammerlockeActor = "z_wr0134_WEATHERMAN";
     internal const string Path = "romfs/bin/script/amx/campking.amx";
-    private const int Price = 5000;
+    internal const int DefaultPrice = 5_000;
+    internal const int MaximumPrice = NpcItemGift.SwShNpcMoneyGift.MaximumAmount;
     private const int RequestBase = 0x574D0000;
     private const int Ready = 8765;
     internal static string Key(int index) => $"sub_event_135_weather_{index}";
 
-    internal static byte[] Install(byte[] original, bool includeHammerlocke = true)
+    internal static WeatherChange ReadChange(WeatherFile file, string? location, int? requestedPrice,
+        out int? installedPrice, out bool legacy)
     {
-        if (Convert.ToHexString(SHA256.HashData(original)) != "7F5BD5A9D802F5B3BC6F7CCF21F0D8B46389FB96D4FE21535E470361F2A2C652")
+        if (Convert.ToHexString(SHA256.HashData(file.Vanilla)) != "7F5BD5A9D802F5B3BC6F7CCF21F0D8B46389FB96D4FE21535E470361F2A2C652")
             throw new InvalidDataException("Unsupported Camping King script.");
+        installedPrice = null;
+        legacy = false;
+        if (!file.Source.AsSpan().SequenceEqual(file.Vanilla))
+        {
+            // The operand is only a candidate. Require the entire script to match our reconstruction.
+            var script = SwShAmxDocument.Parse(file.Source);
+            var consume = SwShAmxNativeNameHash.Compute("ConsumePocketMoney_");
+            var price = 0;
+            for (var i = script.Instructions.Count - 1; i > 0; i--)
+            {
+                var call = script.Instructions[i];
+                if (call.Opcode != 135) continue;
+                var index = call.Operands[0].LiteralValue;
+                if (index < 0 || index >= script.NativeHashes.Count || script.NativeHashes[(int)index] != consume) continue;
+                var operand = script.Instructions[i - 1];
+                if (operand.Opcode != 188 || operand.Operands[0].LiteralValue is < 1 or > MaximumPrice)
+                    throw new InvalidDataException("Invalid Weatherman payment.");
+                price = (int)operand.Operands[0].LiteralValue;
+                break;
+            }
+            if (!file.Source.AsSpan().SequenceEqual(Install(file.Vanilla, price)))
+            {
+                if (price != DefaultPrice || !file.Source.AsSpan().SequenceEqual(Install(file.Vanilla, price, includeHammerlocke: false)))
+                    throw new InvalidDataException("Conflicting Weatherman script.");
+                legacy = true;
+            }
+            installedPrice = price;
+        }
+        var target = requestedPrice ?? installedPrice ?? DefaultPrice;
+        var replace = location is not (null or "off") && (target != installedPrice || (legacy && location != "motostoke"));
+        return new(file, file.Vanilla, installedPrice.HasValue ? file.Source : null, replace ? Install(file.Vanilla, target) : null);
+    }
 
+    private static byte[] Install(byte[] original, int price, bool includeHammerlocke = true)
+    {
         var script = SwShAmxDocument.Parse(original).CreateAssembler();
         Instruction At(int cell) => script.GetInstructionAtOriginalCell(cell);
         static Instruction Op(int opcode, params long[] operands) => Instruction.CreateLiteral(opcode, operands);
@@ -102,9 +138,9 @@ internal static class SwShWeathermanScript
         Message(4);
         Confirm();
         // Signed less-than. Check both the balance and the runtime before taking money.
-        Emit(Native("GetPocketMoney_"), Op(12, Price), Branch(61, poor));
+        if (price > 0) Emit(Native("GetPocketMoney_"), Op(12, price), Branch(61, poor));
         Emit(Op(39, RequestBase + 9), Native("GetNowWeather", 1), Op(201, Ready), IfFalse(unavailable));
-        Emit(Push(Price), Native("ConsumePocketMoney_", 1));
+        if (price > 0) Emit(Push(price), Native("ConsumePocketMoney_", 1));
         Message(5);
         Advance();
         Close();

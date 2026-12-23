@@ -1,19 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Globalization;
 using KM.Formats.SwSh;
 
 namespace KM.SwSh.Weatherman;
 
 internal static class SwShWeathermanMessages
 {
-    internal static void AddChanges(string language, WeatherFile table, WeatherFile data, List<WeatherChange> changes)
+    internal static void AddChanges(string language, WeatherFile table, WeatherFile data, List<WeatherChange> changes,
+        ref int? installedPrice, int? requestedPrice)
     {
-        var original = SwShGameTextFile.Parse(data.Vanilla).Lines;
+        var vanilla = SwShGameTextFile.Parse(data.Vanilla);
+        var original = vanilla.Lines;
         var keys = SwShAhtbFile.Parse(table.Vanilla).Entries.ToList();
         if (original.Count != 70 || keys.Count != original.Count + 1
             || keys[0].Name != "sub_event_135_campking_01" || keys[^1].Name != "msg_sub_event_135_max")
             throw new InvalidDataException("Unsupported Camping King message bank.");
-        var messages = Lines(language).Select(line => new SwShGameTextLine(line, 0)).ToArray();
+        var current = SwShGameTextFile.Parse(data.Source);
+        var lines = current.Lines.ToList();
+        // A partial installation may contain dialogue but no script. Recover the price
+        // only if the full suffix, including the language's exact digits and flags, matches.
+        if (lines.Count > original.Count + 1 && installedPrice is null)
+        {
+            var prompt = lines[original.Count + 1].Text;
+            var digits = new string(prompt.Normalize(System.Text.NormalizationForm.FormKC).Where(char.IsAsciiDigit).ToArray());
+            installedPrice = digits.Length == 0 ? 0 : int.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
+            if (installedPrice > SwShWeathermanScript.MaximumPrice)
+                throw new InvalidDataException("Invalid Weatherman price.");
+        }
+        var price = installedPrice ?? SwShWeathermanScript.DefaultPrice;
+        SwShGameTextLine[] Messages(int amount) => Lines(language, amount).Select(line => new SwShGameTextLine(line, 0)).ToArray();
+        var messages = Messages(price);
+        var installed = lines.Count == original.Count + messages.Length;
         for (var i = 1; i <= messages.Length; i++)
         {
             var key = SwShWeathermanScript.Key(i);
@@ -25,31 +43,44 @@ internal static class SwShWeathermanMessages
         changes.Add(new(table, table.Vanilla, expanded));
 
         // Preserve edits to every existing line. Never remove an unknown suffix.
-        var current = SwShGameTextFile.Parse(data.Source);
-        var lines = current.Lines.ToList();
-        var installed = lines.Count == original.Count + messages.Length;
         if (installed && lines.Skip(original.Count).SequenceEqual(messages))
             lines.RemoveRange(original.Count, messages.Length);
         if (lines.Count != original.Count) throw new InvalidDataException("Incompatible Weatherman dialogue.");
-        byte[] Encode()
+        byte[] Encode(SwShGameTextFile source)
         {
-            var bytes = current.WriteStructural(lines, GameTextNullLineEncoding.PayloadCountTwo);
+            var bytes = source.WriteStructural(lines, GameTextNullLineEncoding.PayloadCountTwo);
             if (!SwShGameTextFile.Parse(bytes).Lines.SequenceEqual(lines))
                 throw new InvalidDataException("Weatherman dialogue did not round trip.");
             return bytes;
         }
-        var off = !installed ? data.Source : lines.SequenceEqual(original) ? data.Vanilla : Encode();
-        lines.AddRange(messages);
-        changes.Add(new(data, off, installed ? data.Source : Encode()));
+        var off = !installed ? data.Source : lines.SequenceEqual(original) ? data.Vanilla : Encode(current);
+        byte[]? replacement = null;
+        if (!installed || (requestedPrice.HasValue && requestedPrice != price))
+        {
+            // Append to the preserved base lines so a shorter price never inherits padding from an older one.
+            var source = !installed ? current : off == data.Vanilla ? vanilla : SwShGameTextFile.Parse(off);
+            lines.AddRange(requestedPrice is { } target && target != price ? Messages(target) : messages);
+            replacement = Encode(source);
+        }
+        changes.Add(new(data, off, installed ? data.Source : null, replacement));
     }
 
     // Script IDs 1..9 are dialogue, 10..18 weather choices and 19..20 navigation.
-    private static string[] Lines(string language) => language switch
+    private static string[] Lines(string language, int price)
+    {
+        var amount = price.ToString(CultureInfo.InvariantCulture);
+        if (language is "JPN" or "JPN_KANJI" or "Simp_Chinese" or "Trad_Chinese")
+            amount = new string(amount.Select(digit => (char)('０' + digit - '0')).ToArray());
+        return Lines(language, amount, price == 0);
+    }
+
+    private static string[] Lines(string language, string amount, bool free) => language switch
     {
         "English" =>
         [
-            "Hello there! I'm the Weatherman.\\nI can change the weather... for a fee.",
-            "It will cost you \uE3005000.\\nWould you like to do that?",
+            free ? "Hello there! I'm the Weatherman.\\nI can change the weather for free." :
+                "Hello there! I'm the Weatherman.\\nI can change the weather... for a fee.",
+            free ? "Would you like me to change it?" : $"It will cost you \uE300{amount}.\\nWould you like to do that?",
             "Splendid! What would you like\\nthe weather to be?",
             "Are you sure?",
             "Close your eyes for a moment.",
@@ -63,8 +94,9 @@ internal static class SwShWeathermanMessages
         ],
         "Spanish" =>
         [
-            "¡Hola! Soy el hombre del tiempo.\\nPuedo cambiar el clima... por un precio.",
-            "Te costará \uE3005000.\\n¿Quieres que lo haga?",
+            free ? "¡Hola! Soy el hombre del tiempo.\\nPuedo cambiar el clima gratis." :
+                "¡Hola! Soy el hombre del tiempo.\\nPuedo cambiar el clima... por un precio.",
+            free ? "¿Quieres que lo haga?" : $"Te costará \uE300{amount}.\\n¿Quieres que lo haga?",
             "¡Estupendo!\\n¿Qué tiempo prefieres?",
             "¿Seguro?",
             "Cierra los ojos un momento.",
@@ -78,8 +110,9 @@ internal static class SwShWeathermanMessages
         ],
         "French" =>
         [
-            "Bonjour ! Je suis Monsieur Météo.\\nJe change le temps... contre paiement.",
-            "Ça te coûtera 5000 \uE300.\\nÇa te dit ?",
+            free ? "Bonjour ! Je suis Monsieur Météo.\\nJe change le temps gratuitement." :
+                "Bonjour ! Je suis Monsieur Météo.\\nJe change le temps... contre paiement.",
+            free ? "Ça te dit ?" : $"Ça te coûtera {amount} \uE300.\\nÇa te dit ?",
             "Parfait ! Quel temps veux-tu ?",
             "Tu confirmes ?",
             "Ferme les yeux un instant.",
@@ -93,8 +126,9 @@ internal static class SwShWeathermanMessages
         ],
         "German" =>
         [
-            "Hallo! Ich bin der Wettermann.\\nIch ändere das Wetter gegen Gebühr.",
-            "Das kostet dich 5000 \uE300.\\nMöchtest du das?",
+            free ? "Hallo! Ich bin der Wettermann.\\nIch ändere das Wetter kostenlos." :
+                "Hallo! Ich bin der Wettermann.\\nIch ändere das Wetter gegen Gebühr.",
+            free ? "Möchtest du das?" : $"Das kostet dich {amount} \uE300.\\nMöchtest du das?",
             "Prima! Welches Wetter hättest du gern?",
             "Bist du sicher?",
             "Schließ kurz die Augen.",
@@ -108,8 +142,9 @@ internal static class SwShWeathermanMessages
         ],
         "Italian" =>
         [
-            "Ciao! Sono il signore del meteo.\\nCambio il tempo... a pagamento.",
-            "Ti costerà 5000 \uE300.\\nVuoi farlo?",
+            free ? "Ciao! Sono il signore del meteo.\\nCambio il tempo gratis." :
+                "Ciao! Sono il signore del meteo.\\nCambio il tempo... a pagamento.",
+            free ? "Vuoi farlo?" : $"Ti costerà {amount} \uE300.\\nVuoi farlo?",
             "Splendido! Che tempo vorresti?",
             "Confermi?",
             "Chiudi gli occhi per un momento.",
@@ -123,8 +158,9 @@ internal static class SwShWeathermanMessages
         ],
         "JPN" =>
         [
-            "やあ！　わしは　おてんきおじさん。\\nおかねで　てんきを　かえるよ。",
-            "５０００\uE300　かかるけど　いいかい？",
+            free ? "やあ！　わしは　おてんきおじさん。\\nただで　てんきを　かえるよ。" :
+                "やあ！　わしは　おてんきおじさん。\\nおかねで　てんきを　かえるよ。",
+            free ? "てんきを　かえてみるかい？" : $"{amount}\uE300　かかるけど　いいかい？",
             "よし！　どんな　てんきが　いい？",
             "ほんとうに　いいかい？",
             "ちょっと　めを　とじてごらん。",
@@ -138,8 +174,9 @@ internal static class SwShWeathermanMessages
         ],
         "JPN_KANJI" =>
         [
-            "やあ！　わしは　お天気おじさん。\\nお金で　天気を　変えるよ。",
-            "５０００\uE300　かかるけど　いいかい？",
+            free ? "やあ！　わしは　お天気おじさん。\\n無料で　天気を　変えるよ。" :
+                "やあ！　わしは　お天気おじさん。\\nお金で　天気を　変えるよ。",
+            free ? "天気を　変えてみるかい？" : $"{amount}\uE300　かかるけど　いいかい？",
             "よし！　どんな　天気が　いい？",
             "本当に　いいかい？",
             "ちょっと　目を　閉じてごらん。",
@@ -153,8 +190,9 @@ internal static class SwShWeathermanMessages
         ],
         "Korean" =>
         [
-            "안녕! 나는 날씨 아저씨란다.\\n돈을 받고 날씨를 바꿔 주지.",
-            "5000\uE300이 드는데 바꿀래?",
+            free ? "안녕! 나는 날씨 아저씨란다.\\n공짜로 날씨를 바꿔 주지." :
+                "안녕! 나는 날씨 아저씨란다.\\n돈을 받고 날씨를 바꿔 주지.",
+            free ? "날씨를 바꿀래?" : $"{amount}\uE300이 드는데 바꿀래?",
             "좋아! 어떤 날씨로 할까?",
             "정말로 바꿀까?",
             "잠깐 눈을 감아 보렴.",
@@ -168,8 +206,9 @@ internal static class SwShWeathermanMessages
         ],
         "Simp_Chinese" =>
         [
-            "你好！我是天气大叔。\\n我能改变天气……不过要收费哦。",
-            "需要５０００\uE300。要改变天气吗？",
+            free ? "你好！我是天气大叔。\\n我能免费改变天气哦。" :
+                "你好！我是天气大叔。\\n我能改变天气……不过要收费哦。",
+            free ? "要改变天气吗？" : $"需要{amount}\uE300。要改变天气吗？",
             "太好了！你想要什么天气？",
             "确定吗？",
             "请闭一会儿眼睛。",
@@ -183,8 +222,9 @@ internal static class SwShWeathermanMessages
         ],
         "Trad_Chinese" =>
         [
-            "你好！我是天氣大叔。\\n我能改變天氣……不過要收費喔。",
-            "需要５０００\uE300。要改變天氣嗎？",
+            free ? "你好！我是天氣大叔。\\n我能免費改變天氣喔。" :
+                "你好！我是天氣大叔。\\n我能改變天氣……不過要收費喔。",
+            free ? "要改變天氣嗎？" : $"需要{amount}\uE300。要改變天氣嗎？",
             "太好了！你想要什麼天氣？",
             "確定嗎？",
             "請閉一下眼睛。",

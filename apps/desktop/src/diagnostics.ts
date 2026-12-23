@@ -126,6 +126,8 @@ const diagnosticLocalizationKeys: Readonly<Record<string, string>> = {
   'KM-SWSH-MARNIE-SOURCE-INVALID': 'marnieBoosts.diagnostic.source',
   'KM-SWSH-DYNAMIC-GYM-SOURCE-INVALID': 'dynamicGymLeaders.diagnostic.source',
   'KM-SWSH-WEATHERMAN-LOCATION-OCCUPIED': 'weatherman.diagnostic.occupied',
+  'KM-SWSH-WEATHERMAN-PRICE-INVALID': 'weatherman.priceInvalid',
+  'KM-SWSH-WEATHERMAN-DURATION-INVALID': 'weatherman.durationInvalid',
   'KM-SWSH-WEATHERMAN-SOURCE-INVALID': 'weatherman.diagnostic.source',
   'KM-SWSH-MARNIE-SELECTION-INVALID': 'marnieBoosts.diagnostic.selection',
   'KM-SWSH-MARNIE-SESSION-INVALID': 'marnieBoosts.diagnostic.session',

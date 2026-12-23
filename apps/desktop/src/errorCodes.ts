@@ -121,6 +121,8 @@ export const projectBridgeErrorCodes = {
   marnieBoostsSourceInvalid: "KM-SWSH-MARNIE-SOURCE-INVALID",
   dynamicGymLeadersSourceInvalid: "KM-SWSH-DYNAMIC-GYM-SOURCE-INVALID",
   weathermanLocationOccupied: "KM-SWSH-WEATHERMAN-LOCATION-OCCUPIED",
+  weathermanPriceInvalid: "KM-SWSH-WEATHERMAN-PRICE-INVALID",
+  weathermanDurationInvalid: "KM-SWSH-WEATHERMAN-DURATION-INVALID",
   weathermanSourceInvalid: "KM-SWSH-WEATHERMAN-SOURCE-INVALID",
   marnieBoostsSelectionInvalid: "KM-SWSH-MARNIE-SELECTION-INVALID",
   marnieBoostsSessionInvalid: "KM-SWSH-MARNIE-SESSION-INVALID",

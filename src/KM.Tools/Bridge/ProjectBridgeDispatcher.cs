@@ -6006,14 +6006,15 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var request = DeserializeRequest<StageWeathermanRequest>(requestJson);
         var result = weathermanService.Stage(ProjectBridgeMapper.ToCore(request.Payload.Paths),
             request.Payload.Location,
-            request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session));
+            request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session),
+            request.Payload.Price, request.Payload.Hours, request.Payload.Minutes);
         return SerializeSuccess(new StageWeathermanResponse(ToDto(result.Workflow), EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }
 
     private static WeathermanWorkflowDto ToDto(SwShWeathermanWorkflow workflow) => new(
         workflow.CanEdit, workflow.DetectedGame is null ? null : ProjectBridgeMapper.ToDto(workflow.DetectedGame.Value),
-        workflow.Location, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+        workflow.Location, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.Price, workflow.DurationMinutes);
 
     private string DispatchLoadRaidDens(string requestJson)
     {
