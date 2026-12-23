@@ -32,11 +32,21 @@ const keySchema = z.object({
 export type Key = z.infer<typeof keySchema>;
 export type Path = Key['path'];
 export type XYZ = Key['value'];
+const triple = z.tuple([coordinate, coordinate, coordinate]);
+const frameNumber = z.number().int().min(0).max(17999);
+export const shotsSchema = z.array(z.object({frame:frameNumber, yaw:coordinate, pitch:coordinate, zoom:z.number().min(.05).max(20), target:triple})).max(18000);
+const span = {start:frameNumber,end:frameNumber,bone:z.string().max(256)};
 export const sheetSchema = z.object({
+  shots:shotsSchema.optional(),
+  effects:z.array(z.object({...span,offset:triple,color:z.string().regex(/^#[a-fA-F0-9]{6}$/)})).max(256).optional(),
+  strips:z.array(z.object({...span,clip:z.string().max(512),fade:frameNumber,reverse:z.boolean(),cycles:z.number().min(.01).max(32),
+    ease:z.boolean(),easeIn:z.number().min(0).max(1).optional(),easeOut:z.number().min(0).max(1).optional(),weight:z.number().min(0).max(1)})).max(64).optional(),
+  controls:z.array(z.object({...span,kind:z.enum(['IK','FK','wave','limit']),target:triple,pole:triple,usePole:z.boolean(),
+    mirror:z.boolean(),axis:z.number().int().min(0).max(2),amount:coordinate,cycles:coordinate,phase:coordinate})).max(64).optional(),
   timing:z.object({frames:z.number().int().min(1).max(18000),rate:z.number().int().min(1).max(240),loop:z.boolean()}).optional(),
   root:z.boolean().optional(), fresh:z.boolean().optional(),
   original:z.array(keySchema).max(100000).optional(),
-  layers: z.array(z.object({ name: z.string().max(64), muted: z.boolean(), weight: z.number().min(0).max(1),
+  layers: z.array(z.object({ generated: z.enum(['controls','strips']).optional(), name: z.string().max(64), muted: z.boolean(), weight: z.number().min(0).max(1),
     contact: z.object({
       tip: z.number().int().nonnegative(), start: z.number().int().nonnegative(), end: z.number().int().nonnegative(),
       follow: z.number().int().nonnegative().optional()

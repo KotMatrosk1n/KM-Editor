@@ -5,21 +5,27 @@ export type Operation = {
   kind:'joint'|'shader'|'event'|'action'; index:number; name?:string; target?:number; offset?:number[];
   parameters?:Record<string,string>; clipHash?:string; switches?:Record<string,boolean>; start?:number; end?:number; template?:string; templateHash?:string;
 };
-export type Request = { file:ModelResource; op:Operation };
+// A staged copy has no target in the source file. Only the draft knows its slot.
+export type Request = { file:ModelResource; op:Operation; replaceCopy?:number };
 export const leaf = (path:string) => path.split('/').pop() ?? path;
-export function readOps(change?:AssetChange):Operation[] {
+export function readOps(change?:Pick<AssetChange,'structure'>):Operation[] {
   return change?.structure ? JSON.parse(change.structure) : [];
 }
 
 export function buildChanges(properties:ModelProperties, prior:AssetChange[], requests:Request[], targetModel?:string) {
   const files = new Map<string,AssetChange>();
-  for (const { file, op } of requests) {
+  for (const { file, op, replaceCopy } of requests) {
     const asset = file.id;
     const sourceHash = properties.assets.find(x => x.id === asset)?.sourceHash;
     const base = files.get(asset) ?? prior.find(x => x.asset === asset);
     if (!sourceHash || base?.restore || (base && sourceHash !== base.sourceHash)) throw Error('source');
     const ops = readOps(base);
-    const at = ops.findIndex(old => op.kind === old.kind && (
+    if (replaceCopy !== undefined) {
+      const old = ops[replaceCopy];
+      if (old?.kind !== 'event' || op.kind !== 'event' || old.target !== undefined || op.target !== undefined ||
+        old.index !== op.index || old.template !== op.template) throw Error('copy');
+    }
+    const at = replaceCopy ?? ops.findIndex(old => op.kind === old.kind && (
       op.kind === 'shader' && !op.name && !old.name && op.index === old.index ||
       op.kind === 'event' && op.target !== undefined && op.target === old.target));
     if (at < 0) ops.push(op);

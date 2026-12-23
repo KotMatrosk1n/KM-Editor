@@ -7,9 +7,19 @@ import type { AssetChange, ModelProperties, ModelTexture } from './modelTextureB
 import { evaluator, type Rig, type Sheet } from './motion';
 import { worldPose } from './motionRig';
 
+export function cameraPose(keys: Sheet['shots'],frame:number) {
+  if(!keys?.length)return;
+  const i=keys.findIndex(k=>k.frame>=frame);
+  const b=keys[i<0?keys.length-1:i],a=i<=0?b:keys[i-1];
+  const u=(frame-a.frame)/Math.max(1,b.frame-a.frame);
+  const mix=(x:number,y:number)=>T.MathUtils.lerp(x,y,u);
+  return {yaw:T.MathUtils.degToRad(mix(a.yaw,b.yaw)),pitch:T.MathUtils.degToRad(mix(a.pitch,b.pitch)),
+    zoom:mix(a.zoom,b.zoom),target:new T.Vector3().fromArray(a.target).lerp(new T.Vector3().fromArray(b.target),u)};
+}
+
 export type Actor = { file: MeshFile; textures: ModelTexture[]; rig: Rig; properties:ModelProperties; edits:AssetChange[] };
 export function createStage(canvas: HTMLCanvasElement, actors: Actor[], state: () => {
-  sheet: Sheet; frame: number; bone: number; path: boolean; camera: number; light: number; time: number;
+  sheet: Sheet; comparison?: Rig; frame: number; bone: number; path: boolean; camera: number; light: number; time: number;
   select: (i:number) => void; drag: (index:number, target:T.Vector3) => void;
 }) {
   const pair = actors.length > 1;
@@ -55,7 +65,11 @@ export function createStage(canvas: HTMLCanvasElement, actors: Actor[], state: (
   const trail = new T.Line(new T.BufferGeometry(),line(0x59e9e9));
   const dots = (color:number, size:number) => new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size,sizeAttenuation:false,color,depthTest:false,transparent:true}));
   const joints = dots(0xffedce,6), marker = dots(0x57d7ff,12);
-  if (!pair) scene.add(links,joints,trail,marker);
+  const deviation = new T.LineSegments(new T.BufferGeometry(),line(0xff517d));
+  const errorDots = dots(0xff517d,9);
+  if (!pair) scene.add(links,joints,trail,marker,deviation,errorDots);
+  let compared:Rig|undefined, decoded=objects[0].rest;
+  const particles:T.Points<T.BufferGeometry,T.PointsMaterial>[]=[];
   const set = (line:T.Line | T.Points, points:T.Vector3[]) => {
     if (line.geometry.attributes.position?.count !== points.length) {
       line.geometry.dispose(); line.geometry = new T.BufferGeometry();
@@ -77,6 +91,8 @@ export function createStage(canvas: HTMLCanvasElement, actors: Actor[], state: (
       previousCamera=s.camera;
       yaw=[0,1.22,-1.22,.46][s.camera]; pitch=s.camera===3?.32:.14; zoom=1;
     }
+    const playhead=pair?(s.time*rig.clip.rate)%rig.clip.frames:s.frame;
+    const shot=cameraPose(s.sheet.shots,playhead);
     const field = pair && s.camera===3;
     scene.background=new T.Color([0x343c47,0x71635e,0x253043][s.light]);
     sun.color.setHex([0xffffff,0xffce9d,0xc0d8ff][s.light]);
@@ -84,8 +100,9 @@ export function createStage(canvas: HTMLCanvasElement, actors: Actor[], state: (
     sky.intensity=s.light===2?.75:1.65;
     const dist = zoom*unit*(pair?4.5:3.1)*Math.max(1,(pair?1.65:1)*h/w);
     camera.aspect=w/h; camera.updateProjectionMatrix();
-    camera.position.setFromSphericalCoords(dist,Math.PI/2-pitch,yaw).add(cameraTarget);
-    camera.lookAt(cameraTarget); camera.updateMatrixWorld();
+    const focus=shot?shot.target.add(cameraTarget):cameraTarget;
+    camera.position.setFromSphericalCoords(dist/(shot?.zoom??1),Math.PI/2-(shot?.pitch??pitch),shot?.yaw??yaw).add(focus);
+    camera.lookAt(focus); camera.updateMatrixWorld();
     if (prevSheet!==s.sheet) { at=evaluator(rig,s.sheet); prevSheet=s.sheet; lastBone=-2; }
     objects.forEach(({group,rig:r,pose,rest},i) => {
       group.position.x=pair?(i?1:-1)*unit*(field?.65:1.05):0;
@@ -93,9 +110,41 @@ export function createStage(canvas: HTMLCanvasElement, actors: Actor[], state: (
       const frame=pair?(s.time*r.clip.rate)%r.clip.frames:s.frame;
       const world=worldPose(r,i?rest:at,frame);
       pose(world);
+      if(!i){
+        particles.forEach(p=>p.visible=false);
+        let count=0;
+        for(const fx of s.sheet.effects??[]){
+          if(frame<fx.start||frame>fx.end)continue;
+          const matrix=world[r.bones.findIndex(b=>b.name===fx.bone)];
+          if(!matrix)continue;
+          if(!particles[count]){
+            const p=dots(0xffffff,5);scene.add(p);particles.push(p);
+          }
+          const p=particles[count++],u=(frame-fx.start)/Math.max(1,fx.end-fx.start);
+          const center=group.localToWorld(new T.Vector3().fromArray(fx.offset).applyMatrix4(matrix));
+          p.visible=true;p.material.color.set(fx.color);p.material.opacity=1-.85*u;
+          set(p,Array.from({length:24},(_,n)=>new T.Vector3(Math.cos(n*2.4),n/12-1,Math.sin(n*2.4))
+            .multiplyScalar(unit*(.02+.32*u)).add(center)));
+        }
+      }
       if (pair) return;
       points=world.map(m=>new T.Vector3().setFromMatrixPosition(m));
       set(joints,points);
+      deviation.visible=errorDots.visible=!!s.comparison;
+      if(s.comparison){
+        if(compared!==s.comparison){
+          compared=s.comparison;
+          decoded=evaluator(compared,{layers:[],markers:[]});
+        }
+        const sample=frame*(s.comparison.clip.frames-1)/Math.max(1,rig.clip.frames-1);
+        const actual=worldPose(s.comparison,decoded,sample);
+        const differences=points.flatMap((point,j)=>{
+          const other=new T.Vector3().setFromMatrixPosition(actual[j]);
+          return point.distanceTo(other)>unit*1e-5?[point,other]:[];
+        });
+        set(deviation,differences);
+        set(errorDots,differences.filter((_,i)=>i%2===1));
+      }
       set(links,rig.bones.flatMap((b,k) => b.parent<0?[]:[points[k],points[b.parent]]));
       marker.visible=!!points[s.bone];
       if (marker.visible) set(marker,[target??points[s.bone]]);

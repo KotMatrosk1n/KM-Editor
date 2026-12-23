@@ -190,6 +190,7 @@ public static class ModelAnimationDocument
             return result;
         }
         var reopened = Read(new(result));
+        var verifiedChannels = new HashSet<(string, int)>();
         foreach (var track in reopened.Tracks)
         {
             Verify(1, track.Scale);
@@ -198,11 +199,13 @@ public static class ModelAnimationDocument
             void Verify(int field, PreviewKey[] keys)
             {
                 if (!channels.TryGetValue((bones[track.Bone].Name, field), out var samples)) return;
-                if (keys.Length != samples.Length || keys.Where((key, i) => key.Frame != i || key.Value
+                if (!verifiedChannels.Add((bones[track.Bone].Name, field)) || keys.Length != samples.Length
+                    || keys.Where((key, i) => key.Frame != i || key.Value.Length != samples[i].Length || key.Value
                     .Where((value, j) => Math.Abs(value - samples[i][j]) > (field == 3 ? .0002f : 0)).Any()).Any())
                     throw new InvalidDataException("Animation samples changed during encoding.");
             }
         }
+        if (verifiedChannels.Count != channels.Count) throw new InvalidDataException("Animation channel missing after encoding.");
         return result;
     }
 

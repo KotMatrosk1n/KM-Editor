@@ -187,7 +187,8 @@ public static partial class ModelGeometryDocument
                     }).ToArray() }).ToArray() };
         }).ToArray() };
     }
-    private sealed record Patch(string Binding, float[][] Edits, RebuildShape?[]? Topology = null, string? Buffer = null);
+    private sealed record Patch(string Binding, float[][] Edits, RebuildShape?[]? Topology = null, string? Buffer = null,
+        string? Rig = null, ModelStructureDocument.Operation[]? Extensions = null);
     public static byte[] Apply(IEnumerable<ModelTextureResource> assets, ModelTextureIntent intent)
     {
         var resources = assets.ToArray();
@@ -200,6 +201,19 @@ public static partial class ModelGeometryDocument
         if (resource != target && mesh.Descriptor != target) throw Invalid();
         if (patch.Binding != mesh.Binding || patch.Edits is not { Length: <= 500000 }) throw Invalid();
         if (patch.Topology is { } topology) mesh = Rebuild(resources, mesh, topology);
+        if (patch.Extensions is { } extensions)
+        {
+            if (extensions.Length is < 1 or > 128 || extensions.Any(op => op?.Kind != "joint")) throw Invalid();
+            // Only the skin lookup comes from the proposed skeleton. Keep the source
+            // buffer and binding for topology changes, including packed models.
+            var skeleton = resources.SingleOrDefault(a => a.Id == patch.Rig) ?? throw Invalid();
+            var extended = skeleton with { Bytes = ModelStructureDocument.Apply(skeleton.Bytes, skeleton.Id,
+                JsonSerializer.Serialize(extensions, JsonSerializerOptions.Web), resources) };
+            var bound = Open(resources.Select(a => a == skeleton ? extended : a).ToArray(),
+                resource == skeleton ? extended : resource);
+            if (bound.Bones.Length != mesh.Bones.Length + extensions.Length) throw Invalid();
+            mesh = mesh with { Joints = bound.Joints };
+        }
         var bytes = mesh.Resource.Bytes.ToArray();
         var seen = new HashSet<(int, int, int)>();
         foreach (var e in patch.Edits)

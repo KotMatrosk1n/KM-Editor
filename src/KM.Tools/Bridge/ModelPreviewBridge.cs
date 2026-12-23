@@ -42,7 +42,7 @@ internal static class ModelPreviewBridge
     {
         if (request.Texture is null) return ModelGeometryDocument.Read(assets);
         const int limit = 64 * 1024 * 1024;
-        var target = assets.SingleOrDefault(r => r.Id == request.Texture && Path.GetExtension(r.Id) is ".trmbf" or ".gfbmdl")
+        var target = assets.SingleOrDefault(r => r.Id == request.Texture && Path.GetExtension(r.Id) is ".trmbf" or ".gfbmdl" or ".trskl")
             ?? throw new InvalidDataException("Select a mesh from this model.");
         if (request.Import is { } upload)
         {
