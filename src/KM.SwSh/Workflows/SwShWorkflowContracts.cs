@@ -31,6 +31,7 @@ public static class SwShWorkflowIds
     public const string FairyGymBoosts = "fairyGymBoosts";
     public const string MarnieBoosts = "marnieBoosts";
     public const string DynamicGymLeaders = "dynamicGymLeaders";
+    public const string Weatherman = "weatherman";
     public const string ShakingTrees = "shakingTrees";
     public const string RestoreMissingPokemon = "restoreMissingPokemon";
     public const string HeldItemChance = "heldItemChance";

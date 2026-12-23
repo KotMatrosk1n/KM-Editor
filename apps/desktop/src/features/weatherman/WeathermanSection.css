@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.weatherman-panel {
+  container-type: inline-size;
+}
+
+.weatherman-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-top: 16px;
+}
+
+.weatherman-location h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.weatherman-location > span {
+  color: var(--color-text-soft);
+}
+
+.weatherman-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+@container (width < 740px) {
+  .weatherman-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.weatherman-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.weatherman-option {
+  display: grid;
+  align-content: start;
+  overflow-wrap: anywhere;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  padding: 14px;
+}
+
+.weatherman-option:has(input:enabled) {
+  cursor: pointer;
+}
+
+.weatherman-option:has(input:checked) {
+  background: rgb(var(--color-accent-rgb) / 18%);
+  border-color: rgb(var(--color-accent-bright-rgb) / 62%);
+}
+
+.weatherman-option > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.weatherman-option > span:last-child,
+.weatherman-details p {
+  color: var(--color-text-soft);
+  line-height: 1.5;
+}
+
+.weatherman-details h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.weatherman-details p {
+  margin: 6px 0 0;
+}

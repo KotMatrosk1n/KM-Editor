@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using KM.Core.Projects;
+using KM.Formats.Executable;
+using KM.SwSh.ExeFs;
+
+namespace KM.SwSh.Weatherman;
+
+internal static class SwShWeathermanMainPatcher
+{
+    internal const string Owner = "Weatherman";
+    internal const string RelativePath = "exefs/main";
+    private static int Delta(ProjectGame game) => game == ProjectGame.Sword ? 0 : 0x30;
+
+    // The second weather update is identical to the first except for its final call.
+    // Reuse the first body, carrying the selector in an unused stack slot. Both entry
+    // points keep their own call target. All branch distances match across editions.
+    private static readonly (int Offset, uint[] Words)[] Patches =
+    [
+        // First weather update
+        (0xDCE6F0, [0x1400010E]),
+        // Dispatch original weather call
+        (0xDCE7A4, [0x940000E5]),
+        // Second weather update
+        (0xDCEB20, [
+            0x52800028, // mov w8,#1
+            0x14000002, // b common
+            0x52800008, // mov w8,#0
+            0xD10183FF, // common: sub sp,sp,#0x60
+            0xF9001BE8, // str x8,[sp,#0x30]
+            0x17FFFEF0, // b 0xdce6f4
+
+            // Resume the matching game routine.
+            0xB94033E8, // ldr w8,[sp,#0x30]
+            0x34000048, // cbz w8,normal
+            0x140526CC, // b 0xf18670
+            0x140526BF, // normal:b 0xf18640
+
+            // Override a valid zone result only while the deadline is in the future.
+            0x39401113, // ldrb w19,[x8,#4]
+            0xD000DDA9, // adrp x9,0x2984000
+            0xF947F92A, // ldr x10,[x9,#0xff0]
+            0xD53BE02B, // mrs x11,cntpct_el0
+            0xEB4A117F, // cmp x11,x10,lsr #4
+            0x12000D4A, // and w10,w10,#15
+            0x1A933153, // csel w19,w10,w19,lo
+            0x1A9F27EB, // cset w11,lo
+            0xB900A7EB, // str w11,[sp,#0xa4]
+            0x140526AA, // b 0xf18614
+
+            // Only reserved request IDs 0..8 and the probe (9) bypass normal lookup.
+            0xD2AAE9A9, // mov x9,#0x574d0000
+            0xCB09010A, // sub x10,x8,x9
+            0xF100255F, // cmp x10,#9
+            0x54000180, // b.eq ready
+            0x54000063, // b.lo apply
+            0xD284C8A9, // mov x9,#0x2645
+            0x141BBFA2, // b 0x14bea10
+
+            // Pack a one hour deadline (19.2 MHz) and weather ID in one aligned word.
+            // Use the last padding page after MOD0 BSS, inside the mapped data extent.
+            0xD53BE02B, // apply: mrs x11,cntpct_el0
+            0xD290000C, // movz x12,#0x8000
+            0xF2A2FBEC, // movk x12,#0x17df,lsl #16
+            0xF2C0020C, // movk x12,#0x10,lsl #32
+            0x8B0C016B, // add x11,x11,x12
+            0xAA0B114A, // orr x10,x10,x11,lsl #4
+            0xD000DDA9, // adrp x9,0x2984000
+            0xF907F92A, // str x10,[x9,#0xff0]
+            0x528447A0, // ready: mov w0,#8765
+            0xA8C17BFD, // ldp x29,x30,[sp],#16
+            0xD65F03C0, // ret
+
+            // Stack offset 0x34 is zeroed on entry and set from the lookup (0x70 bytes below).
+            0xB94037E8, // ldr w8,[sp,#0x34]
+            0x35000048, // cbnz w8,paid
+            0x17FFFF08, // b 0xdce7e0
+            0xD65F03C0, // paid: ret
+
+            // ListMenuStart holds the menu at caller sp+8. Its reset routine
+            // uses a 0x40-byte frame. Only our first row ID enables native Back.
+            0xF94027E8, // ldr x8,[sp,#0x48]
+            0xB941A508, // ldr w8,[x8,#0x1a4]
+            0x52AAE9A1, // mov w1,#0x574d0000
+            0x6B01011F, // cmp w8,w1
+            0x1A9F17E1, // cset w1,eq
+            0x14037495, // b 0xeabe30
+        ]),
+        // List reset normally passes false to the native Back handler.
+        (0xEABE2C, [0x17FC8B67]),
+        // Zone weather lookup
+        (0xF18610, [0x17FAD94E]),
+        // GetNowWeather script native
+        (0x14BEA0C, [0x17E44059]),
+        // Bypass forecast restrictions only for a valid paid result
+        (0xDCE7AC, [0x94000103]),
+    ];
+
+    internal static (NsoFile Main, bool Enabled) Read(byte[] bytes, ProjectGame? game)
+    {
+        var main = NsoFile.Parse(bytes);
+        var build = game == ProjectGame.Sword ? "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471000000000000000000000000"
+            : game == ProjectGame.Shield ? "A16802625E7826BF83B6F9708E475B912A9AB7DF000000000000000000000000" : "";
+        if (build.Length == 0 || Convert.ToHexString(main.BuildId) != build || main.Text.Header.MemoryOffset != 0
+            || main.Ro.Header.MemoryOffset != 0x1901000 || main.Data.Header.MemoryOffset != 0x24DB000)
+            throw new InvalidDataException("Weatherman requires the selected game's supported 1.3.2 executable.");
+        foreach (var (segment, flag) in new[] { (main.Text, NsoFlags.CheckHashText), (main.Ro, NsoFlags.CheckHashRo), (main.Data, NsoFlags.CheckHashData) })
+            if (main.Flags.HasFlag(flag) && !NsoFile.ComputeHash(segment.DecompressedData).SequenceEqual(segment.Hash))
+                throw new InvalidDataException("The executable segment checksum is invalid.");
+        var text = main.Text.DecompressedData;
+        var offset = Delta(game!.Value);
+        if (text.Length < 0x14CEEB0 + offset || main.Data.DecompressedData.Length != 0x15AF38
+            || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(0x3C)) != 0x34F0C8)
+            throw new InvalidDataException("Unsupported Weatherman memory layout.");
+
+        // Check the weather routines, menu reset and its caller together.
+        // Never accept a partially installed patch or an unknown instruction.
+        var hash = Convert.ToHexString(SHA256.HashData((byte[])[
+            .. text.AsSpan(0xDCE6F0 + offset, 0x520),
+            .. text.AsSpan(0xF18430 + offset, 0x260),
+            .. text.AsSpan(0x14BEA00 + offset, 0x40),
+            .. text.AsSpan(0xEABDB0 + offset, 0x94),
+            .. text.AsSpan(0x14CEDC0 + offset, 0xF0)]));
+        return (main, (game, hash) switch
+        {
+            (ProjectGame.Sword, "19015E1197A28221C118FD8F7415628FFF94FED02A1CB3A9B929DF5CCA6B655A") => false,
+            (ProjectGame.Sword, "ECD8F5984133457A06A655D3F2AEC51D831AED1B447A109C3BC656F7012C26B6") => true,
+            (ProjectGame.Shield, "39E2BA9596181BA7DC474DB6A1F74D4E03522B3983F999451A65AD529991847E") => false,
+            (ProjectGame.Shield, "106A4FD5301FE676D2EAA2ADFA34530AF8A93812C2E25BE69A5E5F3444B0393D") => true,
+            _ => throw new InvalidDataException("The weather or menu routines contain conflicting changes.")
+        });
+    }
+
+    internal static byte[] Apply(byte[] vanilla, byte[] source, ProjectGame? game, bool enabled)
+    {
+        var baseline = Read(vanilla, game);
+        var current = Read(source, game);
+        if (baseline.Enabled) throw new InvalidDataException("Weatherman requires the original Base weather routines.");
+        SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline.Main, current.Main, Owner);
+        if (current.Enabled == enabled) return source;
+        var text = current.Main.Text.DecompressedData.ToArray();
+        foreach (var (start, words) in Patches)
+        {
+            var at = start + Delta(game!.Value);
+            if (enabled)
+            {
+                foreach (var word in words)
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(text.AsSpan(at), word);
+                    at += sizeof(uint);
+                }
+            }
+            else
+            {
+                baseline.Main.Text.DecompressedData.AsSpan(at, words.Length * sizeof(uint)).CopyTo(text.AsSpan(at));
+            }
+        }
+        var output = current.Main.Write(textDecompressedData: text);
+        if (Read(output, game).Enabled != enabled) throw new InvalidDataException("Weatherman output verification failed.");
+        return !enabled && SwShExeFsMainComparison.IsSemanticallyEquivalentToBase(output, vanilla) ? vanilla : output;
+    }
+
+    internal static void CheckOverlap(ProjectGame game, uint address, int length)
+    {
+        foreach (var (start, words) in Patches)
+        {
+            var at = start + Delta(game) + 0x100L;
+            if (address < at + words.Length * sizeof(uint) && address + (long)length > at)
+                throw new InvalidDataException("An executable patch conflicts with the weather routines.");
+        }
+    }
+
+    internal static bool HasInstalledHook(byte[] bytes)
+    {
+        try { return Read(bytes, SwShExecutableMergeSupport.GameForBuild(Convert.ToHexString(NsoFile.Inspect(bytes).BuildId))).Enabled; }
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException) { return false; }
+    }
+
+    internal static IEnumerable<SwShExeFsReservedRegion> Reservations()
+    {
+        foreach (var game in new[] { ProjectGame.Sword, ProjectGame.Shield })
+        {
+            var edition = game == ProjectGame.Sword ? "sword" : "shield";
+            foreach (var (start, words) in Patches)
+                yield return new(Owner, $"weatherman-{edition}-{start:X}", RelativePath, "main.text",
+                    start + Delta(game), words.Length * sizeof(uint), "Weatherman weather routines", "do-not-overwrite");
+        }
+    }
+}

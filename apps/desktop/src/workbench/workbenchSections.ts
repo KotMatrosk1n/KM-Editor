@@ -63,6 +63,7 @@ export const workbenchSections = [
   'fairyGymBoosts',
   'marnieBoosts',
   'dynamicGymLeaders',
+  'weatherman',
   'shakingTrees',
   'restoreMissingPokemon',
   'heldItemChance',

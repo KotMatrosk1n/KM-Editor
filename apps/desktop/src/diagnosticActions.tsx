@@ -153,6 +153,7 @@ function resolveDestination(diagnostic: ApiDiagnostic): WorkbenchSection | null 
   if (diagnostic.domain === 'workflow.hyperTraining' || diagnostic.code === projectBridgeErrorCodes.hyperTrainingItemsInvalid) return 'hyperTraining';
   if (diagnostic.domain === 'workflow.marnieBoosts' || diagnostic.code?.startsWith('KM-SWSH-MARNIE-')) return 'marnieBoosts';
   if (diagnostic.domain === 'workflow.dynamicGymLeaders' || diagnostic.code?.startsWith('KM-SWSH-DYNAMIC-GYM-')) return 'dynamicGymLeaders';
+  if (diagnostic.domain === 'workflow.weatherman' || diagnostic.code?.startsWith('KM-SWSH-WEATHERMAN-')) return 'weatherman';
   if (diagnostic.code === projectBridgeErrorCodes.aiFlagsRepairInvalid) return 'fixAiFlags';
   if (diagnostic.code === projectBridgeErrorCodes.raidDensInvalid || diagnostic.domain === 'workflow.raidDens') {
     return 'raidDens';

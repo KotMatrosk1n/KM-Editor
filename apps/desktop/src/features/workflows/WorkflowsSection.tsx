@@ -52,6 +52,7 @@ export function WorkflowsSection({
   isShinyRateLoading,
   isFairyGymBoostsLoading,
   isDynamicGymLeadersLoading,
+  isWeathermanLoading,
   isFashionUnlockLoading,
   isGymUniformRemovalLoading,
   isHyperspaceBypassLoading,
@@ -89,6 +90,7 @@ export function WorkflowsSection({
   onOpenShinyRateWorkflow,
   onOpenFairyGymBoostsWorkflow,
   onOpenDynamicGymLeadersWorkflow,
+  onOpenWeathermanWorkflow,
   onOpenFashionUnlockWorkflow,
   onOpenGymUniformRemovalWorkflow,
   onOpenHyperspaceBypassWorkflow,
@@ -164,6 +166,7 @@ export function WorkflowsSection({
   isShinyRateLoading: boolean;
   isFairyGymBoostsLoading: boolean;
   isDynamicGymLeadersLoading: boolean;
+  isWeathermanLoading: boolean;
   isFashionUnlockLoading: boolean;
   isGymUniformRemovalLoading: boolean;
   isHyperspaceBypassLoading: boolean;
@@ -201,6 +204,7 @@ export function WorkflowsSection({
   onOpenShinyRateWorkflow: () => void;
   onOpenFairyGymBoostsWorkflow: () => void;
   onOpenDynamicGymLeadersWorkflow: () => void;
+  onOpenWeathermanWorkflow: () => void;
   onOpenFashionUnlockWorkflow: () => void;
   onOpenGymUniformRemovalWorkflow: () => void;
   onOpenHyperspaceBypassWorkflow: () => void;
@@ -310,6 +314,7 @@ export function WorkflowsSection({
     exefsPatches: action('Open ExeFS', isExeFsPatchLoading, onOpenExeFsPatchWorkflow),
     fairyGymBoosts: action('Open Fairy Gym Boosts', isFairyGymBoostsLoading, onOpenFairyGymBoostsWorkflow),
     dynamicGymLeaders: action('Open', isDynamicGymLeadersLoading, onOpenDynamicGymLeadersWorkflow),
+    weatherman: action('Open', isWeathermanLoading, onOpenWeathermanWorkflow),
     fashionUnlock: action('Open Fashion Unlock', isFashionUnlockLoading, onOpenFashionUnlockWorkflow),
     flagworkSave: action('Open Flagwork', isFlagworkSaveLoading, onOpenFlagworkSaveWorkflow),
     giftPokemon: action('Open Gifts', isGiftPokemonLoading, onOpenGiftPokemonWorkflow),
