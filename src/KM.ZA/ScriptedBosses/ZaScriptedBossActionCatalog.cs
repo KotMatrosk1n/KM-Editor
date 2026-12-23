@@ -327,8 +327,8 @@ internal static class ZaScriptedBossActionCatalog
             "boss_0015_follower_beedrill",
             15,
             0,
-            SelectorBattleMove(17629, 81, NormalMoveVariant),
-            SelectorBattleMove(17536, 40, NormalMoveVariant),
+            SelectorBattleMove(19041, 81, NormalMoveVariant),
+            SelectorBattleMove(19042, 40, NormalMoveVariant),
             SelectorBattleMove(22313, 42, NormalMoveVariant)),
         ScriptedFollowerProfile(
             "688:0:boss_0689:follower",
@@ -338,6 +338,14 @@ internal static class ZaScriptedBossActionCatalog
             SelectorBattleMove(22254, 55, NormalMoveVariant),
             SelectorBattleMove(22255, 163, NormalMoveVariant),
             SelectorBattleMove(22256, 523, NormalMoveVariant)),
+        ScriptedFollowerProfile(
+            "688:0:boss_0689:follower02",
+            "boss_0689_follower_binacle_02",
+            688,
+            0,
+            SelectorBattleMove(19043, 55, NormalMoveVariant),
+            SelectorBattleMove(19044, 163, NormalMoveVariant),
+            SelectorBattleMove(19045, 523, NormalMoveVariant)),
         Profile(701, 1,
             BattleMove(332),
             BattleMove(280),
@@ -537,11 +545,11 @@ internal static class ZaScriptedBossActionCatalog
         try
         {
             activeSelectors = ZaBossMoveSelectorDocument.Parse(
-                fileSource.Read(project, ZaDataPaths.BossMoveSelectorArray).Bytes,
+                ZaFollowerActions.PreviewSelectors(fileSource.Read(project, ZaDataPaths.BossMoveSelectorArray).Bytes),
                 fileSource.BoundedTableRecordLimit,
                 fileSource.BoundedNestedRecordLimit);
             baseSelectors = ZaBossMoveSelectorDocument.Parse(
-                fileSource.ReadBase(project, ZaDataPaths.BossMoveSelectorArray).Bytes,
+                ZaFollowerActions.PreviewSelectors(fileSource.ReadBase(project, ZaDataPaths.BossMoveSelectorArray).Bytes),
                 fileSource.BoundedTableRecordLimit,
                 fileSource.BoundedNestedRecordLimit);
             sourceFileCount++;

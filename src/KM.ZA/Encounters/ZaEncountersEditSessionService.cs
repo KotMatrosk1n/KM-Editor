@@ -382,7 +382,7 @@ internal sealed class ZaEncountersEditSessionService
                     project,
                     ZaDataPaths.BossMoveSelectorArray);
                 var bossSelectorBaseDocument = ZaBossMoveSelectorDocument.Parse(
-                    bossSelectorBaseSource.Bytes,
+                    ZaFollowerActions.PreviewSelectors(bossSelectorBaseSource.Bytes),
                     fileSource.BoundedTableRecordLimit,
                     fileSource.BoundedNestedRecordLimit);
                 if (bossActions.Any(action =>
@@ -962,7 +962,7 @@ internal sealed class ZaEncountersEditSessionService
             }
 
             var semanticSources = normalizationState.SemanticSources;
-            var bossActionSemanticSources = session.PendingEdits.Any(edit =>
+            var bossActionSemanticSources = normalizationState.Followers.Length > 0 || session.PendingEdits.Any(edit =>
                     AffectsBossActionData(edit.Field))
                 ? CreateBossActionPlanSemanticSources(project)
                 : Array.Empty<PlanFingerprintSource>();
@@ -1021,6 +1021,10 @@ internal sealed class ZaEncountersEditSessionService
                             normalizationState.BattleIntro!.Restore
                                 ? "Restore the original Rogue Mega battle intro."
                                 : "Position all three Rogue Megas separately for small and medium leads.",
+                        0 when virtualPath.EndsWith("_follower.trpokecfg", StringComparison.Ordinal) =>
+                            "Provide the model configuration for this Rogue Mega supporter.",
+                        0 when normalizationState.Followers.Length > 0 =>
+                            "Assign independent Rogue Mega supporter actions by slot.",
                         0 => specialSpawnReason,
                         1 => $"Apply pending Wild Encounters edit: {plannedEdits[0].Summary} "
                             + $"Change set SHA-256 {CreatePlanChangeSetFingerprint(plannedEdits)}.",
@@ -1166,9 +1170,10 @@ internal sealed class ZaEncountersEditSessionService
             var writesEncounterData = session.PendingEdits.Any(edit =>
                 !IsPlayerPartnerEdit(edit)
                 && AffectsSharedPokemonData(edit.Field));
-            var writesSpawnerData = session.PendingEdits.Any(edit => AffectsSpawnerData(edit.Field))
+            var writesSpawnerData = normalizationState.Followers.Length > 0
+                || session.PendingEdits.Any(edit => AffectsSpawnerData(edit.Field))
                 || normalizationState.Result.HasChanges;
-            var writesBossActionData = session.PendingEdits.Any(edit =>
+            var writesBossActionData = normalizationState.Followers.Length > 0 || session.PendingEdits.Any(edit =>
                 AffectsBossActionData(edit.Field));
             var encounterSource = normalizationState.EncounterSource;
             var spawnerSource = normalizationState.SpawnerSource;
@@ -1191,6 +1196,8 @@ internal sealed class ZaEncountersEditSessionService
                     ZaRogueMegaBattleIntro.VirtualPath,
                     outputMode,
                     capturedSemanticSources))
+                || normalizationState.Followers.Any(file => !CapturedSourcesMatchPlan(
+                    paths, currentPlan, file.Path, outputMode, capturedSemanticSources))
                 || (writesSpawnerData && !CapturedSourcesMatchPlan(
                     paths,
                     currentPlan,
@@ -1271,6 +1278,10 @@ internal sealed class ZaEncountersEditSessionService
                     ZaDataPaths.BossMoveSelectorArray,
                     StringComparison.Ordinal)).Bytes
                 : null;
+            if (normalizationState.Followers.Length > 0)
+            {
+                bossActionSourceBytes = ZaFollowerActions.SplitSelectors(bossActionSourceBytes!);
+            }
             var bossActionDocument = bossActionSourceBytes is not null
                 ? ZaBossMoveSelectorDocument.Parse(bossActionSourceBytes)
                 : null;
@@ -1309,6 +1320,11 @@ internal sealed class ZaEncountersEditSessionService
             }
 
             var outputWrites = new List<ZaWorkflowFileWrite>();
+            foreach (var file in normalizationState.Followers)
+            {
+                outputWrites.Add(new ZaWorkflowFileWrite(file.Path, file.Output));
+            }
+
             if (normalizationState.BattleIntro?.Output is { } introBytes)
             {
                 outputWrites.Add(new ZaWorkflowFileWrite(ZaRogueMegaBattleIntro.VirtualPath, introBytes));
@@ -1346,7 +1362,8 @@ internal sealed class ZaEncountersEditSessionService
             if (bossActionDocument is not null && bossActionSourceBytes is not null)
             {
                 var bossActionBytes = bossActionDocument.Write();
-                if (!VerifyBossActionOutput(
+                if (session.PendingEdits.Any(edit => AffectsBossActionData(edit.Field))
+                    && !VerifyBossActionOutput(
                         workflow,
                         bossActionSourceBytes,
                         bossActionBytes,
@@ -1369,6 +1386,12 @@ internal sealed class ZaEncountersEditSessionService
             if (spawnerDocument is not null)
             {
                 var spawnerBytes = spawnerDocument.Write();
+                if (normalizationState.Followers.Length > 0)
+                {
+                    spawnerBytes = ZaFollowerActions.TagSpawners(spawnerBytes);
+                    if (ZaFollowerActions.TagSpawners(spawnerBytes) != spawnerBytes)
+                        throw new InvalidDataException("Could not verify Rogue Mega supporter placements.");
+                }
                 var verificationDocument = ZaPokemonSpawnerDataDocument.Parse(spawnerBytes);
                 var verification = ZaSpecialSpawnNormalizer.Reconcile(
                     normalizationState.CurrentWorkflow,
@@ -1421,6 +1444,11 @@ internal sealed class ZaEncountersEditSessionService
             if (spawnerDocument is not null)
             {
                 writtenFiles.Add(ZaEditSessionSupport.GeneratedReference(ZaDataPaths.PokemonSpawnerDataArray, outputMode));
+            }
+
+            foreach (var file in normalizationState.Followers)
+            {
+                writtenFiles.Add(ZaEditSessionSupport.GeneratedReference(file.Path, outputMode));
             }
 
             if (bossActionDocument is not null)
@@ -1566,6 +1594,9 @@ internal sealed class ZaEncountersEditSessionService
         PreparedSpecialSpawnNormalization state) =>
         session.PendingEdits
             .Select(GetSourcePathForEdit)
+            .Concat(state.Followers.Select(file => file.Path))
+            .Append(state.Followers.Length > 0 ? ZaDataPaths.BossMoveSelectorArray : null)
+            .Append(state.Followers.Length > 0 ? ZaDataPaths.PokemonSpawnerDataArray : null)
             .Append(state.Result.HasChanges ? ZaDataPaths.PokemonSpawnerDataArray : null)
             .Append(state.BattleIntro?.Output is not null ? ZaRogueMegaBattleIntro.VirtualPath : null)
             .OfType<string>()
@@ -1597,6 +1628,8 @@ internal sealed class ZaEncountersEditSessionService
             baseEncounterDocument);
         var battleIntro = ZaRogueMegaBattleIntro.Prepare(
             fileSource, project, session, currentWorkflow, effectiveWorkflow, outputMode);
+        var followers = ZaFollowerPlan.Prepare(
+            fileSource, project, session, currentWorkflow, effectiveWorkflow, spawnerSource.Bytes);
         return new PreparedSpecialSpawnNormalization(
             currentWorkflow,
             effectiveWorkflow,
@@ -1607,12 +1640,14 @@ internal sealed class ZaEncountersEditSessionService
             baseEncounterDocument,
             result,
             battleIntro,
+            followers,
             CreatePlanSemanticSources(
                 encounterSource,
                 spawnerSource,
                 baseEncounterSource,
                 baseSpawnerSource,
-                battleIntro?.Source));
+                battleIntro?.Source,
+                followers));
     }
 
     private static void AppendSpecialSpawnNormalizationErrors(
@@ -1716,7 +1751,8 @@ internal sealed class ZaEncountersEditSessionService
         ZaWorkflowFile spawnerSource,
         ZaWorkflowFile? baseEncounterSource = null,
         ZaWorkflowFile? baseSpawnerSource = null,
-        ZaWorkflowFile? battleIntro = null)
+        ZaWorkflowFile? battleIntro = null,
+        ZaFollowerPlan[]? followers = null)
     {
         var sources = new List<PlanFingerprintSource>
         {
@@ -1733,6 +1769,13 @@ internal sealed class ZaEncountersEditSessionService
                 spawnerSource.RelativePath,
                 spawnerSource.SourceLayer),
         };
+        foreach (var file in followers ?? [])
+        {
+            var source = file.Source;
+            sources.Add(new PlanFingerprintSource(
+                source.VirtualPath, source.Bytes, source.SourceLayer.ToString(), source.RelativePath, source.SourceLayer));
+        }
+
         if (battleIntro is not null)
         {
             sources.Add(new PlanFingerprintSource(
@@ -5472,5 +5515,6 @@ internal sealed class ZaEncountersEditSessionService
         ZaEncounterDataDocument BaseEncounterDocument,
         ZaSpecialSpawnNormalizationResult Result,
         ZaRogueMegaBattleIntro? BattleIntro,
+        ZaFollowerPlan[] Followers,
         IReadOnlyList<PlanFingerprintSource> SemanticSources);
 }

@@ -31,14 +31,6 @@ internal static class ZaScriptedEncounterMoveOwnershipCatalog
     private const string BinacleFollowerProfileKey = "688:0:boss_0689:follower";
     private const string BanettePrimaryProfileKey = "354:1";
 
-    private static readonly ZaScriptedBossAffectedScopeRecord SharedBeedrillFollowersScope =
-        new(
-            "beedrill-battle-kakuna-and-beedrill-followers",
-            "Every Kakuna and Beedrill follower in the Beedrill boss battle",
-            ["story", "simulation", "simulation-dlc", "rematch", "rush"],
-            [14, 15],
-            IncludesPrimaryController: false);
-
     private static readonly ZaScriptedBossAffectedScopeRecord KakunaFollowersScope =
         new(
             "beedrill-battle-kakuna-followers",
@@ -61,7 +53,15 @@ internal static class ZaScriptedEncounterMoveOwnershipCatalog
     private static readonly ZaScriptedBossAffectedScopeRecord BarbaracleBinacleFollowersScope =
         new(
             "barbaracle-battle-binacle-followers",
-            "Both Binacle follower pools in every Barbaracle boss battle",
+            "First Binacle follower slot in every Barbaracle boss battle",
+            ["story", "simulation", "simulation-dlc", "rematch", "rush"],
+            [688],
+            IncludesPrimaryController: false);
+
+    private static readonly ZaScriptedBossAffectedScopeRecord BarbaracleSecondFollowersScope =
+        new(
+            "barbaracle-battle-second-binacle-followers",
+            "Second Binacle follower slot in every Barbaracle boss battle",
             ["story", "simulation", "simulation-dlc", "rematch", "rush"],
             [688],
             IncludesPrimaryController: false);
@@ -78,13 +78,18 @@ internal static class ZaScriptedEncounterMoveOwnershipCatalog
         AffectedScopesBySelector =
             new Dictionary<int, IReadOnlyList<ZaScriptedBossAffectedScopeRecord>>
             {
-                [17536] = [SharedBeedrillFollowersScope], // Poison Sting
-                [17629] = [SharedBeedrillFollowersScope], // String Shot
+                [17536] = [KakunaFollowersScope], // Poison Sting
+                [17629] = [KakunaFollowersScope], // String Shot
                 [22312] = [KakunaFollowersScope], // Harden
                 [22313] = [BeedrillFollowersScope], // Pin Missile
                 [22254] = [BarbaracleBinacleFollowersScope], // Water Gun
                 [22255] = [BarbaracleBinacleFollowersScope], // Slash
                 [22256] = [BarbaracleBinacleFollowersScope], // Bulldoze
+                [19041] = [BeedrillFollowersScope],
+                [19042] = [BeedrillFollowersScope],
+                [19043] = [BarbaracleSecondFollowersScope],
+                [19044] = [BarbaracleSecondFollowersScope],
+                [19045] = [BarbaracleSecondFollowersScope],
                 [17631] = [BanetteControllerScope], // Confuse Ray
                 [17617] = [BanetteControllerScope], // Shadow Ball
                 [17616] = [BanetteControllerScope], // Shadow Claw
@@ -115,7 +120,7 @@ internal static class ZaScriptedEncounterMoveOwnershipCatalog
             "This encounter WazaList is loaded but does not choose attacks. The boss-follower "
                 + "action template invokes the listed selectors directly; replacements preserve "
                 + "the existing choreography but remain subject to targeting and animation compatibility.",
-            [17629, 17536, 22313],
+            [19041, 19042, 22313],
             CreatePlacements(
                 ("spn_boss_0015_01_follower02", "ect_boss_0015_01_follower02"),
                 ("spn_boss_0015_sim_follower02", "ect_boss_0015_sim_follower02"),
@@ -125,17 +130,22 @@ internal static class ZaScriptedEncounterMoveOwnershipCatalog
             SpeciesId: 688,
             Form: 0,
             DedicatedFollowerActionTemplateAuthority,
-            "This encounter WazaList is loaded but does not choose attacks. The Barbaracle "
-                + "boss-follower action template invokes the listed selectors directly for both "
-                + "Binacle follower pools; replacements preserve the existing choreography but "
-                + "remain subject to targeting and animation compatibility.",
+            "This slot uses three scripted attacks across all Barbaracle battle modes.",
             [22254, 22255, 22256],
             CreatePlacements(
                 ("spn_boss_0689_01_follower01", "ect_boss_0689_01_follower01"),
-                ("spn_boss_0689_01_follower02", "ect_boss_0689_01_follower02"),
                 ("spn_boss_0689_sim_follower01", "ect_boss_0689_sim_follower01"),
+                ("spn_boss_0689_rus_follower01", "ect_boss_0689_rush_follower01"))),
+        new(
+            "688:0:boss_0689:follower02",
+            SpeciesId: 688,
+            Form: 0,
+            DedicatedFollowerActionTemplateAuthority,
+            "This slot uses three scripted attacks across all Barbaracle battle modes.",
+            [19043, 19044, 19045],
+            CreatePlacements(
+                ("spn_boss_0689_01_follower02", "ect_boss_0689_01_follower02"),
                 ("spn_boss_0689_sim_follower02", "ect_boss_0689_sim_follower02"),
-                ("spn_boss_0689_rus_follower01", "ect_boss_0689_rush_follower01"),
                 ("spn_boss_0689_rus_follower02", "ect_boss_0689_rush_follower02"))),
         new(
             BanettePrimaryProfileKey,

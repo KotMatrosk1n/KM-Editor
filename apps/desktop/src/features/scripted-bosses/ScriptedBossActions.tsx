@@ -210,9 +210,6 @@ export function ScriptedBossEncounterActions({
   const profileName = profile?.scope === 'verified-scripted-follower'
     ? t('za.encounters.bossActions.followerProfileName', { pokemon: profile.name })
     : profile?.name;
-  const followerHelpKey = profile?.key === '688:0:boss_0689:follower'
-    ? 'za.encounters.bossActions.ownership.follower.barbaracleBinacleHelp'
-    : 'za.encounters.bossActions.ownership.follower.help';
 
   return (
     <section
@@ -453,7 +450,7 @@ export function ScriptedBossEncounterActions({
                   {t(
                     moveOwnership.authority === 'shared-primary-controller'
                       ? 'za.encounters.bossActions.ownership.sharedPrimary.help'
-                      : followerHelpKey
+                      : 'za.encounters.bossActions.ownership.follower.help'
                   )}
                 </p>
               </div>
@@ -987,8 +984,8 @@ function formatScriptedBossAffectedScope(
   t: Localize
 ) {
   switch (scope.key) {
-    case 'beedrill-battle-kakuna-and-beedrill-followers':
-      return t('za.encounters.bossActions.ownership.scope.beedrillSharedFollowers');
+    case 'barbaracle-battle-second-binacle-followers':
+      return t('za.encounters.bossActions.ownership.scope.barbaracleSecondFollowers');
     case 'beedrill-battle-kakuna-followers':
       return t('za.encounters.bossActions.ownership.scope.kakunaFollowers');
     case 'beedrill-battle-beedrill-followers':
