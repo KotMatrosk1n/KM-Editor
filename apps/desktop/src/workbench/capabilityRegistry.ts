@@ -577,7 +577,7 @@ export const workbenchCapabilityRegistry = [
     games: swordShieldGames, icon: Signpost, id: 'dynamicGymLeaders', label: 'Dynamic Gym Leaders'
   }),
   workflow({
-    description: 'Add a Weatherman at the Motostoke or Hammerlocke stairs, or both, for 5,000 per change.',
+    description: 'Choose where the Weatherman appears, how much he charges, and how long the weather lasts.',
     games: swordShieldGames, icon: CloudSun, id: 'weatherman', label: 'Weatherman'
   }),
   workflow({

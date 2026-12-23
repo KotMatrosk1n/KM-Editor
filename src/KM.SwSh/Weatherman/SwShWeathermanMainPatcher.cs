@@ -12,6 +12,11 @@ internal static class SwShWeathermanMainPatcher
 {
     internal const string Owner = "Weatherman";
     internal const string RelativePath = "exefs/main";
+    internal const int DefaultMinutes = 60;
+    internal const int MaximumMinutes = 24 * 60;
+    private const long TicksPerMinute = 19_200_000L * 60;
+    private const int TimerOffset = 0xDCEB20 + 28 * sizeof(uint);
+    private const uint ImmediateMask = 0xFFFFu << 5;
     private static int Delta(ProjectGame game) => game == ProjectGame.Sword ? 0 : 0x30;
 
     // The second weather update is identical to the first except for its final call.
@@ -59,7 +64,8 @@ internal static class SwShWeathermanMainPatcher
             0xD284C8A9, // mov x9,#0x2645
             0x141BBFA2, // b 0x14bea10
 
-            // Pack a one hour deadline (19.2 MHz) and weather ID in one aligned word.
+            // Pack the deadline and weather ID in one aligned word. Only the three
+            // x12 immediates at TimerOffset vary from the original one-hour patch.
             // Use the last padding page after MOD0 BSS, inside the mapped data extent.
             0xD53BE02B, // apply: mrs x11,cntpct_el0
             0xD290000C, // movz x12,#0x8000
@@ -98,7 +104,21 @@ internal static class SwShWeathermanMainPatcher
         (0xDCE7AC, [0x94000103]),
     ];
 
-    internal static (NsoFile Main, bool Enabled) Read(byte[] bytes, ProjectGame? game)
+    private static void WriteDuration(Span<byte> timer, int minutes)
+    {
+        if (minutes is < 1 or > MaximumMinutes)
+            throw new InvalidDataException("Invalid Weatherman duration.");
+        var ticks = minutes * TicksPerMinute;
+        for (var i = 0; i < 3; i++)
+        {
+            var instruction = timer[(i * sizeof(uint))..];
+            var opcode = BinaryPrimitives.ReadUInt32LittleEndian(instruction) & ~ImmediateMask;
+            var part = (uint)((ticks >> (16 * i)) & 0xFFFF);
+            BinaryPrimitives.WriteUInt32LittleEndian(instruction, opcode | (part << 5));
+        }
+    }
+
+    internal static (NsoFile Main, bool Enabled, int DurationMinutes) Read(byte[] bytes, ProjectGame? game)
     {
         var main = NsoFile.Parse(bytes);
         var build = game == ProjectGame.Sword ? "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471000000000000000000000000"
@@ -115,31 +135,44 @@ internal static class SwShWeathermanMainPatcher
             || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(0x3C)) != 0x34F0C8)
             throw new InvalidDataException("Unsupported Weatherman memory layout.");
 
-        // Check the weather routines, menu reset and its caller together.
-        // Never accept a partially installed patch or an unknown instruction.
-        var hash = Convert.ToHexString(SHA256.HashData((byte[])[
+        // Validate the complete unmodified image first. For installed timers, only
+        // normalize the three immediate fields in the hash input, never the opcodes.
+        byte[] routines = [
             .. text.AsSpan(0xDCE6F0 + offset, 0x520),
             .. text.AsSpan(0xF18430 + offset, 0x260),
             .. text.AsSpan(0x14BEA00 + offset, 0x40),
             .. text.AsSpan(0xEABDB0 + offset, 0x94),
-            .. text.AsSpan(0x14CEDC0 + offset, 0xF0)]));
-        return (main, (game, hash) switch
+            .. text.AsSpan(0x14CEDC0 + offset, 0xF0)];
+        var vanilla = game == ProjectGame.Sword
+            ? "19015E1197A28221C118FD8F7415628FFF94FED02A1CB3A9B929DF5CCA6B655A"
+            : "39E2BA9596181BA7DC474DB6A1F74D4E03522B3983F999451A65AD529991847E";
+        if (Convert.ToHexString(SHA256.HashData(routines)) == vanilla) return (main, false, DefaultMinutes);
+
+        var timer = routines.AsSpan(TimerOffset - 0xDCE6F0, 3 * sizeof(uint));
+        long ticks = 0;
+        for (var i = 0; i < 3; i++)
         {
-            (ProjectGame.Sword, "19015E1197A28221C118FD8F7415628FFF94FED02A1CB3A9B929DF5CCA6B655A") => false,
-            (ProjectGame.Sword, "ECD8F5984133457A06A655D3F2AEC51D831AED1B447A109C3BC656F7012C26B6") => true,
-            (ProjectGame.Shield, "39E2BA9596181BA7DC474DB6A1F74D4E03522B3983F999451A65AD529991847E") => false,
-            (ProjectGame.Shield, "106A4FD5301FE676D2EAA2ADFA34530AF8A93812C2E25BE69A5E5F3444B0393D") => true,
-            _ => throw new InvalidDataException("The weather or menu routines contain conflicting changes.")
-        });
+            var word = BinaryPrimitives.ReadUInt32LittleEndian(timer[(i * sizeof(uint))..]);
+            ticks |= (long)((word & ImmediateMask) >> 5) << (16 * i);
+        }
+        if (ticks % TicksPerMinute != 0 || ticks is < TicksPerMinute or > MaximumMinutes * TicksPerMinute)
+            throw new InvalidDataException("The weather timer contains conflicting changes.");
+        WriteDuration(timer, DefaultMinutes);
+        var installed = game == ProjectGame.Sword
+            ? "ECD8F5984133457A06A655D3F2AEC51D831AED1B447A109C3BC656F7012C26B6"
+            : "106A4FD5301FE676D2EAA2ADFA34530AF8A93812C2E25BE69A5E5F3444B0393D";
+        if (Convert.ToHexString(SHA256.HashData(routines)) != installed)
+            throw new InvalidDataException("The weather or menu routines contain conflicting changes.");
+        return (main, true, (int)(ticks / TicksPerMinute));
     }
 
-    internal static byte[] Apply(byte[] vanilla, byte[] source, ProjectGame? game, bool enabled)
+    internal static byte[] Apply(byte[] vanilla, byte[] source, ProjectGame? game, bool enabled, int durationMinutes = DefaultMinutes)
     {
         var baseline = Read(vanilla, game);
         var current = Read(source, game);
         if (baseline.Enabled) throw new InvalidDataException("Weatherman requires the original Base weather routines.");
         SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline.Main, current.Main, Owner);
-        if (current.Enabled == enabled) return source;
+        if (current.Enabled == enabled && (!enabled || current.DurationMinutes == durationMinutes)) return source;
         var text = current.Main.Text.DecompressedData.ToArray();
         foreach (var (start, words) in Patches)
         {
@@ -157,8 +190,11 @@ internal static class SwShWeathermanMainPatcher
                 baseline.Main.Text.DecompressedData.AsSpan(at, words.Length * sizeof(uint)).CopyTo(text.AsSpan(at));
             }
         }
+        if (enabled) WriteDuration(text.AsSpan(TimerOffset + Delta(game!.Value), 3 * sizeof(uint)), durationMinutes);
         var output = current.Main.Write(textDecompressedData: text);
-        if (Read(output, game).Enabled != enabled) throw new InvalidDataException("Weatherman output verification failed.");
+        var verified = Read(output, game);
+        if (verified.Enabled != enabled || (enabled && verified.DurationMinutes != durationMinutes))
+            throw new InvalidDataException("Weatherman output verification failed.");
         return !enabled && SwShExeFsMainComparison.IsSemanticallyEquivalentToBase(output, vanilla) ? vanilla : output;
     }
 

@@ -37,8 +37,15 @@
 .weatherman-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 12px;
+  gap: 8px 16px;
   margin-block: 16px;
+}
+
+.weatherman-details > div {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  overflow-wrap: anywhere;
 }
 
 .weatherman-option {
@@ -75,10 +82,45 @@
 }
 
 .weatherman-details h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   font-size: 1rem;
 }
 
+.weatherman-details h3 svg {
+  color: var(--color-accent-bright);
+}
+
+.weatherman-controls,
+.weatherman-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weatherman-controls {
+  flex-wrap: wrap;
+}
+
+.weatherman-controls input {
+  width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+
+.weatherman-controls #weatherman-price {
+  width: min(100%, 148px);
+}
+
+.weatherman-controls input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.weatherman-details p[role="alert"] {
+  color: var(--color-danger);
+}
+
 .weatherman-details p {
-  margin: 6px 0 0;
+  margin: 0;
 }

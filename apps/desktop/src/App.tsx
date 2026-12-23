@@ -518,7 +518,7 @@ import { encodeGameOptionsSelections, getGameOptionsPendingSelections, type Game
 import { encodeObedienceSelections, getObediencePendingSelections, type ObedienceWorkflow } from './bridge/obedienceContracts';
 import { encodeMarnieBoostSelections, getMarnieBoostPendingSelections, type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
 import { getDynamicGymLeadersPending, type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
-import { getWeathermanPending, weathermanLocationSchema, type WeathermanLocation, type WeathermanWorkflow } from './bridge/weathermanContracts';
+import { getWeathermanPending, parseWeathermanSetting, type WeathermanSetting, type WeathermanWorkflow } from './bridge/weathermanContracts';
 import { type RaidDensWorkflow } from './bridge/raidDensContracts';
 import { getPokeJobsPendingDisabled, type PokeJobsWorkflow } from './bridge/pokeJobsContracts';
 import { getYCommPendingDisabled, type YCommWorkflow } from './bridge/yCommContracts';
@@ -10516,7 +10516,7 @@ export function App({
       () => generation === weathermanGenerationRef.current);
   };
 
-  const handleStageWeatherman = async (location: WeathermanLocation) => {
+  const handleStageWeatherman = async ({ location, price, durationMinutes }: WeathermanSetting) => {
     const activeSession = getEditSessionForSection('weatherman');
     if (!activeSession) return false;
     let accepted = false;
@@ -10525,10 +10525,13 @@ export function App({
     prepareScopedEditorPanelAction('weatherman');
     try {
       await runEditSessionMutation(async session => {
-        const response = await bridge.stageWeatherman({ paths: createProjectPaths(draftPaths), session, location });
+        const response = await bridge.stageWeatherman({
+          paths: createProjectPaths(draftPaths), session, location, price,
+          hours: Math.floor(durationMinutes / 60), minutes: durationMinutes % 60
+        });
         const edits = response.session.pendingEdits.filter(edit => edit.domain === 'workflow.weatherman');
-        const acknowledged = edits.length === 0 ? response.workflow.location === location
-          : getWeathermanPending(response.session) === location;
+        const returned = edits.length === 0 ? response.workflow : getWeathermanPending(response.session);
+        const acknowledged = returned?.location === location && returned.price === price && returned.durationMinutes === durationMinutes;
         const matches = response.workflow.canEdit && response.workflow.detectedGame === draftPaths.selectedGame &&
           response.session.sessionId === activeSession.sessionId && acknowledged;
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
@@ -37188,10 +37191,15 @@ function getPendingEditDisplayDetails(
       });
 
     case 'workflow.weatherman': {
-      const location = weathermanLocationSchema.safeParse(edit.newValue);
+      const setting = parseWeathermanSetting(edit.newValue);
       return createPendingEditDisplayDetails(edit, {
-        editorLabel, recordLocalizationKey: 'weatherman.title', fieldLocalizationKey: 'weatherman.field',
-        newValueLocalizationKey: location.success ? 'weatherman.' + location.data : undefined
+        editorLabel, recordLocalizationKey: 'weatherman.title',
+        fieldLocalizationKey: setting && setting.location !== 'off' ? 'weatherman.' + setting.location : 'weatherman.field',
+        newValueLocalizationKey: !setting ? undefined : setting.location === 'off' ? 'weatherman.off'
+          : setting.price === 0 ? 'weatherman.free' : 'weatherman.perChange',
+        newValueLocalizationParams: setting ? {
+          price: setting.price, hours: Math.floor(setting.durationMinutes / 60), minutes: setting.durationMinutes % 60
+        } : undefined
       });
     }
     case 'workflow.restoreMissingPokemon': {

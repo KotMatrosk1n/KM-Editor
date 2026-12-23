@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Globalization;
 using KM.Core.Diagnostics;
 using KM.Core.Editing;
 using KM.Core.Files;
@@ -13,12 +14,13 @@ using KM.SwSh.Workflows;
 namespace KM.SwSh.Weatherman;
 
 public sealed record SwShWeathermanWorkflow(bool CanEdit, ProjectGame? DetectedGame, string? Location,
-    IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    IReadOnlyList<ValidationDiagnostic> Diagnostics, int Price = SwShWeathermanScript.DefaultPrice,
+    int DurationMinutes = SwShWeathermanMainPatcher.DefaultMinutes);
 public sealed record SwShWeathermanResult(SwShWeathermanWorkflow Workflow, EditSession Session,
     IReadOnlyList<ValidationDiagnostic> Diagnostics);
 
 internal sealed record WeatherFile(string Path, string? Target, byte[] Vanilla, byte[] Source, bool Layered);
-internal sealed record WeatherChange(WeatherFile File, byte[] Off, byte[]? On, byte[]? Replacement = null)
+internal sealed record WeatherChange(WeatherFile File, byte[]? Off, byte[]? On, byte[]? Replacement = null)
 {
     public bool Installed => On is not null && File.Source.AsSpan().SequenceEqual(On);
 }
@@ -31,6 +33,8 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
     public const string StaleCode = "KM-SWSH-WEATHERMAN-PLAN-STALE";
     public const string ApplyCode = "KM-SWSH-WEATHERMAN-APPLY-FAILED";
     public const string OccupiedCode = "KM-SWSH-WEATHERMAN-LOCATION-OCCUPIED";
+    public const string PriceCode = "KM-SWSH-WEATHERMAN-PRICE-INVALID";
+    public const string DurationCode = "KM-SWSH-WEATHERMAN-DURATION-INVALID";
     private const string Record = "weatherman";
     private const string Field = "location";
     private readonly ProjectWorkspaceService workspace = workspace ?? new ProjectWorkspaceService();
@@ -39,7 +43,7 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
     {
         var available = ProjectGameMetadata.IsSwordShield(project.Paths.SelectedGame) && project.Health.CanOpenReadOnlyWorkflows;
         return new(SwShWorkflowIds.Weatherman, "Weatherman",
-            "Add a Weatherman at the Motostoke or Hammerlocke stairs, or both, for 5,000 per change.",
+            "Choose where the Weatherman appears, how much he charges, and how long the weather lasts.",
             !available ? SwShWorkflowAvailability.Disabled
                 : project.Health.CanOpenEditableWorkflows ? SwShWorkflowAvailability.Available
                 : SwShWorkflowAvailability.ReadOnly,
@@ -48,17 +52,28 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
 
     public SwShWeathermanWorkflow Load(ProjectPaths paths) => Read(paths).Workflow;
 
-    public SwShWeathermanResult Stage(ProjectPaths paths, string location, EditSession? session)
+    public SwShWeathermanResult Stage(ProjectPaths paths, string location, EditSession? session, int? price = null,
+        int? hours = null, int? minutes = null)
     {
         var current = session ?? EditSession.Start();
         if (!IsLocation(location))
             return new(Load(paths), current, [Error(SessionCode, "Choose a Weatherman location.")]);
-        var state = Read(paths, location);
+        if (price is < 0 or > SwShWeathermanScript.MaximumPrice)
+            return new(Load(paths), current, [Error(PriceCode, "Enter a whole number from 0 to 9,999,999.", field: "price")]);
+        if (hours.HasValue != minutes.HasValue || hours is < 0 or > 24 || minutes is < 0 or > 59
+            || (hours == 24 && minutes != 0) || (hours == 0 && minutes == 0))
+            return new(Load(paths), current, [Error(DurationCode, "Enter a duration from 1 minute to 24 hours.", field: "duration")]);
+        var duration = hours * 60 + minutes;
+        var state = Read(paths, location, price, duration);
         var diagnostics = RequireEditable(state);
         if (!HasErrors(diagnostics))
         {
             var retained = current.PendingEdits.Where(edit => edit.Domain != Domain);
-            if (state.Workflow.Location != location) retained = retained.Append(CreateEdit(location));
+            var targetPrice = price ?? state.Workflow.Price;
+            var targetMinutes = duration ?? state.Workflow.DurationMinutes;
+            if (state.Workflow.Location != location || (location != "off" &&
+                (state.Workflow.Price != targetPrice || state.Workflow.DurationMinutes != targetMinutes)))
+                retained = retained.Append(CreateEdit(location, targetPrice, targetMinutes));
             current = current with { PendingEdits = retained.ToArray() };
         }
         return new(state.Workflow, current, diagnostics);
@@ -67,8 +82,8 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
     public SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session)
     {
         var diagnostics = new List<ValidationDiagnostic>();
-        if (Decode(session, diagnostics) is { } location)
-            diagnostics.AddRange(RequireEditable(Read(paths, location)));
+        if (Decode(session, diagnostics) is { } setting)
+            diagnostics.AddRange(RequireEditable(Read(paths, setting.Location, setting.Price, setting.DurationMinutes)));
         return new(session, !HasErrors(diagnostics), diagnostics);
     }
 
@@ -78,9 +93,10 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
     {
         outputs = [];
         var diagnostics = new List<ValidationDiagnostic>();
-        var location = Decode(session, diagnostics);
-        if (location is null) return new(session.Id, [], diagnostics);
-        var state = Read(paths, location);
+        var setting = Decode(session, diagnostics);
+        if (setting is null) return new(session.Id, [], diagnostics);
+        var (location, price, duration) = setting;
+        var state = Read(paths, location, price, duration);
         diagnostics.AddRange(RequireEditable(state));
         if (HasErrors(diagnostics)) return new(session.Id, [], diagnostics);
         var writes = new List<PlannedFileWrite>();
@@ -91,6 +107,12 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
             "both" => "Place the Weatherman at both the Motostoke and Hammerlocke stairs.",
             _ => "Remove the Weatherman and restore normal weather."
         };
+        if (location != "off")
+        {
+            description += price == 0 ? " Weather changes are free." : FormattableString.Invariant($" Charge {price:N0} per change.");
+            description += FormattableString.Invariant($" Duration {duration / 60} h {duration % 60} min.");
+        }
+        var edit = CreateEdit(location, price, duration);
         foreach (var change in state.Changes)
         {
             var file = change.File;
@@ -100,7 +122,7 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
             if (bytes.AsSpan().SequenceEqual(file.Source)) continue;
             // Capture every dependency even when repairing a partial installation.
             var inputs = writes.Count == 0 ? state.Sources : state.Sources.Where(source => source.RelativePath == file.Path);
-            writes.Add(new(file.Path, [.. inputs, .. CreateEdit(location).Sources], file.Layered, description)
+            writes.Add(new(file.Path, [.. inputs, .. edit.Sources], file.Layered, description)
             {
                 DeletesOutput = bytes.AsSpan().SequenceEqual(file.Vanilla)
             });
@@ -145,9 +167,10 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
 
     private sealed record State(SwShWeathermanWorkflow Workflow, List<WeatherChange> Changes, List<ProjectFileReference> Sources);
 
-    private State Read(ProjectPaths paths, string? requested = null) => Inspect(paths, requested, () => workspace.Open(paths));
+    private State Read(ProjectPaths paths, string? requested = null, int? price = null, int? duration = null) =>
+        Inspect(paths, requested, price, duration, () => workspace.Open(paths));
 
-    private static State Inspect(ProjectPaths paths, string? requested, Func<OpenedProject> open)
+    private static State Inspect(ProjectPaths paths, string? requested, int? price, int? duration, Func<OpenedProject> open)
     {
         var changes = new List<WeatherChange>();
         var sources = new List<ProjectFileReference>();
@@ -178,9 +201,14 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
                 return new(new(false, paths.SelectedGame, null, [Error(SourceCode, "Check the configured Sword or Shield sources.")]), [], []);
             var main = FileAt(SwShWeathermanMainPatcher.RelativePath);
             var game = paths.SelectedGame!.Value;
-            var installed = SwShWeathermanMainPatcher.Read(main.Source, game).Enabled;
-            var patched = SwShWeathermanMainPatcher.Apply(main.Vanilla, main.Source, game, !installed);
-            changes.Add(installed ? new(main, patched, main.Source) : new(main, main.Source, patched));
+            var (_, installed, installedMinutes) = SwShWeathermanMainPatcher.Read(main.Source, game);
+            var enable = requested is null ? installed : requested != "off";
+            var patched = SwShWeathermanMainPatcher.Apply(main.Vanilla, main.Source, game, enable, duration ?? installedMinutes);
+            // Only produce the requested image. Reading settings or changing the fee
+            // should not recompress the executable to simulate an uninstall.
+            changes.Add(installed
+                ? new(main, enable ? null : patched, main.Source, enable ? patched : null)
+                : new(main, main.Source, enable ? patched : null));
 
             var patchPath = SwShYCommIpsPatcher.RelativePath(game);
             var patchTarget = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, patchPath);
@@ -194,16 +222,11 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
 
             changes.Add(SwShWeathermanPlacement.ReadChange(FileAt(SwShWeathermanPlacement.Path), requested, out var placement));
             var script = FileAt(SwShWeathermanScript.Path);
-            var shared = SwShWeathermanScript.Install(script.Vanilla);
-            // Accept the original Motostoke-only script only if it matches exactly.
-            var legacy = script.Layered && !script.Source.AsSpan().SequenceEqual(shared)
-                && script.Source.AsSpan().SequenceEqual(SwShWeathermanScript.Install(script.Vanilla, includeHammerlocke: false));
-            changes.Add(legacy ? new(script, script.Vanilla, script.Source, requested is "hammerlocke" or "both" ? shared : null)
-                : new(script, script.Vanilla, shared));
+            changes.Add(SwShWeathermanScript.ReadChange(script, requested, price, out var installedPrice, out var legacy));
             foreach (var language in SwShGameTextLanguage.SupportedMessageLanguages)
             {
                 WeatherFile Bank(string extension) => FileAt(SwShGameTextLanguage.ScriptMessagePath(language, $"sub_event_135.{extension}"));
-                SwShWeathermanMessages.AddChanges(language, Bank("tbl"), Bank("dat"), changes);
+                SwShWeathermanMessages.AddChanges(language, Bank("tbl"), Bank("dat"), changes, ref installedPrice, price);
             }
 
             foreach (var change in changes)
@@ -215,7 +238,8 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
             var location = changes.All(change => change.Installed) && (!legacy || placement == "motostoke")
                 ? placement : changes.All(change => !change.Installed) ? "off" : null;
             var canEdit = project.Health.CanOpenEditableWorkflows && changes.All(change => change.File.Target is not null);
-            return new(new(canEdit, paths.SelectedGame, location, []), changes, sources);
+            return new(new(canEdit, paths.SelectedGame, location, [], installedPrice ?? SwShWeathermanScript.DefaultPrice,
+                installedMinutes), changes, sources);
         }
         catch (WeathermanLocationOccupiedException)
         {
@@ -242,23 +266,42 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
 
     private static bool IsLocation(string? value) => value is "off" or "motostoke" or "hammerlocke" or "both";
 
-    private static PendingEdit CreateEdit(string location) =>
-        new(Domain, "Stage Weatherman.", [new(ProjectFileLayer.Pending, $"pending/weatherman/{location}")], Record, Field, location);
+    private sealed record Setting(string Location, int Price, int DurationMinutes);
 
-    private static string? Decode(EditSession session, List<ValidationDiagnostic> diagnostics)
+    private static PendingEdit CreateEdit(string location, int price, int duration)
     {
-        if (session.PendingEdits is [var edit] && edit.NewValue is { } location && IsLocation(location))
+        // Preserve existing location and price sessions. Only append non-default durations.
+        var value = location == "off" ? location
+            : duration != SwShWeathermanMainPatcher.DefaultMinutes ? FormattableString.Invariant($"{location}/{price}/{duration}")
+            : price != SwShWeathermanScript.DefaultPrice ? FormattableString.Invariant($"{location}/{price}") : location;
+        return new(Domain, "Stage Weatherman.", [new(ProjectFileLayer.Pending, $"pending/weatherman/{value}")], Record, Field, value);
+    }
+
+    private static Setting? Decode(EditSession session, List<ValidationDiagnostic> diagnostics)
+    {
+        if (session.PendingEdits is [var edit] && edit.NewValue is { } value && edit.Domain == Domain
+            && edit.RecordId == Record && edit.Field == Field)
         {
-            var expected = CreateEdit(location);
-            if (edit.Domain == Domain && edit.RecordId == Record && edit.Field == Field
-                && edit.Summary == expected.Summary && edit.Sources.SequenceEqual(expected.Sources)) return location;
+            var parts = value.Split('/', 3);
+            var price = SwShWeathermanScript.DefaultPrice;
+            var duration = SwShWeathermanMainPatcher.DefaultMinutes;
+            if (IsLocation(parts[0]) && (parts.Length < 2 ||
+                (int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out price)
+                    && price is >= 0 and <= SwShWeathermanScript.MaximumPrice))
+                && (parts.Length < 3 || (int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out duration)
+                    && duration is >= 1 and <= SwShWeathermanMainPatcher.MaximumMinutes)))
+            {
+                var expected = CreateEdit(parts[0], price, duration);
+                if (value == expected.NewValue && edit.Summary == expected.Summary && edit.Sources.SequenceEqual(expected.Sources))
+                    return new(parts[0], price, duration);
+            }
         }
         diagnostics.Add(Error(SessionCode, "Stage the Weatherman setting again."));
         return null;
     }
 
-    private static ValidationDiagnostic Error(string code, string message, string? path = null) =>
-        new(DiagnosticSeverity.Error, message, File: path, Domain: Domain, Field: Field) { Code = code };
+    private static ValidationDiagnostic Error(string code, string message, string? path = null, string field = Field) =>
+        new(DiagnosticSeverity.Error, message, File: path, Domain: Domain, Field: field) { Code = code };
     private static bool HasErrors(IEnumerable<ValidationDiagnostic> diagnostics) => diagnostics.Any(item => item.Severity == DiagnosticSeverity.Error);
     private static ApplyResult Result(ChangePlan plan, IReadOnlyList<ProjectFileReference> written, IReadOnlyList<ValidationDiagnostic> diagnostics)
     {
