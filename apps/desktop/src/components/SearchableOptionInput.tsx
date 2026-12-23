@@ -45,6 +45,7 @@ export type SearchableOptionInputProps = Readonly<{
   isFiniteCatalog?: boolean;
   localizeOptions?: boolean;
   maximumVisibleOptions?: number;
+  virtualize?: boolean;
   menuMinimumWidth?: number;
   name?: string;
   noOptionsLabel?: string;
@@ -85,6 +86,7 @@ export function SearchableOptionInput({
   isFiniteCatalog = false,
   localizeOptions = true,
   maximumVisibleOptions,
+  virtualize = false,
   menuMinimumWidth,
   name,
   noOptionsLabel,
@@ -103,6 +105,7 @@ export function SearchableOptionInput({
 }: SearchableOptionInputProps) {
   const { translateLiteral } = useLocalization();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const generatedId = `searchable-option-${useId().replace(/:/g, '')}`;
   const inputId = id ?? generatedId;
@@ -110,6 +113,7 @@ export function SearchableOptionInput({
   const [isOpen, setIsOpen] = useState(false);
   const [activeOptionIndex, setActiveOptionIndex] = useState(-1);
   const [catalogScrollTop, setCatalogScrollTop] = useState(0);
+  const virtualCatalog = virtualize || !!onSearchQueryChange;
   const [portalMenuStyle, setPortalMenuStyle] = useState<CSSProperties | undefined>();
   const effectiveLocalizationIgnore =
     localizationIgnore ?? (localizeOptions ? undefined : 'true');
@@ -170,11 +174,11 @@ export function SearchableOptionInput({
   }, [hasUserQuery, localizedOptions, maximumVisibleOptions, onSearchQueryChange, optionQuery, value]);
   useEffect(() => {
     if (isOpen) onSearchQueryChange?.(optionQuery);
-    if (onSearchQueryChange) {
+    if (virtualCatalog) {
       if (menuRef.current) menuRef.current.scrollTop = 0;
       setCatalogScrollTop(0);
     }
-  }, [isOpen, onSearchQueryChange, optionQuery]);
+  }, [isOpen, onSearchQueryChange, optionQuery, virtualCatalog]);
   const menuItems = useMemo<MenuItem[]>(
     () => [
       ...(emptyOptionMatches
@@ -231,7 +235,7 @@ export function SearchableOptionInput({
       return;
     }
 
-    if (onSearchQueryChange && menuRef.current) {
+    if (virtualCatalog && menuRef.current) {
       const menu = menuRef.current;
       const top = activeOptionIndex * 48;
       if (top < menu.scrollTop) menu.scrollTop = top;
@@ -244,7 +248,7 @@ export function SearchableOptionInput({
       `[data-option-index="${activeOptionIndex}"]`
     );
     activeOption?.scrollIntoView({ block: 'nearest' });
-  }, [activeOptionIndex, hasMenu, menuItems.length, onCatalogEndReached, onSearchQueryChange]);
+  }, [activeOptionIndex, hasMenu, menuItems.length, onCatalogEndReached, virtualCatalog]);
 
   useLayoutEffect(() => {
     if (!hasMenu || !portalMenu) {
@@ -318,8 +322,25 @@ export function SearchableOptionInput({
       }
     };
 
+    // Portaled options don't inherit the fieldset's disabled state. Observe only
+    // while open, including outer fieldsets around nested editor panels.
+    const input = inputRef.current;
+    const closeIfLocked = () => {
+      if (input?.matches(':disabled')) {
+        setIsOpen(false);
+        setActiveOptionIndex(-1);
+      }
+    };
+    const observer = new MutationObserver(closeIfLocked);
+    for (let field = input?.closest('fieldset'); field; field = field.parentElement?.closest('fieldset')) {
+      observer.observe(field, { attributes: true, attributeFilter: ['disabled'] });
+    }
+    closeIfLocked();
     document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
   }, [isOpen]);
 
   const selectOption = (option: SearchableOptionInputOption) => {
@@ -370,6 +391,7 @@ export function SearchableOptionInput({
   };
 
   const selectMenuItem = (index: number) => {
+    if (disabled || inputRef.current?.matches(':disabled')) return;
     const item = menuItems[index];
     if (!item || !isEnabledMenuItem(item)) {
       return;
@@ -383,6 +405,10 @@ export function SearchableOptionInput({
   };
 
   const commitTypedOption = () => {
+    if (disabled || inputRef.current?.matches(':disabled')) {
+      restoreCommittedValue();
+      return;
+    }
     const enabledOptions = localizedOptions.filter((option) => !option.disabled);
     const result = transitionSearchableOptionInteraction(
       { hasUserQuery, isOpen, query },
@@ -412,8 +438,8 @@ export function SearchableOptionInput({
     setActiveOptionIndex(-1);
   };
 
-  const firstVisible = onSearchQueryChange ? Math.max(0, Math.floor(catalogScrollTop / 48) - 5) : 0;
-  const lastVisible = onSearchQueryChange ? firstVisible + 20 : menuItems.length;
+  const firstVisible = virtualCatalog ? Math.max(0, Math.floor(catalogScrollTop / 48) - 5) : 0;
+  const lastVisible = virtualCatalog ? firstVisible + 20 : menuItems.length;
   const visibleRows = hasMenu ? menuItems.slice(firstVisible, lastVisible).map((item, offset) => {
     const index = firstVisible + offset;
     const isSelected =
@@ -426,8 +452,8 @@ export function SearchableOptionInput({
       <button
         aria-disabled={isDisabled || undefined}
         aria-selected={isSelected}
-        aria-posinset={onSearchQueryChange ? index + 1 : undefined}
-        aria-setsize={onSearchQueryChange ? menuItems.length : undefined}
+        aria-posinset={virtualCatalog ? index + 1 : undefined}
+        aria-setsize={virtualCatalog ? menuItems.length : undefined}
         className={`searchable-option-row ${
           activeOptionIndex === index ? 'is-active' : ''
         }`.trim()}
@@ -475,7 +501,7 @@ export function SearchableOptionInput({
       className="searchable-option-menu"
       data-localization-ignore={effectiveLocalizationIgnore}
       ref={menuRef}
-      onScroll={onSearchQueryChange ? (event) => {
+      onScroll={virtualCatalog ? (event) => {
         const menu = event.currentTarget;
         setCatalogScrollTop(menu.scrollTop);
         if (menu.scrollTop + menu.clientHeight >= menu.scrollHeight - 144) onCatalogEndReached?.();
@@ -485,7 +511,7 @@ export function SearchableOptionInput({
       <div
         aria-label={localizedAriaLabel}
         className="searchable-option-listbox"
-        data-virtual-catalog={onSearchQueryChange ? 'true' : undefined}
+        data-virtual-catalog={virtualCatalog ? 'true' : undefined}
         id={listboxId}
         role="listbox"
       >
@@ -531,6 +557,7 @@ export function SearchableOptionInput({
         data-value={value}
         disabled={disabled}
         id={inputId}
+        ref={inputRef}
         inputMode="search"
         name={name}
         onBlur={commitTypedOption}

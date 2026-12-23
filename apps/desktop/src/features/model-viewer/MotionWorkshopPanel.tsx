@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { useRef, useState, type ReactNode } from 'react';
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocalization } from '../../localization';
 import type { useStudioControls } from './MotionStudio';
 import type { MotionProps } from './MotionEditor';
@@ -36,10 +38,10 @@ export function MotionWorkshop(props:MotionProps & {studio:ReturnType<typeof use
   function patch(delta:Partial<Strip>,group?:string){save({...sheet,strips:strips.map((s,i)=>row===i?{...s,...delta}:s)},group);}
   function tune(delta:Partial<Control>){save({...sheet,controls:controls.map((s,i)=>row===i?{...s,...delta}:s)});}
   const range=(s:Control|Strip,edit:(v:Partial<Strip&Control>)=>void,all=false)=><>
-    <select aria-label={t('tools.region')} value={s.bone} onChange={e=>edit({bone:e.target.value})}>
-      {all&&<option value="">{t('tools.all')}</option>}
-      {rig.bones.map((b,i)=>editableBone(rig,i)&&<option key={i}>{b.name}</option>)}
-    </select>
+    <CatalogOptionInput site="motion-strip-bone" label={t('tools.region')}
+      value={s.bone} emptyOptionLabel={all ? t('tools.all') : undefined}
+      options={rig.bones.filter((_, i) => editableBone(rig, i)).map(b => ({ value: b.name, label: b.name }))}
+      onChange={choiceValue => edit({bone:choiceValue})} />
     {numeric(t('modelWorkspace.rangeStart'),s.start,start=>edit({start}),0,s.end)}
     {numeric(t('modelWorkspace.rangeEnd'),s.end,end=>edit({end}),s.start,last)}
   </>;
@@ -66,10 +68,14 @@ export function MotionWorkshop(props:MotionProps & {studio:ReturnType<typeof use
   }
   function track(s:Strip,i:number){
     const text=shelf.find(p=>'@'+p.libraryId===s.clip)?.rig.clip.id??s.clip;
-    return <div className="km-track" key={i}><button type="button" aria-pressed={i===row} title={text} style={{
-      marginLeft:s.start/(last+1)*100+'%',width:(1+s.end-s.start)/(last+1)*100+'%',
-      backgroundImage:'linear-gradient(to right,transparent, var(--km-bar) '+Math.min(50,s.fade/(s.end-s.start+1)*100)+'%,var(--km-bar) '+Math.max(50,100-s.fade/(s.end-s.start+1)*100)+'%,transparent)'
-    }} onClick={()=>setRow(i)} onPointerDown={e=>{setRow(i);grab.current={x:e.clientX-e.currentTarget.getBoundingClientRect().left,group:crypto.randomUUID()};e.currentTarget.setPointerCapture(e.pointerId);}}
+    const length = s.end - s.start + 1;
+    return <div className="km-track" key={i} style={{
+      '--strip-left': s.start/(last+1)*100+'%',
+      '--strip-width': length/(last+1)*100+'%',
+      '--strip-fade': Math.min(50,s.fade/length*100)+'%'
+    } as CSSProperties}>
+      <button type="button" aria-pressed={i===row} title={text}
+      onClick={()=>setRow(i)} onPointerDown={e=>{setRow(i);grab.current={x:e.clientX-e.currentTarget.getBoundingClientRect().left,group:crypto.randomUUID()};e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{if(e.buttons===1&&e.currentTarget.hasPointerCapture(e.pointerId)){
         const rect=e.currentTarget.parentElement!.getBoundingClientRect(),width=s.end-s.start;
         const start=Math.min(last-width,Math.max(0,Math.round((e.clientX-rect.left-grab.current.x)/rect.width*(last+1))));
@@ -77,16 +83,26 @@ export function MotionWorkshop(props:MotionProps & {studio:ReturnType<typeof use
       }}}>{text}</button></div>;
   }
   const wrap=(children:ReactNode)=><div className="motion-controls">{children}</div>;
-  return <details className="km-workshop"><summary>{tr('title')}</summary>
+  const workshop=useRef<HTMLDetailsElement>(null);
+  function reveal(next:string,i:number){
+    props.revealInspector?.();
+    setTab(next);setRow(i);
+    if(workshop.current)workshop.current.open=true;
+    requestAnimationFrame(()=>workshop.current?.scrollIntoView({block:'start'}));
+  }
+  return <details className="km-workshop" ref={workshop}><summary>{tr('title')}</summary>
     <fieldset disabled={busy}>
-      {wrap(<select value={tab} aria-label={tr('title')} onChange={e=>{setTab(e.target.value);setRow(0);setError(false);}}>
-        {['strips','rig','cues','verify'].map(k=><option key={k} value={k}>{tr(k)}</option>)}
-      </select>)}
+      {wrap(<CatalogOptionInput site="motion-workshop" label={tr('title')}
+        value={tab}
+        options={['strips', 'rig', 'cues', 'verify'].map(value => ({ value, label: tr(value) }))}
+        onChange={choiceValue => {setTab(choiceValue);setRow(0);setError(false);}} />)}
       {tab==='strips'&&<>
-        {wrap(<><select value={source} aria-label={tr('strips')} onChange={e=>setSource(e.target.value)}>
-          {clips.map(c=><option key={c}>{c}</option>)}
-          {shelf.map((p,i)=><option key={i} value={'@'+p.libraryId}>{t('motion.files')} {i+1} · {p.rig.clip.id}</option>)}
-        </select>{button(tr('add'),()=>{setRow(strips.length);save({...sheet,strips:[...strips,{clip:source,start:frame,end:last,
+        {wrap(<><CatalogOptionInput site="motion-strip-clip" label={tr('strips')}
+          value={source}
+          options={[...clips.map(value => ({ value, label: value })), ...shelf.map((p, i) => ({
+            value: '@' + p.libraryId, label: t('motion.files') + ' ' + (i + 1) + ' · ' + p.rig.clip.id
+          }))]}
+          onChange={setSource} />{button(tr('add'),()=>{setRow(strips.length);save({...sheet,strips:[...strips,{clip:source,start:frame,end:last,
           cycles:1,weight:1,bone:'',reverse:false,ease:false,fade:0}]});},strips.length>=64)}</>)}
         {strips.map(track)}
         {current&&wrap(<>{range(current,patch,true)}
@@ -107,22 +123,27 @@ export function MotionWorkshop(props:MotionProps & {studio:ReturnType<typeof use
         {wrap(<>{button(tr('generate'),()=>{setRow(0);save({...sheet,controls:generateControls(rig)});},!!controls.length)}
           {button(tr('add'),()=>{if(!name)return;setRow(controls.length);save({...sheet,controls:[...controls,{kind:'FK',bone:name,
             axis:2,amount:10,cycles:1,phase:30,mirror:false,start:frame,end:last,usePole:false,pole:[0,0,1],target:[0,0,0]}]});},!name||controls.length>=64)}
-          {controls.length>0&&<select aria-label={tr('rig')} value={row} onChange={e=>setRow(+e.target.value)}>
-            {controls.map((c,i)=><option key={i} value={i}>{i+1} · {c.bone} · {c.kind==='IK'||c.kind==='FK'?c.kind:tr(c.kind)}</option>)}
-          </select>}</>)}
+          {controls.length>0&&<CatalogOptionInput site="motion-rig-control" label={tr('rig')}
+            value={row}
+            options={controls.map((c, value) => ({
+              value, label: (value + 1) + ' · ' + c.bone + ' · ' + (c.kind === 'IK' || c.kind === 'FK' ? c.kind : tr(c.kind))
+            }))}
+            onChange={choiceValue => setRow(+choiceValue)} />}</>)}
         {control&&wrap(<>
-          <select aria-label={tr('rig')} value={control.kind} onChange={e=>tune({kind:e.target.value as Control['kind']})}>
-            {['IK','FK','wave','limit'].map(k=><option key={k} value={k}>{k==='IK'||k==='FK'?k:tr(k)}</option>)}
-          </select>
+          <CatalogOptionInput site="motion-rig-kind" label={tr('rig')}
+            value={control.kind}
+            options={['IK', 'FK', 'wave', 'limit'].map(value => ({ value, label: value === 'IK' || value === 'FK' ? value : tr(value) }))}
+            onChange={choiceValue => tune({kind:choiceValue as Control['kind']})} />
           {range(control,tune)}
           {control.kind==='IK'?<>
             {coords(tr('target'),control.target,target=>tune({target}))}
             <label><input type="checkbox" checked={control.usePole} onChange={()=>tune({usePole:!control.usePole})}/>{tr('pole')}</label>
             {control.usePole&&coords(tr('pole'),control.pole,pole=>tune({pole}))}
           </>:<>
-            <select value={control.axis} aria-label={tr('rig')} onChange={e=>tune({axis:+e.target.value})}>
-              {['X','Y','Z'].map((k,i)=><option key={k} value={i}>{k}</option>)}
-            </select>
+            <CatalogOptionInput site="motion-rig-axis" label={tr('rig')}
+              value={control.axis}
+              options={['X', 'Y', 'Z'].map((label, value) => ({ value, label }))}
+              onChange={choiceValue => tune({axis:+choiceValue})} />
             {numeric('°',control.amount,amount=>tune({amount}),-180,180,.5)}
             {control.kind==='wave'&&<>
               {numeric(tr('cycles'),control.cycles,cycles=>tune({cycles}),0,32,.25)}
@@ -135,7 +156,7 @@ export function MotionWorkshop(props:MotionProps & {studio:ReturnType<typeof use
           {residual!==undefined&&<small>IK Δ {residual.toPrecision(3)}</small>}
         </>)}
       </>}
-      {tab==='cues'&&<CueStudio {...props} update={save} frame={frame} onError={()=>setError(true)}/>}
+      {(tab==='cues'||props.timeline)&&<CueStudio {...props} visible={tab==='cues'} reveal={reveal} update={save} frame={frame} onError={()=>setError(true)}/>}
       {tab==='verify'&&<>
         {button(tr('verify'),()=>void run(async()=>{
           setReport(undefined);
@@ -157,7 +178,7 @@ export function MotionWorkshop(props:MotionProps & {studio:ReturnType<typeof use
           if(!active){studio.setMode('pose');studio.setOriginal(false);}
         }}>{tr('overlay')}</button></>}
       </>}
-      {error&&<small role="alert">{t('motion.error')}</small>}
+      {error&&<PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.error')} />}
     </fieldset>
   </details>;
 }

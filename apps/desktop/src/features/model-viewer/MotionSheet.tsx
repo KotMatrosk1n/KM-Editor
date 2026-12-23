@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { TimelinePosition } from './TimelinePosition';
 import { useMemo, useState, type PointerEvent } from 'react';
 import { useLocalization } from '../../localization';
 import { channelId, curve, groupKeys, keyId, paths, upsert, type Key, type Path, type Rig, type Sheet } from './motion';
@@ -133,9 +134,11 @@ export function MotionSheet({ keys, channel, frame, last, selected, markers, dis
           </>}
           {markers.map((m, i) => <span className="motion-flag" key={i} style={{ left: x(m.frame) + '%' }} title={m.name} />)}
           <span className="motion-playhead" style={{ left: x(frame) + '%' }} />
-          {displayed.map(p => <button type="button" key={p.id} data-key={p.id} aria-pressed={highlight.has(p.id)}
-            title={p.k.bone + ' · ' + t('motion.' + p.k.path) + ' · ' + p.k.frame}
-            style={{ left: p.x + '%', top: p.y }} onClick={e => { if (!e.detail) { select([p.id]); focus(p.k); seek(p.k.frame); } }} />)}
+          {displayed.map(p => <TimelinePosition key={p.id} left={p.x + '%'} top={p.y}>
+            <button type="button" data-key={p.id} aria-pressed={highlight.has(p.id)}
+              title={p.k.bone + ' · ' + t('motion.' + p.k.path) + ' · ' + p.k.frame}
+              onClick={e => { if (!e.detail) { select([p.id]); focus(p.k); seek(p.k.frame); } }} />
+          </TimelinePosition>)}
           {drag && !drag.move && <span className="motion-marquee" style={{
             left: Math.min(drag.start.x, drag.point.x) + '%', top: Math.min(drag.start.y, drag.point.y),
             width: Math.abs(drag.point.x - drag.start.x) + '%', height: Math.abs(drag.start.y - drag.point.y)

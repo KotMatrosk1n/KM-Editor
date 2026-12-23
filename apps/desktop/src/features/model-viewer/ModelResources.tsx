@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useState } from 'react';
 import { useLocalization } from '../../localization';
 import type { ProjectPaths } from '../../bridge/contracts';
@@ -113,9 +114,10 @@ function ResourcePanel(props:Props & { kind:Kind; rows:ModelResource[] }) {
     (x.name+' '+x.id).toLowerCase().includes(filter.trim().toLowerCase()));
   const title = t(titles[kind]);
   const choose = (value:number, items:string[], update:(i:number)=>void, label:string) =>
-    <select value={value} aria-label={label} onChange={e=>update(Number(e.target.value))}>
-      {items.map((item,i)=><option value={i} key={i} data-localization-ignore="true">{item}</option>)}
-    </select>;
+    <CatalogOptionInput site="model-resource" label={label}
+      value={value}
+      options={items.map((label, value) => ({ value, label }))}
+      onChange={choiceValue => update(Number(choiceValue))} />;
   return <details className="model-pose model-resources">
     <summary>{title}{prior.length>0 && ' ('+prior.length+')'}</summary>
     <fieldset disabled={disabled || busy} onChange={()=>setStatus('')}>
@@ -179,12 +181,10 @@ function ResourcePanel(props:Props & { kind:Kind; rows:ModelResource[] }) {
           })}
           <small>{t('mesh.cueTiming')}</small>
         </details>}
-        {copy && <label>{t('mesh.destination')}
-          <select value={destination.id} onChange={e=>setDest(e.target.value)}>
-            {properties.structures?.filter(f=>f.frames>0).map(f=>
-              <option key={f.id} value={f.id} data-localization-ignore="true">{leaf(f.id)}</option>)}
-          </select>
-        </label>}
+        {copy && <CatalogOptionInput site="model-resource-destination" label={t('mesh.destination')} showLabel
+          value={destination.id}
+          options={properties.structures?.filter(f => f.frames > 0).map(f => ({ value: f.id, label: leaf(f.id) })) ?? []}
+          onChange={setDest} />}
         <div className="model-compact-row">{[start,end].map((v,i)=><label className="model-flex" key={i}>
           {t(i?'modelWorkspace.rangeEnd':'modelWorkspace.rangeStart')}
           <input type="number" min={i?start+1:0} max={destination.frames-(i?0:1)} value={Number.isFinite(v)?v:''}

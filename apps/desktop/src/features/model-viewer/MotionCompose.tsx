@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useState } from 'react';
 import { useLocalization } from '../../localization';
 import { compose, smoothTurns, type Segment } from './motionTools';
@@ -29,10 +31,11 @@ export function MotionCompose({rig,sheet,update,bone,frame,clip,copy}:{
     </div>
     {clip && <>
       <small data-localization-ignore="true">{clip.rig.clip.id} · {clip.first} / {clip.last}</small>
-      <select aria-label={t('tools.region')} value={region} onChange={e=>setRegion(+e.target.value)}>
-        <option value={-1}>{t('tools.all')}</option>
-        {rig.bones.map((b,i)=>editableBone(rig,i)&&<option value={i} key={i}>{b.name}</option>)}
-      </select>
+      <CatalogOptionInput site="motion-compose-region" label={t('tools.region')}
+        value={region}
+        options={[{ value: -1, label: t('tools.all') }, ...rig.bones.flatMap((b, value) =>
+          editableBone(rig, value) ? [{ value, label: b.name }] : [])]}
+        onChange={choiceValue => setRegion(+choiceValue)} />
       <div className="motion-controls">
         <ModelFrameInput label={t('tools.fade')} min={0} max={rig.clip.frames} value={Math.min(rig.clip.frames,fade)} onCommit={setFade}/>
         <label>{t('tools.ease')} <input type="range" value={ease} onChange={e=>setEase(+e.target.value)}/></label>
@@ -40,6 +43,6 @@ export function MotionCompose({rig,sheet,update,bone,frame,clip,copy}:{
       </div>
     </>}
     <button type="button" disabled={!rig.bones[bone]||!editableBone(rig,bone)} onClick={()=>add(()=>smoothTurns(rig,sheet,bone,t('tools.smooth')))}>{t('tools.smooth')} · {rig.bones[bone]?.name}</button>
-    {error&&<small role="alert">{t('tools.noChange')}</small>}
+    {error&&<PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('tools.noChange')} />}
   </details>;
 }

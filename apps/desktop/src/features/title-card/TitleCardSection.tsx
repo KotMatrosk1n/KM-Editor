@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
-import { Clapperboard, RotateCcw, Save, Type, Upload, X } from 'lucide-react';
+import { Captions, RotateCcw, Save, Type, Upload, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { EditSession } from '../../bridge/contracts';
 import { titleCardFormatLimits, type StageTitleCardRequest, type TitleCardWorkflow } from '../../bridge/titleCardContracts';
@@ -195,7 +195,7 @@ export function TitleCardSection({ workflow, session, isEditStarting, isStaging,
     <FocusedEditorWorkspace>
       <section className="panel wide-panel title-card-panel" aria-labelledby={id + '-heading'}>
         <div className="panel-heading">
-          <Clapperboard size={20} aria-hidden="true" />
+          <Captions size={20} aria-hidden="true" />
           <h2 id={id + '-heading'}>{title}</h2>
           <ContextHelp label={title}><p>{t('workbench.section.title-card.description')}</p></ContextHelp>
         </div>

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
 import { useEffect, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
 import { download } from './motionBridge';
@@ -79,6 +80,6 @@ export function MeshLayers({ paint, refresh }: { paint: Painting; refresh: () =>
         }}>{watch?watch.handle.name+' ×':tr('sync')}</button>}
     </div>
     <p>{tr('presetHelp')}</p>
-    {error && <p role="alert">{tr('error')}</p>}
+    {error && <PublishedInlineEditorError domain="workflow.modelViewer" message={tr('error')} />}
   </details>;
 }

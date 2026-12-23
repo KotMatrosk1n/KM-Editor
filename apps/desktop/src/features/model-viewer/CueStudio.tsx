@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { TimelinePosition } from './TimelinePosition';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
 import type { useStudioControls } from './MotionStudio';
@@ -7,12 +9,16 @@ import { shotsSchema, type Sheet } from './motion';
 import { download, type Project } from './motionBridge';
 import { cameraPose } from './stageView';
 import { coords, numeric } from './WorkshopFields';
+import { createPortal } from 'react-dom';
+import { ModelLanes } from './ModelLanes';
 import { GameTimeline } from './GameTimelinePanel';
 
 type Shot = NonNullable<Sheet['shots']>[number];
 type Effect = NonNullable<Sheet['effects']>[number];
 
 export function CueStudio(props:MotionProps & {
+  visible?:boolean;
+  reveal:(next:string,i:number)=>void;
   studio:ReturnType<typeof useStudioControls>; project:Project; frame:number; update:(s:Sheet)=>void; onError:()=>void;
 }){
   const {project,viewer,frame:position,studio,options,update,onError}=props;
@@ -115,7 +121,21 @@ export function CueStudio(props:MotionProps & {
     if(pair){studio.setPlaying(false);studio.time.current=f/rate;studio.stage.current?.render();setSceneFrame(f);}
     else void viewer.playback('seek',f/rate);
   }
+  const cameraPanel=useRef<HTMLDetailsElement>(null);
+  const particlePanel=useRef<HTMLDetailsElement>(null);
+  const [eventRequest,requestEvent]=useState<{index:number}>();
   return <>
+    {props.timeline&&createPortal(<ModelLanes {...props} frame={frame} offset={offset} peaks={audio?.peaks} go={go}
+      open={(kind,i)=>{
+        props.reveal(kind==='strips'?'strips':'cues',kind==='strips'?i:0);
+        if(kind==='events')requestEvent({index:i});
+        if(kind==='particles')setSelected(i);
+        requestAnimationFrame(()=>{
+          const panel=kind==='camera'?cameraPanel.current:kind==='particles'?particlePanel.current:null;
+          if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'});}
+        });
+      }}/>,props.timeline)}
+    {props.visible!==false&&<>
     <small>{tr('preview')}</small>
     <div className="motion-controls">
       {['pose','pair'].map(mode=><button type="button" key={mode} aria-pressed={studio.mode===mode}
@@ -132,19 +152,23 @@ export function CueStudio(props:MotionProps & {
     }}>{audio.peaks.slice(0,frames-offset).map((p,i)=><i key={i} style={{left:(i+offset)*100/frames+'%',height:Math.max(1,p*100)+'%',width:100/frames+'%'}}/>)}
       <b style={{left:frame*100/frames+'%'}}/></div>}
     {(shots.length>0||effects.length>0)&&<div className="km-cue-tracks">
-      {shots.length>0&&<div>{shots.map(k=><button key={k.frame} type="button" title={t('tools.camera')+' · '+k.frame}
-        style={{left:100*k.frame/frames+'%'}} onClick={()=>go(k.frame)}/>)}</div>}
-      {effects.map((e,i)=><div key={i}><button type="button" title={e.bone+' · '+e.start+' → '+e.end}
-        style={{left:100*e.start/frames+'%',width:100*(e.end-e.start+1)/frames+'%',background:e.color}}
-        onClick={()=>{setSelected(i);go(e.start);}}/></div>)}
+      {shots.length>0&&<div>{shots.map(k=><TimelinePosition key={k.frame} left={100*k.frame/frames+'%'}>
+        <button type="button" title={t('tools.camera')+' · '+k.frame} onClick={()=>go(k.frame)}/>
+      </TimelinePosition>)}</div>}
+      {effects.map((e,i)=><div key={i}>
+        <TimelinePosition left={100*e.start/frames+'%'} width={100*(e.end-e.start+1)/frames+'%'} color={e.color}>
+          <button type="button" title={e.bone+' · '+e.start+' → '+e.end} onClick={()=>{setSelected(i);go(e.start);}}/>
+        </TimelinePosition>
+      </div>)}
       <i style={{left:100*frame/frames+'%'}}/>
     </div>}
-    <details><summary>{t('tools.camera')} · {shots.length}</summary>
+    <details ref={cameraPanel}><summary>{t('tools.camera')} · {shots.length}</summary>
       <div className="motion-controls">
-        <select value={shots.some(k=>k.frame===frame)?frame:-1} onChange={e=>go(+e.target.value)} aria-label={t('modelWorkspace.frame')}>
-          <option value={-1} disabled>{t('modelWorkspace.frame')} {frame}</option>
-          {shots.map(k=><option key={k.frame}>{k.frame}</option>)}
-        </select>
+        <CatalogOptionInput site="model-cue-frame" label={t('modelWorkspace.frame')}
+          value={shots.some(k=>k.frame===frame)?frame:-1}
+          options={[{ value: -1, label: t('modelWorkspace.frame') + ' ' + frame, disabled: true },
+            ...shots.map(k => ({ value: k.frame, label: String(k.frame) }))]}
+          onChange={choiceValue => go(+choiceValue)} />
         {numeric('Y °',shot.yaw,yaw=>record({yaw}),-720,720,.5)}
         {numeric('X °',shot.pitch,pitch=>record({pitch}),-89,89,.5)}
         {numeric('×',shot.zoom,zoom=>record({zoom}),.05,20,.05)}
@@ -155,16 +179,20 @@ export function CueStudio(props:MotionProps & {
         <button type="button" onClick={()=>download('camera.json',new Blob([JSON.stringify(shots)]))}>{t('motion.export')}</button>
       </div>
     </details>
-    <details><summary>{tr('particles')} · {effects.length}</summary>
+    <details ref={particlePanel}><summary>{tr('particles')} · {effects.length}</summary>
       <div className="motion-controls">
         <button type="button" onClick={()=>{setSelected(effects.length);update({...sheet,effects:[...effects,{start:frame,
           end:Math.min(frames-1,frame+Math.round(rate/2)),color:'#ffbd48',bone:rig.bones[options.bone??0]?.name??rig.bones[0].name,offset:[0,0,0]}]});}}>{tr('add')}</button>
-        <select aria-label={tr('particles')} value={selected} onChange={e=>{setSelected(+e.target.value);go(effects[+e.target.value].start);}}>
-          <option value={-1} disabled>{tr('particles')}</option>
-          {effects.map((e,i)=><option value={i} key={i}>{e.start} · {e.bone}</option>)}
-        </select>
+        <CatalogOptionInput site="model-cue-particle" label={tr('particles')}
+          value={selected}
+          options={[{ value: -1, label: tr('particles'), disabled: true },
+            ...effects.map((e, value) => ({ value, label: e.start + ' · ' + e.bone }))]}
+          onChange={choiceValue => {setSelected(+choiceValue);go(effects[+choiceValue].start);}} />
         {fx&&<>
-          <select aria-label={tr('target')} value={fx.bone} onChange={e=>tune({bone:e.target.value})}>{rig.bones.map(b=><option key={b.name}>{b.name}</option>)}</select>
+          <CatalogOptionInput site="model-cue-target" label={tr('target')}
+            value={fx.bone}
+            options={rig.bones.map(b => ({ value: b.name, label: b.name }))}
+            onChange={choiceValue => tune({bone:choiceValue})} />
           <input type="color" value={fx.color} onChange={e=>tune({color:e.target.value})}/>
           {numeric(t('modelWorkspace.rangeStart'),fx.start,start=>tune({start}),0,fx.end)}
           {numeric(t('modelWorkspace.rangeEnd'),fx.end,end=>tune({end}),fx.start,frames-1)}
@@ -173,6 +201,7 @@ export function CueStudio(props:MotionProps & {
         </>}
       </div>
     </details>
-    <GameTimeline {...props} frame={frame} go={go} rig={rig} audio={audio ? offset : undefined} particle={fx?.start}/>
+    <GameTimeline {...props} request={eventRequest} frame={frame} go={go} rig={rig} audio={audio ? offset : undefined} particle={fx?.start}/>
+    </>}
   </>;
 }

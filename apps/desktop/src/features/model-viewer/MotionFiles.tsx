@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useMemo, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
 import type { ProjectPaths } from '../../bridge/contracts';
@@ -130,24 +132,28 @@ export function MotionFiles({ project, paths: projectPaths, change, library, set
           if (file) void run(() => read(file));
         }} />
         <button type="button" onClick={() => input.current?.click()}>{t('motion.import')}</button>
-        <select aria-label={t('motion.export')} value={format} onChange={e => setFormat(e.target.value)}>
-          {['kmanim','native',...(separate ? ['tracm'] : []),'glb','gltf','bvh','fbx'].map(f => <option key={f} value={f}>{f === 'native' ? rig.id.split('.').at(-1) : f}</option>)}
-        </select>
+        <CatalogOptionInput site="motion-file-format" label={t('motion.export')}
+          value={format}
+          options={['kmanim', 'native', ...(separate ? ['tracm'] : []), 'glb', 'gltf', 'bvh', 'fbx']
+            .map(value => ({ value, label: value === 'native' ? rig.id.split('.').at(-1) ?? value : value }))}
+          onChange={setFormat} />
         <button type="button" disabled={(invalid && format === 'native') || (invalidSignals && format === 'tracm')} onClick={() => void run(write)}>{t('motion.export')}</button>
         <button type="button" onClick={() => save([project])}>{t('motion.keep')}</button>
       </div>
       <small>{t('motion.fileHelp')}</small>
       {library.length > 0 && <div className="motion-controls">
-        <select aria-label={t('motion.files')} value={item ? library.indexOf(item) : -1} onChange={e => choose(library[+e.target.value])}>
-          <option value={-1} disabled>{t('motion.choose')}</option>
-          {library.map((entry, i) => <option key={i} value={i}>{[entry.game, entry.rig.clip.id].filter(Boolean).join(' · ')}</option>)}
-        </select>
+        <CatalogOptionInput site="motion-library" label={t('motion.files')}
+          value={item ? library.indexOf(item) : -1}
+          options={[{ value: -1, disabled: true, label: t('motion.choose') }, ...library.map((entry, value) => ({
+            value, label: [entry.game, entry.rig.clip.id].filter(Boolean).join(' · ')
+          }))]}
+          onChange={choiceValue => choose(library[+choiceValue])} />
         {item && <button type="button" onClick={() => { setLibrary(library.filter(l => l !== item)); setItem(undefined); }}>{t('motion.delete')}</button>}
       </div>}
       {item && <>
         {exact && <button type="button" onClick={() => update(item.sheet)}>{t('motion.open')}</button>}
         {signals && <button type="button" onClick={() => update({ ...sheet, signals })}>{t('motion.loadTracks')}</button>}
-        {!signals && !item.rig.clip.tracks.length && <small role="alert">{t('motion.error')}</small>}
+        {!signals && !item.rig.clip.tracks.length && <PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.error')} />}
         {!!item.rig.clip.tracks.length && <>
         <details><summary>{t('motion.map')} · {mapping.length} / {rig.clip.tracks.length}</summary>
           <RestComparison source={item.rig} target={rig} pair={mapping.find(p => p.target === highlight) ?? mapping[0]} />
@@ -160,15 +166,15 @@ export function MotionFiles({ project, paths: projectPaths, change, library, set
               setMapping(pairs);
             })}>{t('motion.loadMap')}</button>
           </div>
-          {rig.clip.tracks.filter(k => editableBone(rig, k.bone)).map(({ bone }) => <label key={bone} className="motion-controls">
-            {rig.bones[bone].name}<select onFocus={() => setHighlight(bone)} value={mapping.find(p => p.target === bone)?.source ?? -1} onChange={e => {
-              const source = +e.target.value;
+          {rig.clip.tracks.filter(k => editableBone(rig, k.bone)).map(({ bone }) => <CatalogOptionInput site="motion-map-bone" label={rig.bones[bone].name} key={bone} className="motion-controls" showLabel
+            value={mapping.find(p => p.target === bone)?.source ?? -1}
+            options={[{ value: -1, label: t('motion.skip') }, ...item.rig.clip.tracks.map(k => ({
+              value: k.bone, label: item.rig.bones[k.bone].name
+            }))]}
+            onFocus={() => setHighlight(bone)} onChange={choiceValue => {
+              const source = +choiceValue;
               setMapping([...mapping.filter(p => p.target !== bone), ...(source === -1 ? [] : [{ target: bone, source }])]);
-            }}>
-              <option value={-1}>{t('motion.skip')}</option>
-              {item.rig.clip.tracks.map(k => <option key={k.bone} value={k.bone}>{item.rig.bones[k.bone].name}</option>)}
-            </select>
-          </label>)}
+            }} />)}
         </details>
         <div className="motion-controls">
           {paths.map(p => <label key={p}><input type="checkbox" checked={channels.includes(p)}
@@ -180,7 +186,7 @@ export function MotionFiles({ project, paths: projectPaths, change, library, set
         </div>
         </>}
       </>}
-      {error && <small role="alert">{t('motion.error')}</small>}
+      {error && <PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.error')} />}
     </fieldset>
   </details>;
 }

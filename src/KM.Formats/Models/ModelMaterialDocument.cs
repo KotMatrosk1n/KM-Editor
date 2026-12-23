@@ -38,8 +38,11 @@ public sealed class ModelMaterialDocument
             var layerEmission = packedModel && SwShPreviewLayerEmission.UsesProgram(data, table);
             var emission = packedModel && (SwShPreviewLayerEmission.UsesProgram(data, table, KM.Formats.SV.SvSwShLayerEmission.MapProgramName)
                 || fire == 0 && switches.GetValueOrDefault("EmissionMaskUse") != 0 && switches.GetValueOrDefault("SwitchEmissionMaskTexUV") == 0);
-            bool TexturePreviewed(string role) => fire != 0 ? SwShPreviewFire.TextureRole(fire, role) is not null
-                : RenderedTexture(role) || (emission || layerEmission) && role == "EmissionMaskTex";
+            var packedMotion = packedModel && PreviewMaterialMotion.Packed(data, table);
+            var displacement = !packedModel && PreviewMaterialMotion.DisplacementUv(data, table) >= 0;
+            bool TexturePreviewed(string role) => fire != 0 ? SwShPreviewFire.TextureRole(fire, role) is not null || fire == 1 && role == "MaskTex"
+                : RenderedTexture(role) || (emission || layerEmission) && role == "EmissionMaskTex"
+                    || packedMotion && PreviewMaterialMotion.PackedSlot(role) >= 0 || displacement && role == "DisplacementMap";
             void Numeric(string key, string group, string name, string kind, int at, int components, double fallback = 0, string[]? options = null, FieldLocation? location = null)
             {
                 if (at != 0 && location is not null && at + components * 4 > location.Table + data.U16(location.Table - data.I32(location.Table) + 2))
@@ -53,6 +56,8 @@ public sealed class ModelMaterialDocument
                     || name is "LayerMaskScale1" or "LayerMaskScale2" or "LayerMaskScale3" or "LayerMaskScale4" or "EmissionIntensityLayer5" or "EmissionColorLayer5"
                         or "ColorBaseU" or "ColorBaseV" or "Layer1BaseU" or "Layer1BaseV";
                 if (fire != 0) previewed = SwShPreviewFire.Supports(fire, name);
+                else if (packedMotion && PreviewMaterialMotion.OverrideSlot(components == 3 ? 3 : 2, name) >= 0) previewed = true;
+                else if (displacement && name is "DisplacementHeight" or "UVScaleOffset3") previewed = true;
                 else if (emission && name is "EmissionMaskVal" or "OnGameEmissionVal") previewed = true;
                 bindings.Add(new(new(key, material, group, name, kind, values, null, options ?? [], at != 0 || location is not null, previewed), at, location));
             }
@@ -113,7 +118,7 @@ public sealed class ModelMaterialDocument
                 else
                 {
                     var parts = field.Key.Split('/'); var slot = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
-                    rendered = parts[3] is "0" or "1" && textures.Any(t => data.Value(t, 2) == slot && RenderedTexture(data.Text(t, 0) ?? ""));
+                    rendered = parts[3] is "0" or "1" && textures.Any(t => data.Value(t, 2) == slot && TexturePreviewed(data.Text(t, 0) ?? ""));
                 }
                 if (rendered) bindings[i] = bindings[i] with { Field = field with { Previewed = true } };
             }

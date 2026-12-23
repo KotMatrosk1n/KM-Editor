@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { TimelinePosition } from './TimelinePosition';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { Presets } from './ModelProjects';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { useLocalization } from '../../localization';
 import { MotionCues } from './MotionCues';
 import type { ProjectPaths } from '../../bridge/contracts';
-import { MotionNumber } from './MotionNumber';
+import { NumberDraftInput } from '../../components/NumberDraftInput';
 import { sample, type Rig, type Sheet } from './motion';
 
 export function MotionTracks({ paths, playing, rig, timeline, parts, sheet, frame, seek, update }: {
@@ -42,9 +44,10 @@ export function MotionTracks({ paths, playing, rig, timeline, parts, sheet, fram
   return <>
     <details><summary>{t('modelWorkspace.markers')} · {sheet.markers.length}</summary>
       <div className="motion-controls">
-        <select aria-label={t('mesh.cue')} value={kind} onChange={e=>setKind(e.target.value as typeof kind)}>
-          {['marker','effect','camera','action','sound'].map(k=><option key={k} value={k}>{t('mesh.'+k)}</option>)}
-        </select>
+        <CatalogOptionInput site="motion-cue-kind" label={t('mesh.cue')}
+          value={kind}
+          options={['marker', 'effect', 'camera', 'action', 'sound'].map(value => ({ value, label: t('mesh.' + value) }))}
+          onChange={choiceValue => setKind(choiceValue as typeof kind)} />
         <input type="text" maxLength={128} aria-label={t('modelWorkspace.markers')} value={name} onChange={e => setName(e.target.value)} />
         <button type="button" disabled={!name.trim() || sheet.markers.length >= 1024} onClick={() => {
           add({ kind, name: name.trim(), frame }); setName('');
@@ -60,9 +63,10 @@ export function MotionTracks({ paths, playing, rig, timeline, parts, sheet, fram
     </details>
     {open && row && timeline && createPortal(<div className="motion-grid motion-samples">
       <small>{row.name} · {row.parameter} {row.axis < 0 ? '' : 'XYZW'[row.axis]}</small>
-      {row.keys.map((k, n) => <button type="button" key={n} data-key={n}
-        title={t('modelWorkspace.frame') + ' ' + k.frame} aria-pressed={index === n}
-        style={{ left: position(k.frame), top: 11 }} onClick={() => jump(n)} />)}
+      {row.keys.map((k, n) => <TimelinePosition key={n} left={position(k.frame)} top={11}>
+        <button type="button" data-key={n} title={t('modelWorkspace.frame') + ' ' + k.frame}
+          aria-pressed={index === n} onClick={() => jump(n)} />
+      </TimelinePosition>)}
       <span className="motion-playhead" style={{ left: position(frame) }} />
     </div>, timeline)}
     <details onToggle={event => setOpen(event.currentTarget.open)}><summary>{t('motion.tracks')} · {rig.clip.materials.length + rig.clip.visibility.length}</summary>
@@ -71,18 +75,20 @@ export function MotionTracks({ paths, playing, rig, timeline, parts, sheet, fram
         <small>{t('motion.sampleHelp')}</small>
         {rig.signals && rig.signals.bindings.length > 1 && <small role="status">{t('motion.shared')} {rig.signals.bindings.join(', ')}</small>}
         <div className="motion-controls">
-          <select aria-label={t('motion.tracks')} value={target} onChange={e => setTarget(+e.target.value)}>
-            {rows.map((r, i) => <option key={r.row} value={i}>{r.name} · {r.parameter} {r.axis < 0 ? '' : 'XYZW'[r.axis]}</option>)}
-          </select>
+          <CatalogOptionInput site="motion-track" label={t('motion.tracks')}
+            value={target}
+            options={rows.map((r, value) => ({ value, label: r.name + ' · ' + r.parameter + (r.axis < 0 ? '' : ' ' + 'XYZW'[r.axis]) }))}
+            onChange={choiceValue => setTarget(+choiceValue)} />
         </div>
         <div className="motion-controls">
-          <select aria-label={t('modelWorkspace.frame')} value={index} onChange={e => {
-            jump(+e.target.value);
-          }}>
-            {row.keys.map((k, n) => <option key={n} value={n}>{t('modelWorkspace.frame')} {+k.frame.toFixed(3)}</option>)}
-          </select>
+          <CatalogOptionInput site="motion-track-frame" label={t('modelWorkspace.frame')}
+            value={index}
+            options={row.keys.map((k, value) => ({ value, label: t('modelWorkspace.frame') + ' ' + +k.frame.toFixed(3) }))}
+            onChange={choiceValue => {
+            jump(+choiceValue);
+          }} />
           <label>{row.axis < 0 ? <input type="checkbox" checked={!!value} onChange={e => change(+e.target.checked)} /> :
-            <MotionNumber key={row.row + '.' + index} value={value} step={.01} onChange={change} />}{row.parameter}</label>
+            <NumberDraftInput key={row.row + '.' + index} min={-1000000} max={1000000} value={value} step={.01} onChange={change} />}{row.parameter}</label>
           <button type="button" disabled={!active} onClick={() => change(key.value[0])}>{t('motion.reset')}</button>
         </div>
         <Presets kind="expressions" label={t('mesh.expressions')} disabled={playing}

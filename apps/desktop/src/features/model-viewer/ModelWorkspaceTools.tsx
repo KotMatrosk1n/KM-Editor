@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, Box, ChartNoAxesColumn, ChevronDown, Focus, Gamepad2, History, LampDesk, Orbit, PanelRight,
+  Bookmark, Box, ChartNoAxesColumn, ChevronDown, Focus, Gamepad2, History, LampDesk, Orbit,
   Redo2, RotateCcw, ScanEye, SplitSquareHorizontal, Undo2, Waypoints
 } from 'lucide-react';
 import { ContextHelp } from '../../components/ContextHelp';
@@ -22,12 +22,11 @@ export function ModelFrameInput({ label, value, min, max, onCommit }: { label: s
     onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } if (event.key === 'Escape') setText(null); }} /></label>;
 }
 
-export function ModelWorkspaceTools({ ready, disabled, original, onCompare, onModes, comparing, options, onOptions, camera, bookmark, projection, stats, onStats, inGame, onLighting, orientation, historyOpen, onHistory, inspectorOpen, onInspector }: {
+export function ModelWorkspaceTools({ ready, disabled, original, onCompare, onModes, comparing, options, onOptions, camera, bookmark, projection, stats, onStats, inGame, onLighting, orientation, historyOpen, onHistory }: {
   ready: boolean; disabled: boolean; original: boolean; onModes: () => void; comparing: boolean; onCompare: () => void; options: ModelViewOptions;
   onOptions: (options: ModelViewOptions) => void; camera: (action: string) => Promise<void>; stats: boolean; onStats: (value: boolean) => void;
   bookmark: (view?: CameraView) => Promise<CameraView>; projection: boolean;
   orientation: { yaw: number; pitch: number };
-  inspectorOpen: boolean; onInspector: () => void;
   historyOpen: boolean; onHistory: () => void;
   inGame: boolean; onLighting: (inGame: boolean) => void;
 }) {
@@ -82,8 +81,6 @@ export function ModelWorkspaceTools({ ready, disabled, original, onCompare, onMo
     </div>
     <div className="model-workspace__tool-group">
       <ContextHelp label={t('modelViewer.viewport')}>{t('modelViewer.controls')}</ContextHelp>
-      <ModelToolButton icon={PanelRight} label={t('modelWorkspace.inspector')} aria-pressed={inspectorOpen}
-        aria-controls="model-inspector" onClick={onInspector} />
     </div>
   </div>{modesOpen ? <div ref={modeList} id="model-display-modes" className="model-workspace__modes" role="listbox" aria-label={t('modelWorkspace.displayMode')}
     onKeyDown={event => {

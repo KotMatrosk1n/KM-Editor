@@ -137,6 +137,7 @@ pub fn model_preview_camera(
         action.as_str(),
         "reset"
             | "frame"
+            | "selection"
             | "left"
             | "right"
             | "up"

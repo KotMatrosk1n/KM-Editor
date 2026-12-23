@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
 import { useState } from 'react';
 import { useLocalization } from '../../localization';
 import type { ProjectPaths } from '../../bridge/contracts';
@@ -41,7 +42,7 @@ export function LinkedPreview({paths,model,targets,textures,changes}:{
   }
   return <>
     <button type="button" disabled={busy} onClick={()=>void compare()}>{t(busy?'modelViewer.loading':'tools.pixels')}</button>
-    {failed&&<small role="alert">{t('mesh.error')}</small>}
+    {failed&&<PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('mesh.error')} />}
     {report?.changes===changes&&report.rows.map(row=><div key={row.id}>
       <img alt={t('modelWorkspace.originalReference')} src={row.url}/>
       <small>{row.id.split('/').pop()} · {row.count.toLocaleString()} px</small>

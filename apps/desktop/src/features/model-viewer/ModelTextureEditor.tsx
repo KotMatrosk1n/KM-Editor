@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { DraftReview } from './ModelDesk';
 import { LinkedPreview } from './LinkedPreview';
 import { ModelLayers } from './ModelLayers';
 import { Palette, RotateCcw, Download, Upload, ScanEye } from 'lucide-react';
@@ -22,6 +24,7 @@ type Props = {
   picker?: { current: ((color: string, pixel: number) => void) | null };
   onInspect?: (texture: ModelTexture) => void;
   onTextureChange?: (texture: ModelTexture) => void;
+  request?: {id:string}; list?:(items:ModelTexture[])=>void;
   selectedMaterial?: string;
   selectionRevision?: number;
   actionsTarget?: HTMLElement | null;
@@ -45,7 +48,7 @@ function TextureImage({ texture, onColor, disabled }: { texture: ModelTexture; o
       if (rgba[3]) onColor(`#${[...rgba.slice(0, 3)].map(value => value.toString(16).padStart(2, '0')).join('')}`, Math.floor(y * texture.height / texture.thumbnailHeight) * texture.width + Math.floor(x * texture.width / texture.thumbnailWidth));
     }} />;
 }
-export function ModelTextureEditor({ paths, model, session, disabled, onPreview, onStage, onDirtyChange, picker, highlight, onHighlight, onMaterial, onInspect, onTextureChange, selectedMaterial, selectionRevision, actionsTarget, actionsVisible = true }: Props) {
+export function ModelTextureEditor({ request, list, paths, model, session, disabled, onPreview, onStage, onDirtyChange, picker, highlight, onHighlight, onMaterial, onInspect, onTextureChange, selectedMaterial, selectionRevision, actionsTarget, actionsVisible = true }: Props) {
   const { t } = useLocalization();
   const [textures, setTextures] = useState<ModelTexture[]>([]);
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
@@ -94,6 +97,9 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
     const match = textures.find(item => item.materials.includes(selectedMaterial ?? ''));
     if (match) setSelected(match.id);
   }, [selectedMaterial, selectionRevision, textures]);
+  useEffect(()=>list?.(textures),[textures,list]);
+  useEffect(()=>{if(request && textures.some(item=>item.id===request.id))setSelected(request.id);},[request]);
+  const [grid,setGrid]=useState(false);
   const signature = (items: TextureChange[]) => JSON.stringify([...items].sort((a, b) => a.texture.localeCompare(b.texture)));
   const dirty = useMemo(() => signature(pending) !== signature(staged), [pending, staged]);
   const changes = useMemo(() => targets.flatMap(id => {
@@ -193,11 +199,36 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
     <button type="button" disabled={locked || !dirty} onClick={() => editState(old => ({ ...old, drafts: {}, to: from, seed: null }), t('modelViewer.texture.discard'), 'texture-discard')}>{t('modelViewer.texture.discard')}</button>
   </div>;
   return <section className="model-textures" aria-labelledby="model-textures-title" aria-busy={loading || busy}>
+    {dirty && <DraftReview label={t('modelWorkspace.textures')}>
+      {textures.map(item=>{
+        const before=staged.find(c=>c.texture===item.id)?.changes??[];
+        const after=pending.find(c=>c.texture===item.id)?.changes??[];
+        if(JSON.stringify(before)===JSON.stringify(after))return null;
+        return <div className="desk-change" key={item.id}>
+          <strong data-localization-ignore="true">{item.id.split('/').at(-1)}</strong>
+          <small>{t('modelWorkspace.layers')} {before.length} → {after.length}</small>
+          <small data-localization-ignore="true">{item.materials.join(', ')}</small>
+          <button type="button" disabled={locked} onClick={()=>editState(old=>{
+            const drafts={...kept()}; delete drafts[item.id];
+            return {...old,drafts,to:from,seed:null};
+          },t('desk.revert'),'revert'+item.id)}>{t('desk.revert')}</button>
+        </div>;
+      })}
+    </DraftReview>}
+    {staged.length>0 && <DraftReview label={t('desk.staged')}>{staged.map(c=><small key={c.texture} data-localization-ignore="true">{c.texture}</small>)}</DraftReview>}
     <h3 id="model-textures-title">{t('modelViewer.texture.title')}</h3>
 
     {dirty ? <p role="status">{t('modelViewer.texture.dirty')}</p> : null}
     {busy ? <LoadingProgress className="is-compact" label={t('modelViewer.texture.encoding')} /> : null}
     {loading ? <LoadingProgress className="is-compact" operationKey={model} label={t('modelViewer.loading')} /> : textures.length === 0 ? <p>{t('modelViewer.texture.empty')}</p> : <>
+      {actionsTarget !== undefined && <details className="desk-gallery" onToggle={e=>setGrid(e.currentTarget.open)}>
+        <summary>{t('desk.gallery')} · {textures.length}</summary>
+        {grid && <div>{textures.map(item=><button key={item.id} type="button" title={item.id} aria-pressed={item===texture}
+          disabled={locked} onClick={()=>setSelected(item.id)}>
+          <TextureImage texture={item} disabled onColor={()=>{}}/>
+          <span data-localization-ignore="true">{item.id.split('/').at(-1)}</span>
+        </button>)}</div>}
+      </details>}
       <label htmlFor="model-texture-select">{t('modelViewer.texture.select')}</label>
       <SearchableOptionInput id="model-texture-select" ariaLabel={t('modelViewer.texture.select')} value={selected} disabled={locked}
         isFiniteCatalog localizeOptions={false} onChange={setSelected}
@@ -219,7 +250,7 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
           {onInspect && <ModelToolButton icon={Download} label={t('modelWorkspace.exportTexture')} showLabel onClick={() => void transfer()} disabled={locked} />}
           {onInspect ? <button type="button" disabled={locked} onClick={() => onInspect(texture)}>{t('modelWorkspace.inspectTexture')}</button> : null}
         </div>
-        {fileError && <p role="alert">{t('modelWorkspace.pngError', { width: texture.width, height: texture.height })}</p>}
+        {fileError && <PublishedInlineEditorError domain="workflow.modelTextures" message={t('modelWorkspace.pngError', { width: texture.width, height: texture.height })} />}
         {colorMaps.length > 1 && colorMaps.some(c => c.id === selected) && <details className="model-map-links">
           <summary>{t('modelWorkspace.linked')} · {targets.length}</summary>
           <small>{t('modelWorkspace.linkHint')}</small>
@@ -267,6 +298,6 @@ export function ModelTextureEditor({ paths, model, session, disabled, onPreview,
         {actionsVisible ? actionsTarget ? createPortal(actions, actionsTarget) : actionsTarget === undefined ? actions : null : null}
       </> : null}
     </>}
-    {error ? <p role="alert">{t('modelViewer.texture.error')} <code>{error}</code></p> : null}
+    {error ? <PublishedInlineEditorError domain="workflow.modelTextures" message={t('modelViewer.texture.error')} code={error} /> : null}
   </section>;
 }

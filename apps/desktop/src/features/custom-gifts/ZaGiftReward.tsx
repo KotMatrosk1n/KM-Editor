@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
+import { NumberDraftInput } from '../../components/NumberDraftInput';
 import { useMemo, useState } from 'react';
 import type { ZaGiftWorkflow } from '../../bridge/zaGiftContracts';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
@@ -36,7 +38,6 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
 }) {
   const { t, translateLiteral: tr } = useLocalization();
   const kind = card.getUint8(17);
-  const [cleared, setCleared] = useState<number | null>(null);
   const [slot, setSlot] = useState(1);
   const fixedOwner = card.getUint8(0x2a0) < 2;
   const ownerAt = 0x140 + slot * 28;
@@ -71,11 +72,8 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
   const number = (name: string, at: number, min: number, max: number, inactive = false) => {
     const value = at === 0x18 && kind === 1 ? card.getUint32(at, true) % 1000000 :
       max > 65535 ? card.getUint32(at, true) : max > 255 ? word(at) : card.getUint8(at);
-    return <label>{name}<input type="number" min={min} max={max} disabled={disabled || inactive}
-      value={inactive || cleared === at ? '' : value} onBlur={() => setCleared(null)} onChange={e => {
-        if (!e.target.value) { setCleared(at); return; }
-        setCleared(null);
-        const n = Math.min(max, Math.max(min, Math.trunc(Number(e.target.value))));
+    return <label>{name}<NumberDraftInput key={at} integer min={min} max={max} disabled={disabled || inactive}
+      value={inactive ? null : value} onChange={n => {
         update(next => {
           if (kind === 1 && at === 0x18) next.setUint32(at, next.getUint32(8, true) * 1000000 + n, true);
           else if (max > 65535) next.setUint32(at, n, true);
@@ -86,10 +84,10 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
       }} /></label>;
   };
   const select = (name: string, at: number, values: number[], names: Record<number, string> = {}) =>
-    <label>{name}<select disabled={disabled} value={card.getUint8(at)}
-      onChange={e => update(next => next.setUint8(at, Number(e.target.value)))}>
-      {[...new Set([...values, card.getUint8(at)])].map(n => <option value={n} key={n}>{names[n] ?? n}</option>)}
-    </select></label>;
+    <CatalogOptionInput site="za-gift-byte" label={name} showLabel
+      value={card.getUint8(at)} disabled={disabled}
+      options={[...new Set([...values, card.getUint8(at)])].map(n => ({ value: n, label: names[n] ?? String(n) }))}
+      onChange={choiceValue => update(next => next.setUint8(at, Number(choiceValue)))} />;
 
   if (kind === 5) return <div className="za-gift-grid">{number(tr('Money'), 0x18, 1, 9999999)}</div>;
   if (kind === 2 || kind === 4) return <div className="za-gift-grid">
@@ -120,14 +118,18 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
     <div className="za-gift-grid">{[0, 1, 2, 3].map(i => <div key={i}>{picker(tr('Move') + ' ' + (i + 1), 'moves', 0x260 + i * 2)}</div>)}</div>
     <details><summary>{t('zaGifts.names')}</summary>
       <div className="za-gift-grid">
-        <label>{tr('Language')}<select value={slot} onChange={e => setSlot(+e.target.value)}>
-          {languages.map((language, i) => <option value={i} key={i}>{language}</option>)}
-        </select></label>
+        <CatalogOptionInput site="za-gift-language" label={tr('Language')} showLabel
+          value={slot}
+          options={languages.map((label, value) => ({ value, label }))}
+          onChange={choiceValue => setSlot(+choiceValue)} />
         <label>{tr('Nickname')}<input maxLength={12} disabled={disabled} value={readName(card, nicknameAt)}
           onChange={e => update(next => writeName(next, nicknameAt, e.target.value))} /></label>
-        <label>{tr('Original trainer')}<select value={card.getUint8(0x2a0)} disabled={disabled}
-          onChange={e => update(next => {
-            const gender = +e.target.value;
+        <CatalogOptionInput site="za-gift-owner" label={tr('Original trainer')} showLabel
+          value={card.getUint8(0x2a0)} disabled={disabled}
+          options={[{ value: 3, label: tr('Player') }, { value: 0, label: tr('Male') }, { value: 1, label: tr('Female') },
+            ...(card.getUint8(0x2a0) === 2 ? [{ value: 2, label: tr('Player') + ' (2)' }] : [])]}
+          onChange={choiceValue => update(next => {
+            const gender = +choiceValue;
             next.setUint8(0x2a0, gender);
             if (gender < 2 && !fixedOwner) next.setUint32(0x18, next.getUint32(8, true) * 1000000, true);
             if (gender >= 2) {
@@ -137,11 +139,7 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
                 next.setUint8(0x15a + 28 * i, 0);
               }
             }
-          })}>
-          <option value={3}>{tr('Player')}</option>
-          <option value={0}>{tr('Male')}</option><option value={1}>{tr('Female')}</option>
-          {card.getUint8(0x2a0) === 2 && <option value={2}>{tr('Player')} (2)</option>}
-        </select></label>
+          })} />
         {fixedOwner && <>
           <label>{tr('Trainer name')}<input maxLength={12} disabled={disabled} value={readName(card, ownerAt)}
             onChange={e => update(next => writeName(next, ownerAt, e.target.value))} /></label>

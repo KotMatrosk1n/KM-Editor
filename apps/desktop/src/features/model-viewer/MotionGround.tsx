@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
 import { loadMesh, resume } from './mesh';
@@ -49,12 +51,12 @@ export function MotionGround({ paths, model, assets, viewer, rig, sheet, update 
     <summary>{t('motion.ground')}</summary>
     <small>{t('motion.groundHint')}</small>
     <div className="motion-controls">
-      <select aria-label={t('tools.region')} value={filter ?? ''} onChange={e=>setFilter(e.target.value as Region || undefined)}>
-        <option value="">{t('tools.all')}</option>
-        {regions.map(r=><option key={r} value={r}>{t('tools.'+r)}</option>)}
-      </select>
+      <CatalogOptionInput site="motion-ground-region" label={t('tools.region')}
+        value={filter ?? ''} emptyOptionLabel={t('tools.all')}
+        options={regions.map(value => ({ value, label: t('tools.' + value) }))}
+        onChange={choiceValue => setFilter(choiceValue as Region || undefined)} />
       <button type="button" onClick={() => void scan()}>{t(status === 'busy' ? 'motion.stopScan' : 'motion.scan')}</button>
-      {status === 'error' && <small role="alert">{t('motion.error')}</small>}
+      {status === 'error' && <PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.error')} />}
     </div>
     {report && <div role="status">{(['clip', 'added', 'slide', 'hover'] as const).map(key => {
       const { frame, amount, region } = report[key];

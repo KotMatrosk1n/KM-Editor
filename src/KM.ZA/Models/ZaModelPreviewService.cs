@@ -143,7 +143,7 @@ public sealed class ZaModelPreviewService
         }
         if (clip is not null && chosen?.Material is { } material)
         {
-            try { clip = PreviewMaterialAnimation.Read(new(Read(material)), clip, warnings, highlightAnimation: true); }
+            try { clip = PreviewMaterialAnimation.Read(new(Read(material)), clip, warnings, highlightAnimation: true, surfaceAnimation: true, scene: scene); }
             catch (IOException) { warnings.Add("materialAnimationUnsupported"); }
         }
         foreach (var (path, hash) in hashes)

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Save, Swords, X } from 'lucide-react';
+import { RotateCcw, Save, Target, X } from 'lucide-react';
 import { type StarBarrageOption, type StarBarrageRow, type StarBarrageUpdate, type StarBarrageWorkflow } from '../../bridge/starBarrageContracts';
 import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
 import { EditorRecordTable } from '../../components/EditorRecordTable';
@@ -99,7 +100,7 @@ export function StarBarrageSection({ workflow, isStaging, sessionId, isEditStart
 
   return <FocusedEditorWorkspace className="star-barrage-editor">
     <section className="panel wide-panel" aria-labelledby="star-barrage-heading">
-      <div className="panel-heading"><Swords size={20} aria-hidden="true" /><h2 id="star-barrage-heading">{title}</h2></div>
+      <div className="panel-heading"><Target size={20} aria-hidden="true" /><h2 id="star-barrage-heading">{title}</h2></div>
       <RecordEditorWorkspace id="starBarrage" className="star-barrage-layout" initialSection="pokemon"
         browserVisibleRows={6}
         sessionBar={<>
@@ -118,19 +119,14 @@ export function StarBarrageSection({ workflow, isStaging, sessionId, isEditStart
           </EditorSessionBarActions> : null}
         </>}
         browserControls={<div className="editor-record-context">
-          <label className="field">
-            <span>{t('starBarrage.squad')}</span>
-            <select value={squad} onChange={event => setSquad(Number(event.target.value))}>
-              {squads.map(option => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>{t('starBarrage.roster')}</span>
-            <select value={rematch ? 'rematch' : 'original'} onChange={event => setRematch(event.target.value === 'rematch')}>
-              <option value="original">{t('starBarrage.original')}</option>
-              <option value="rematch">{t('starBarrage.rematch')}</option>
-            </select>
-          </label>
+          <CatalogOptionInput site="star-barrage-squad" label={t('starBarrage.squad')} className="field" showLabel
+            value={squad}
+            options={squads.map(option => ({ value: option.id, label: t(option.label) }))}
+            onChange={choiceValue => setSquad(Number(choiceValue))} />
+          <CatalogOptionInput site="star-barrage-roster" label={t('starBarrage.roster')} className="field" showLabel
+            value={rematch ? 'rematch' : 'original'}
+            options={['original', 'rematch'].map(value => ({ value, label: t('starBarrage.' + value) }))}
+            onChange={choiceValue => setRematch(choiceValue === 'rematch')} />
         </div>}
         browser={<EditorRecordTable label={title} identityLabel={translateLiteral('Pokémon')}
           rows={rows} rowId={row => row.id} selection={selected?.id} onSelect={row => setSelectedId(row.id)}

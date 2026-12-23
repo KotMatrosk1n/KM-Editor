@@ -38,7 +38,8 @@ public static class DumpYamlReader
 
     public static DumpYamlNode Read(TextReader reader, string file)
     {
-        var parser = new Parser(reader);
+        var scanner = new Scanner(reader);
+        var parser = new Parser(scanner);
         var count = 0;
         var field = "document";
         try
@@ -51,9 +52,11 @@ public static class DumpYamlReader
                 throw Error(Location(file, parser.Current!, "document"), "Use one YAML document per file.");
             return result;
         }
-        catch (YamlException exception)
+        catch (Exception exception) when (exception is YamlException or InvalidOperationException)
         {
-            throw Error(new(file, checked((int)exception.Start.Line), checked((int)exception.Start.Column), field),
+            // An unfinished flow collection can fail in the scanner without a YamlException.
+            var mark = exception is YamlException yaml ? yaml.Start : scanner.CurrentPosition;
+            throw Error(new(file, checked((int)mark.Line), checked((int)mark.Column), field),
                 "Invalid YAML syntax. Check indentation, quotes and list markers.");
         }
     }

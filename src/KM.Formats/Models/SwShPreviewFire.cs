@@ -13,7 +13,7 @@ internal static class SwShPreviewFire
     [
         ["ColorLerpValue", "ConstantColor0Val", "OnGameColorVal", "OnGameEmissionVal"],
         ["OnGameAlpha", "DiscardValuie", "BaseRimVal", "LayerRimVal"],
-        ["RimPower", "RimStrength"]
+        ["RimPower", "RimStrength", "screenW", "ScreenH"]
     ];
     public static int Kind(string? shader) => shader switch { "PokeFireCoreShader1" => 1, "PokeFireMaskShader1" => 2, _ => 0 };
     public static int ColorSlot(string name) => Array.IndexOf(Colors, name);
@@ -48,7 +48,7 @@ internal static class SwShPreviewFire
     {
         var values = surface.Values;
         for (var i = 0; i < 6; i++) values[i] = [1, 1, 1, 1];
-        values[6] = [0, 0, 1, 1]; values[7] = [1, .85f, 1, 1]; values[8] = [1, 0, 0, 0];
+        values[6] = [0, 0, 1, 1]; values[7] = [1, .85f, 1, 1]; values[8] = [1, 0, 1280, 720];
         var transforms = new Dictionary<string, float[]>(StringComparer.Ordinal)
         { ["UVScaleOffset"] = [1, 1, 0, 0], ["MaskUV"] = [1, 1, 0, 0], ["UnderlayUV"] = [1, 1, 0, 0] };
         var link = 0f;

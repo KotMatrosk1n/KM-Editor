@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Copy, Download, Gift, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react';
 import { getPendingZaGifts, missionLimits, type ZaGift, type ZaGiftChange, type ZaGiftLibrary, type ZaGiftWorkflow } from '../../bridge/zaGiftContracts';
@@ -42,7 +43,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
   const baseline = pending ?? data.library;
   const library = draft ?? baseline;
   const available = useMemo(() => freeClaims(library), [library.reservations]);
-  const idOptions = useMemo(() => available.map(id => <option key={id} value={id}>{id}</option>), [available]);
+  const idOptions = useMemo(() => available.map(value => ({ value, label: String(value) })), [available]);
   const nextId = requested && available.includes(requested) ? requested : available[0];
   const dirty = useMemo(() => !!draft && JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline]);
   const selected = library.gifts.find(g => g.key === selection) ?? library.gifts[0];
@@ -154,11 +155,14 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
       </>} browserControls={<>
         <div className="za-gift-tools">
           <input type="search" aria-label={tr('Search')} placeholder={tr('Search')} value={query} onChange={e => setQuery(e.target.value)} />
-          <select aria-label={t('zaGifts.reward')} value={kind} disabled={!delivery} onChange={e => setKind(Number(e.target.value) as RewardKind)}>
-            {rewardKinds.map(k => <option key={k} value={k}>{kinds[k]}</option>)}</select>
-          <label>{t('zaGifts.nextId')} <select disabled={!delivery || !nextId} value={nextId ?? ''}
-            onChange={e => setRequested(+e.target.value)}>
-            {idOptions}</select></label>
+          <CatalogOptionInput site="za-gift-reward" label={t('zaGifts.reward')}
+            value={kind} disabled={!delivery}
+            options={rewardKinds.map(value => ({ value, label: kinds[value] }))}
+            onChange={choiceValue => setKind(Number(choiceValue) as RewardKind)} />
+          <CatalogOptionInput site="za-gift-claim" label={t('zaGifts.nextId')} showLabel
+            value={nextId ?? ''} disabled={!delivery || !nextId}
+            options={idOptions}
+            onChange={choiceValue => setRequested(+choiceValue)} />
           <button type="button" className="secondary-button compact-button" disabled={!delivery || !nextId} onClick={() => add(false)}>
             <Plus size={16} />{tr('Add')}</button>
           <input hidden type="file" multiple accept=".wa9,.json" ref={file} onChange={e => {
@@ -204,23 +208,25 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
           <div className="za-gift-body" key={variant.key}>
             {event >= 0 ? <>
               <div className="za-gift-grid">
-                <label>{t('zaGifts.access')}<select value={eventIssue ? -1 : library.access[event]} disabled={!editable || !!eventIssue}
-                  onChange={e => edit({ ...library, access: library.access.map((m, i) => i === event ? +e.target.value : m) })}>
-                  {eventIssue && <option value={-1}>{tr('Unavailable')}</option>}
-                  {modes.map((m, i) => <option key={i} value={i}>{m}</option>)}</select></label>
+                <CatalogOptionInput site="za-gift-access" label={t('zaGifts.access')} showLabel
+                  value={eventIssue ? -1 : library.access[event]} disabled={!editable || !!eventIssue}
+                  options={[...(eventIssue ? [{ value: -1, label: tr('Unavailable'), disabled: true }] : []),
+                    ...modes.map((label, value) => ({ value, label }))]}
+                  onChange={choiceValue => edit({ ...library, access: library.access.map((m, i) => i === event ? +choiceValue : m) })} />
                 <p>{t(event === 0 ? 'zaGifts.garchomp' : 'zaGifts.stones')}</p>
               </div>
               {eventIssue ? <p className="field-warning">{eventIssue}</p> : <p>{t('zaGifts.accessHelp')}</p>}
             </> : <>
               <div className="za-gift-grid">
                 <label>{t('customGifts.name')}<input disabled={!delivery} maxLength={80} value={selected.name} onChange={e => change({ name: e.target.value })} /></label>
-                <label>{t('zaGifts.title')}<select disabled={!delivery || imported} value={card.getUint8(21)}
-                  onChange={e => { card.setUint8(21, +e.target.value); changeCard(encodeCard(card)); }}>
-                  {[...new Set([...titleOptions, card.getUint8(21)])].map(id => <option key={id} value={id}>{displayTitle(id)}</option>)}
-                </select></label>
-                {selected.variants.length > 1 && <label>{t('zaGifts.variant')}<select disabled={!delivery} value={selected.selected}
-                  onChange={e => change({ selected: +e.target.value })}>{selected.variants.map((v, i) =>
-                    <option key={v.key} value={i}>{i + 1} · {tr('Form')} {decodeCard(v.card).getUint8(0x272)}</option>)}</select></label>}
+                <CatalogOptionInput site="za-gift-title" label={t('zaGifts.title')} showLabel
+                  value={card.getUint8(21)} disabled={!delivery || imported}
+                  options={[...new Set([...titleOptions, card.getUint8(21)])].map(value => ({ value, label: displayTitle(value) }))}
+                  onChange={choiceValue => { card.setUint8(21, +choiceValue); changeCard(encodeCard(card)); }} />
+                {selected.variants.length > 1 && <CatalogOptionInput site="za-gift-variant" label={t('zaGifts.variant')} showLabel
+                  value={selected.selected} disabled={!delivery}
+                  options={selected.variants.map((v, value) => ({ value, label: (value + 1) + ' · ' + tr('Form') + ' ' + decodeCard(v.card).getUint8(0x272) }))}
+                  onChange={choiceValue => change({ selected: +choiceValue })} />}
               </div>
               {imported && <p>{t('zaGifts.copy')}</p>}
               <ZaGiftReward card={card} choices={choices} disabled={!delivery || imported} onChange={changeCard} />
@@ -244,30 +250,23 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
         <EditorWorkspaceSection id="progress" label={t('zaGifts.progress')}>
           <div className="za-gift-body za-gift-progress">
             <div className="za-gift-grid">
-              <label>{t('zaGifts.requirement')}
-                <select disabled={!delivery} value={missionKind}
-                  onChange={e => change({ afterMission: e.target.value ? e.target.value + ':1' : undefined })}>
-                  <option value="">{t('zaGifts.anytime')}</option>
-                  {Object.entries(requirements).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-                </select>
-              </label>
-              {selected.afterMission && <label>{t('zaGifts.completed')}
-                <select disabled={!delivery} value={selected.afterMission} onChange={e => change({ afterMission: e.target.value })}>
-                  {Object.entries(choices.missions).filter(([key]) => key.startsWith(missionKind + ':')).map(([key, title]) =>
-                    <option key={key} value={key}>{key.split(':')[1]} · {title}</option>)}
-                </select>
-              </label>}
+              <CatalogOptionInput site="za-gift-requirement" label={t('zaGifts.requirement')} showLabel
+                value={missionKind} disabled={!delivery} emptyOptionLabel={t('zaGifts.anytime')}
+                options={Object.entries(requirements).map(([value, label]) => ({ value, label }))}
+                onChange={choiceValue => change({ afterMission: choiceValue ? choiceValue + ':1' : undefined })} />
+              {selected.afterMission && <CatalogOptionInput site="za-gift-mission" label={t('zaGifts.completed')} showLabel
+                value={selected.afterMission ?? ''} disabled={!delivery}
+                options={Object.entries(choices.missions).filter(([key]) => key.startsWith(missionKind + ':'))
+                  .map(([value, title]) => ({ value, label: value.split(':')[1] + ' · ' + title }))}
+                onChange={choiceValue => change({ afterMission: choiceValue })} />}
             </div>
             {selected.afterMission && <strong>{missionLabel} {missionNumber} · {choices.missions[selected.afterMission]}</strong>}
             <p>{t('zaGifts.requirementHelp')}</p>
             <div className="za-gift-grid za-gift-effect">
-              <label>{t('zaGifts.effect')}
-                <select disabled={!delivery || event >= 0} value={effect}
-                  onChange={e => change({ unlockEvent: (+e.target.value || undefined) as ZaGift['unlockEvent'] })}>
-                  <option value={0}>{t('zaGifts.noEffect')}</option>
-                  {events.map(g => <option key={g.key} value={g.claim}>{g.name}</option>)}
-                </select>
-              </label>
+              <CatalogOptionInput site="za-gift-effect" label={t('zaGifts.effect')} showLabel
+                value={effect} disabled={!delivery || event >= 0}
+                options={[{ value: 0, label: t('zaGifts.noEffect') }, ...events.map(g => ({ value: g.claim, label: g.name }))]}
+                onChange={choiceValue => change({ unlockEvent: (+choiceValue || undefined) as ZaGift['unlockEvent'] })} />
               <p>{t(event >= 0 ? 'zaGifts.presetEffect' : 'zaGifts.effectHelp')}</p>
             </div>
             {access > 0 && <p className="field-warning">{t('zaGifts.access')} · {modes[access]}. {t('zaGifts.override')}</p>}

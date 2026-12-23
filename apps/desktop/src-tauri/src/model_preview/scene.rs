@@ -245,12 +245,21 @@ impl Scene {
             }
             if primitive.texture.is_some_and(|i| textures[i].layers != 1)
                 || primitive.mask.is_some_and(|i| textures[i].layers != 1)
+                || mesh.color0.as_ref().is_some_and(|c| c.len() != primitive.vertices.len() / 4
+                    || c.iter().any(|v| !v.is_finite() || !(0.0..=1.0).contains(v)))
                 || mesh.tangent0.as_ref().is_some_and(|t| t.len() != primitive.vertices.len() / 4
                     || t.iter().any(|v| !v.is_finite() || v.abs() > 1_000_000.0)) {
                 return Err("KM-MODEL-UNSUPPORTED".into());
             }
             if let Some(surface) = &mesh.surface {
                 if surface.values.len() != 41
+                    || surface.motion.as_ref().is_some_and(|m| {
+                        surface.restoration_effect != 0 || surface.effect != 0 || surface.surface_layers || surface.layer_emission
+                            || m.controls.iter().chain(&m.uv).chain(&m.tint).chain([&m.scale])
+                                .any(|v| !v.is_finite() || v.abs() > 1_000_000.0)
+                            || m.displaced && (mesh.tangent0.is_some() || !matches!(m.controls[1], 0.0 | 1.0)
+                                || m.controls[1] == 1.0 && mesh.secondary_uv.is_none())
+                    })
                     || !surface.constant_color_base.is_empty() && surface.constant_color_base.len() != 3
                     || surface.constant_color_base.iter().any(|v| !v.is_finite() || v.abs() > 1_000_000.0)
                     || surface.restoration_effect > 10 || surface.restoration_effect == 9

@@ -84,6 +84,7 @@ pub fn start(
                 pressed: None,
                 modifiers: winit::keyboard::ModifiersState::empty(),
                 status: std::time::Instant::now(),
+                last_playback: None,
             };
             let _ = event_loop.run_app(&mut host);
         })
@@ -104,10 +105,12 @@ struct Host {
     pressed: Option<(f64, f64)>,
     modifiers: winit::keyboard::ModifiersState,
     status: std::time::Instant,
+    last_playback: Option<(bool, f32)>,
 }
 impl Host {
     fn close(&mut self, error: Option<String>) {
         self.renderer = None;
+        self.last_playback = None;
         self.left = false;
         self.right = false;
         self.cursor = None;
@@ -139,12 +142,24 @@ impl ApplicationHandler<Event> for Host {
         } else {
             ControlFlow::Wait
         });
-        if self.status.elapsed().as_millis() >= 100 {
-            if let (Some(renderer), Some(session)) = (&mut self.renderer, &self.session) {
-                let stats = renderer.stats();
-                let _ = self.app.emit("model-preview-playback", serde_json::json!({ "session": session, "position": renderer.position, "playing": renderer.playing, "frameMs": renderer.frame_ms, "stats": stats }));
+        if let (Some(renderer), Some(session)) = (&mut self.renderer, &self.session) {
+            // A pause, frame step or clip end can put the event loop to sleep
+            // before the next periodic update. Publish that frame immediately.
+            let changed = self.last_playback.is_none_or(|(playing, position)| {
+                playing != renderer.playing || (!playing && position != renderer.position)
+            });
+            let due = self.status.elapsed().as_millis() >= 100;
+            if changed || due {
+                let stats = due.then(|| {
+                    self.status = std::time::Instant::now();
+                    renderer.stats()
+                });
+                self.last_playback = Some((renderer.playing, renderer.position));
+                let _ = self.app.emit("model-preview-playback", serde_json::json!({
+                    "session": session, "position": renderer.position, "playing": renderer.playing,
+                    "frameMs": renderer.frame_ms, "stats": stats
+                }));
             }
-            self.status = std::time::Instant::now();
         }
     }
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
@@ -199,6 +214,7 @@ impl ApplicationHandler<Event> for Host {
                         match action.as_str() {
                             "reset" => renderer.reset(),
                             "frame" => renderer.frame(),
+                            "selection" => renderer.frame_selection(),
                             "left" => renderer.orbit(-20.0, 0.0),
                             "right" => renderer.orbit(20.0, 0.0),
                             "up" => renderer.orbit(0.0, -20.0),

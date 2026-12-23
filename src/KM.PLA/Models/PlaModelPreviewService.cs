@@ -80,7 +80,7 @@ public sealed class PlaModelPreviewService
         }
         if (clip is not null && chosen?.Material is { } material)
         {
-            try { clip = PreviewMaterialAnimation.Read(new(Read(material)), clip, warnings, highlightAnimation: true); }
+            try { clip = PreviewMaterialAnimation.Read(new(Read(material)), clip, warnings, highlightAnimation: true, surfaceAnimation: true, scene: scene); }
             catch (IOException) { warnings.Add("materialAnimationUnsupported"); }
         }
         scope.VerifyOutput();

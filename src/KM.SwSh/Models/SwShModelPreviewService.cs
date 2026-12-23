@@ -101,13 +101,16 @@ public sealed class SwShModelPreviewService
         var resource = Resources(project, source).FirstOrDefault(item => item.Entry.Id == id)
             ?? throw new InvalidDataException("Select a model from the current catalog.");
         var modelFolder = id[..(id.LastIndexOf('/') + 1)];
+        ModelBuffer? model = null;
         byte[] Read(string dependency)
         {
             var path = dependency.StartsWith("bin/", StringComparison.Ordinal) ? dependency
                 : TrinityPreviewReader.Resolve(modelFolder + "resource", "../tex/" + dependency);
             var bytes = source.Read(path, resource.Archive);
             observe?.Invoke(path, bytes, resource.Archive);
-            return transform?.Invoke(path, bytes) ?? bytes;
+            var current = transform?.Invoke(path, bytes) ?? bytes;
+            if (path == id) model = new(current);
+            return current;
         }
         var scene = ModelPreviewCache.Load("SwSh", id, null, Read, read => new SwShPreviewReader(read).Load(id));
         var warnings = scene.Rig.Warnings.ToList();
@@ -155,7 +158,10 @@ public sealed class SwShModelPreviewService
                     .Where(p => p.Material.Surface?.SurfaceLayers == true).Select(p => p.Material.Name).ToHashSet(StringComparer.Ordinal), scene.Primitives
                     .Where(p => p.Material.Surface?.MapEmission == true).Select(p => p.Material.Name).ToHashSet(StringComparer.Ordinal), scene.Primitives
                     .Where(p => p.Material.Surface?.RestorationEffect > 0).Select(p => p.Material)
-                    .DistinctBy(m => m.Name).ToDictionary(m => m.Name, m => m.Surface!.RestorationEffect, StringComparer.Ordinal));
+                    .DistinctBy(m => m.Name).ToDictionary(m => m.Name, m => m.Surface!.RestorationEffect, StringComparer.Ordinal),
+                    scene.Primitives.Where(p => p.Material.Surface?.LayerBaseEmission == true).Select(p => p.Material.Name).ToHashSet(StringComparer.Ordinal),
+                    scene.Primitives.Where(p => p.Material.Surface?.SeparateBaseColors == true).Select(p => p.Material.Name).ToHashSet(StringComparer.Ordinal),
+                    model, scene);
             }
             catch (IOException) { warnings.Add("animationUnsupported"); }
         }

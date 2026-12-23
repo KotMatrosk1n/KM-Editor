@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
 
 import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { Download, Image, RefreshCw } from 'lucide-react';
@@ -90,6 +91,10 @@ export function artworkUrl(path: string, revision: number) {
 export function ArtworkSettingsPanel() {
   const { t, formatLocale, translateLiteral } = useLocalization();
   const { status, installedVersion } = useSyncExternalStore(subscribe, getSnapshot);
+  usePublishCommonEditorError({
+    domain: 'settings.artwork',
+    message: usesArtworkCache && status.kind === 'failed' ? t('settings.artwork.failed') : null
+  });
   if (!usesArtworkCache) return null;
 
   const { kind } = status;

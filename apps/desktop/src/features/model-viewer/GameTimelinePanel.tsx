@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { useState } from 'react';
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { TimelinePosition } from './TimelinePosition';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
+import { useEffect, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
 import { loadModelProperties, type ModelProperties } from './modelTextureBridge';
 import type { MotionProps } from './MotionEditor';
@@ -8,8 +11,8 @@ import { copyCues, gameRows, lane, moveCues } from './gameTimeline';
 import { buildChanges, leaf } from './resourceEdits';
 import { numeric } from './WorkshopFields';
 
-export function GameTimeline({paths,model,assets,saved,viewer,rig,disabled,onAnimation,onStage,go,frame,audio,particle,onError}:
-  MotionProps & {rig:Project['rig'];go:(frame:number)=>void;frame:number;audio?:number;particle?:number;onError:()=>void}) {
+export function GameTimeline({properties,request,paths,model,assets,saved,viewer,rig,disabled,onAnimation,onStage,go,frame,audio,particle,onError}:
+  MotionProps & {request?:{index:number};rig:Project['rig'];go:(frame:number)=>void;frame:number;audio?:number;particle?:number;onError:()=>void}) {
   const {t}=useLocalization(),tr=(k:string)=>t('workshop.'+k);
   const [data,setData]=useState<ModelProperties>();
   const [id,setId]=useState(rig.id.replace(/\.tranm$/i,'.traef'));
@@ -55,21 +58,31 @@ export function GameTimeline({paths,model,assets,saved,viewer,rig,disabled,onAni
       reset();setStaged(true);
     } catch {onError();} finally {setBusy(false);}
   }
+  const panel=useRef<HTMLFieldSetElement>(null);
+  useEffect(()=>{
+    if(!request||!properties)return;
+    reset();setData(properties);setId(rig.id.replace(/\.tranm$/i,'.traef'));
+    if(request.index>=0)setSelection([request.index]);
+    requestAnimationFrame(()=>panel.current?.scrollIntoView({block:'nearest'}));
+  },[request]);
   if(!data)return <button type="button" disabled={busy} onClick={()=>{
     setBusy(true);void loadModelProperties(paths,model).then(setData).catch(onError).finally(()=>setBusy(false));
   }}>{tr('events')}</button>;
   if(!file)return <small>{tr('noEvents')}</small>;
-  return <fieldset className="km-native-events" disabled={busy||disabled}>
+  return <fieldset className="km-native-events" ref={panel} disabled={busy||disabled}>
     <strong>{tr('native')}</strong>
-    <select aria-label={tr('native')} value={file.id} onChange={e=>{reset();setId(e.target.value);}}>
-      {files.map(f=><option key={f.id} value={f.id}>{leaf(f.id)} · {f.events.length}</option>)}
-    </select>
+    <CatalogOptionInput site="model-event-file" label={tr('native')}
+      value={file.id}
+      options={files.map(f => ({ value: f.id, label: leaf(f.id) + ' · ' + f.events.length }))}
+      onChange={choiceValue => {reset();setId(choiceValue);}} />
     {!current&&clip&&<button type="button" onClick={()=>onAnimation(clip)}>{clip}</button>}
     <div className="km-cue-tracks">
       {[...new Set(rows.map(r=>lane(r.cue.name)))].map(kind=><div key={kind} data-lane={kind}>
-        {rows.map((r,i)=>lane(r.cue.name)===kind&&<button type="button" key={i} title={r.cue.name+' · '+r.start}
-          aria-label={r.cue.name+' · '+r.start} aria-pressed={selection.includes(i)} onClick={()=>toggle(i)}
-          style={{left:100*r.start/file.frames+'%',width:100*(r.end-r.start)/file.frames+'%'}}/>)}
+        {rows.map((r,i)=>lane(r.cue.name)===kind &&
+          <TimelinePosition key={i} left={100*r.start/file.frames+'%'} width={100*(r.end-r.start)/file.frames+'%'}>
+            <button type="button" title={r.cue.name+' · '+r.start} aria-label={r.cue.name+' · '+r.start}
+              aria-pressed={selection.includes(i)} onClick={()=>toggle(i)} />
+          </TimelinePosition>)}
         {current&&<i style={{left:100*frame/file.frames+'%'}}/>}
       </div>)}
     </div>
@@ -91,14 +104,13 @@ export function GameTimeline({paths,model,assets,saved,viewer,rig,disabled,onAni
       {selection.length>0&&current&&<button type="button" onClick={()=>setDelta(frame-anchor)}>{tr('atFrame')}</button>}
       {sync!==undefined&&current&&<button type="button" onClick={()=>setDelta(sync-anchor)}>{tr('align')}</button>}
       <label><input type="checkbox" checked={copy} onChange={e=>setCopy(e.target.checked)}/>{tr('duplicate')}</label>
-      {copy&&<label className="km-target-clip">{tr('targetClip')}
-        <select value={destination.id} onChange={e=>setTarget(e.target.value)}>
-          {targets.map(f=><option key={f.id} value={f.id}>{leaf(f.id)} · {f.frames}</option>)}
-        </select>
-      </label>}
+      {copy&&<CatalogOptionInput site="model-event-clip" label={tr('targetClip')} className="km-target-clip" showLabel
+        value={destination.id}
+        options={targets.map(f => ({ value: f.id, label: leaf(f.id) + ' · ' + f.frames }))}
+        onChange={setTarget} />}
       <button type="button" disabled={!batch} onClick={()=>void apply()}>{tr('stageEvents')}</button>
     </div>
-    {selection.length>0&&!batch&&(file!==destination||delta!==0||scale!==100)&&<small role="alert">{tr('eventLimit')}</small>}
+    {selection.length>0&&!batch&&(file!==destination||delta!==0||scale!==100)&&<PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={tr('eventLimit')} />}
     {staged&&<small role="status">{tr('eventsStaged')}</small>}
   </fieldset>;
 }

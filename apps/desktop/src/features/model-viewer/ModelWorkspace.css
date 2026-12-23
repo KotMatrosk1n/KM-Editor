@@ -274,7 +274,7 @@
 .model-materials > fieldset { border: 0; margin: .35rem 0; padding: 0; min-width: 0; }
 .model-materials summary { cursor: pointer; padding: .35rem 0; border-bottom: 1px solid var(--color-border); }
 fieldset.model-materials__field { margin-block: .35rem; }
-.model-materials__field select { max-width: 100%; }
+.model-materials__field .searchable-option-input { max-width: 100%; }
 .model-materials__vector label, .model-materials__vector input { min-width: 0; width: 100%; }
 .model-materials__assets { overflow-wrap: anywhere; padding-left: 1rem; font-size: .85rem; }
 .model-workspace__history p { font-size: .8rem; }
@@ -445,6 +445,8 @@ fieldset.model-materials__field { margin-block: .35rem; }
 .model-bookmarks .model-tool, .model-materials__field .model-tool { flex: none; min-height: 1.7rem; min-width: 1.7rem; padding: .18rem; }
 .model-timeline__scrub:has(.model-timeline__marker) { padding-top: .55rem; }
 /* Match the center of the 1.15rem slider thumb at both ends. */
+.model-timing { display: contents; }
+.model-timing > button { left: var(--frame-left); }
 .model-timeline__ticks { position: absolute; inset: 0 .575rem auto; }
 .model-timeline__scrub .model-timeline__marker {
   position: absolute;
@@ -500,7 +502,7 @@ fieldset.model-materials__field { margin-block: .35rem; }
   border: 1px solid var(--color-border);
   border-radius: 5px;
 }
-.model-viewer .model-bones button { text-align: left; justify-content: start; border-radius: 2px; min-height: 1.6rem; padding-block: 0; }
+.model-viewer .model-bones button { text-align: left; justify-content: start; border-radius: 2px; min-height: 1.6rem; padding-block: 0; padding-inline-start: 8px; }
 .model-choices { grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); }
 .model-choices label { display: flex; gap: .3rem; align-items: center; overflow-wrap: anywhere; cursor: pointer; }
 .model-viewer .model-layers { display: grid; gap: .3rem; border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -537,7 +539,7 @@ fieldset.model-materials__field { margin-block: .35rem; }
   border: none;
   padding: .4rem 0;
 }
-.model-resources :is(select,input:not([type="checkbox"])) { min-width: 0; width: 100%; }
+.model-resources :is(.searchable-option-input,input:not([type="checkbox"])) { min-width: 0; width: 100%; }
 .model-resources small { overflow-wrap: anywhere; }
 .model-resource-list { max-height: 10rem; overflow: auto; }
 .model-resource-list label { cursor: pointer; overflow-wrap: anywhere; }
