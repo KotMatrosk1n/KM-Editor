@@ -96,6 +96,7 @@ public static class SwShKnownExecutableCompositionVerifier
                 || !NormalizeTrainers(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeObedience(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeYComm(retail, ref normalized, expectedGame, ref recognizedTransformation)
+                || !NormalizeWeatherman(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeGameOptions(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeLegacyGameplaySettings(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeIvScreen(retail, ref normalized, expectedGame, ref recognizedTransformation)
@@ -421,6 +422,15 @@ public static class SwShKnownExecutableCompositionVerifier
     {
         if (!KM.SwSh.YComm.SwShYCommMainPatcher.Read(normalized, expectedGame).Disabled) return true;
         normalized = KM.SwSh.YComm.SwShYCommMainPatcher.Apply(retail, normalized, expectedGame, false);
+        recognizedTransformation = true;
+        return true;
+    }
+
+    private static bool NormalizeWeatherman(byte[] retail, ref byte[] normalized,
+        ProjectGame expectedGame, ref bool recognizedTransformation)
+    {
+        if (!KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Read(normalized, expectedGame).Enabled) return true;
+        normalized = KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Apply(retail, normalized, expectedGame, false);
         recognizedTransformation = true;
         return true;
     }

@@ -10,7 +10,7 @@ internal static class SwShYCommIpsPatcher
         ? "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471" : "A16802625E7826BF83B6F9708E475B912A9AB7DF") + ".ips";
 
     // Remove only complete recognized input records. Retain every independent record verbatim.
-    internal static (bool Disabled, byte[]? Remaining) Read(byte[]? source, ProjectGame game)
+    internal static (bool Disabled, byte[]? Remaining) Read(byte[]? source, ProjectGame game, Action<uint, int>? visit = null)
     {
         if (source is null) return (false, null);
         if (source.Length is < 8 or > 4 * 1024 * 1024) throw new InvalidDataException("The executable patch file is unsupported.");
@@ -39,6 +39,7 @@ internal static class SwShYCommIpsPatcher
                 if (at > source.Length - length) throw new InvalidDataException("The executable patch data is truncated.");
                 at += length;
             }
+            visit?.Invoke(address, length);
             var owned = SwShYCommMainPatcher.Offset(game) + 0x100L;
             if (address < owned + 4 && address + (long)length > owned)
             {

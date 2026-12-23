@@ -145,6 +145,7 @@ const registrations = {
   trainerDynamax: operationScoped('trainerDynamax'),
   marnieBoosts: fixedSchemaSlot('marnieBoosts', 'Wyndon cheering answer outcomes'),
   dynamicGymLeaders: fixedSchemaSlot('dynamicGymLeaders', 'Gym Leader choice'),
+  weatherman: fixedSchemaSlot('weatherman', 'Weatherman'),
   restoreMissingPokemon: intrinsic('restoreMissingPokemon', 'restoration definition ID and species/form identity'),
   shakingTrees: intrinsic('shakingTrees', 'placement member, stored zone ID and tree actor hash'),
   heldItemChance: sourceRevisionBound('heldItemChance', 'personal record, species and form plus exact source revision'),
