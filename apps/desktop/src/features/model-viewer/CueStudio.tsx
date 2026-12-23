@@ -18,13 +18,15 @@ export function CueStudio(props:MotionProps & {
   const {project,viewer,frame:position,studio,options,update,onError}=props;
   const {t}=useLocalization(),tr=(k:string)=>t('workshop.'+k);
   const {sheet,rig}=project, {rate,frames}=rig.clip;
-  const [audio,setAudio]=useState<{file:File;peaks:number[]}>();
+  const [audio,setAudio]=useState<{buffer:AudioBuffer;peaks:number[]}>();
   const pair=studio.mode==='pair';
   const [sceneFrame,setSceneFrame]=useState(0);
   const frame=pair?sceneFrame:position;
   const [offset,setOffset]=useState(0);
   const [selected,setSelected]=useState(-1);
-  const player=useRef<HTMLAudioElement>(null);
+  const context=useRef<AudioContext|null>(null);
+  const pending=useRef<File|null>(null);
+  const player=useRef<{source:AudioBufferSourceNode;start:number;speed:number}|null>(null);
   const shots=sheet.shots??[],effects=sheet.effects??[],fx=effects[selected];
   const pose=cameraPose(shots,frame);
   const shot:Shot=shots.find(k=>k.frame===frame)??(pose
@@ -32,22 +34,43 @@ export function CueStudio(props:MotionProps & {
     :{frame,pitch:8,yaw:0,zoom:1,target:[0,0,0]});
   const record=(patch:Partial<Shot>)=>update({...sheet,shots:[...shots.filter(k=>k.frame!==frame),{...shot,...patch}].sort((a,b)=>a.frame-b.frame)});
   const tune=(patch:Partial<Effect>)=>update({...sheet,effects:effects.map((e,i)=>i===selected?{...e,...patch}:e)});
+  function stopAudio(){
+    const current=player.current;
+    if(!current)return;
+    player.current=null;
+    current.source.stop();
+    current.source.disconnect();
+  }
+  useEffect(()=>()=>{
+    pending.current=null;
+    stopAudio();
+    void context.current?.close();
+    context.current=null;
+  },[]);
+  useEffect(()=>stopAudio,[audio]);
   useEffect(()=>{
-    const el=player.current;if(!el||!audio)return;
-    const url=URL.createObjectURL(audio.file);el.src=url;
-    return ()=>{el.pause();URL.revokeObjectURL(url);};
-  },[audio]);
-  useEffect(()=>{
-    const el=player.current;if(!el||!audio)return;
+    const ctx=context.current;
+    if(!ctx||!audio)return;
     const sync=(frame:number,playing:boolean)=>{
       const time=(frame-offset)/rate;
-      if(time<0||!playing||time>=el.duration){el.pause();return;}
-      el.playbackRate=pair?1:viewer.settings?.speed??1;
-      if(Math.abs(el.currentTime-time)>.09)el.currentTime=time;
-      if(el.paused)void el.play().catch(()=>{});
+      const speed=pair?1:viewer.settings?.speed??1;
+      if(!playing||!(speed>0)||time<0||time>=audio.buffer.duration){stopAudio();return;}
+      const current=player.current;
+      if(current&&current.speed===speed&&Math.abs((ctx.currentTime-current.start)*speed-time)<=.09)return;
+      stopAudio();
+      const source=ctx.createBufferSource();
+      source.buffer=audio.buffer;
+      source.playbackRate.value=speed;
+      source.connect(ctx.destination);
+      if(ctx.state==='suspended')void ctx.resume().catch(()=>{});
+      const now=ctx.currentTime;
+      source.start(now,time);
+      player.current={source,start:now-time/speed,speed};
     };
     if(!pair){sync(viewer.position*rate,viewer.playing);return;}
-    const timer=setInterval(()=>sync((studio.time.current*rate)%frames,studio.playing),40);
+    const tick=()=>sync((studio.time.current*rate)%frames,studio.playing);
+    tick();
+    const timer=setInterval(tick,40);
     return ()=>clearInterval(timer);
   },[audio,viewer.position,viewer.playing,viewer.settings?.speed,offset,rate,frames,pair,studio.time,studio.playing]);
   useEffect(()=>{
@@ -64,9 +87,11 @@ export function CueStudio(props:MotionProps & {
       if(keys.some((k,i)=>k.frame>=frames||k.frame===keys[i-1]?.frame))throw Error();
       update({...sheet,shots:keys});return;
     }
-    const context=new AudioContext();
+    const ctx=(context.current??=new AudioContext());
+    pending.current=file;
     try{
-      const buffer=await context.decodeAudioData(await file.arrayBuffer());
+      const buffer=await ctx.decodeAudioData(await file.arrayBuffer());
+      if(pending.current!==file)return;
       const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
       const peaks=Array.from({length:frames},(_,i)=>{
         let max=0;
@@ -74,12 +99,16 @@ export function CueStudio(props:MotionProps & {
           for(const channel of channels)max=Math.max(max,Math.abs(channel[j]));
         return max;
       });
-      setAudio({file,peaks});
-    }finally{await context.close();}
+      setAudio({buffer,peaks});
+    }catch(error){
+      if(pending.current===file)throw error;
+    }finally{
+      if(pending.current===file)pending.current=null;
+    }
   }
   const input=(camera:boolean)=><label>{camera?t('motion.import'):tr('audio')}
     <input type="file" accept={camera?'.json':'audio/*'} onChange={e=>{
-      const file=e.target.files?.[0];if(camera)e.target.value='';if(file)void read(file,camera).catch(onError);
+      const file=e.target.files?.[0];e.target.value='';if(file)void read(file,camera).catch(onError);
     }}/></label>;
   function go(f:number){
     f=Math.min(frames-1,Math.max(0,Math.round(f)));
@@ -95,7 +124,7 @@ export function CueStudio(props:MotionProps & {
       <output>{t('modelWorkspace.frame')} {frame}</output>
       <input type="range" aria-label={t('modelWorkspace.frame')} min={0} max={frames-1} value={frame} onChange={e=>go(+e.target.value)}/>
     </div>
-    <div className="motion-controls">{input(false)}<audio ref={player}/>
+    <div className="motion-controls">{input(false)}
       {audio&&numeric(t('modelWorkspace.rangeStart'),offset,setOffset,0,frames-1)}
     </div>
     {audio&&<div className="km-wave" onClick={e=>{
