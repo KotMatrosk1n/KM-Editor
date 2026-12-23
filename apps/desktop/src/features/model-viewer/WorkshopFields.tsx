@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { NumberDraftInput } from '../../components/NumberDraftInput';
 import type { XYZ } from './motion';
 export function numeric(label:string, value:number, change:(n:number)=>void, min=-1000000,max=1000000,step=1) {
-  return <label>{label}<input type="number" min={min} max={max} step={step} value={Number(value.toFixed(6))}
-    onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))change(Math.min(max,Math.max(min,step===1?Math.round(n):n)));}}/></label>;
+  return <label>{label}<NumberDraftInput min={min} max={max} step={step} integer={step===1} value={value} onChange={change}/></label>;
 }
 export function coords(label:string, value:XYZ, onChange:(v:XYZ)=>void){
   return <div className="km-coords">{label}{value.map((n,i)=><span key={i}>{numeric('XYZ'[i],n,x=>{

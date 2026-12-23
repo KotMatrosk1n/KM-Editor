@@ -8,7 +8,7 @@ use wgpu::util::DeviceExt;
 
 pub(super) fn material_values(scene: &Scene, index: usize) -> Vec<f32> {
     let primitive = &scene.primitives[index];
-    let mut values = Vec::with_capacity(388);
+    let mut values = Vec::with_capacity(super::animation::MOTION_OFFSET + 16);
     values.extend_from_slice(&primitive.material);
     let ratio = |index: Option<usize>| {
         index
@@ -71,6 +71,15 @@ pub(super) fn material_values(scene: &Scene, index: usize) -> Vec<f32> {
         },
         surface.map(|s| if s.restoration_effect >= 7 { 5.0 + s.restoration_effect as f32 } else if s.restoration_effect == 6 { 11.0 } else if s.restoration_effect == 5 { 10.0 } else if s.restoration_effect > 0 { 4.0 + s.restoration_effect as f32 } else if s.surface_layers { 4.0 } else if s.layer_emission { 3.0 } else { s.effect as f32 }).unwrap_or(0.0),
     ]);
+    debug_assert_eq!(values.len(), super::animation::MOTION_OFFSET);
+    if let Some(motion) = surface.and_then(|s| s.motion.as_ref()) {
+        values.extend_from_slice(&motion.controls);
+        values.extend_from_slice(&motion.uv);
+        values.extend_from_slice(&motion.tint);
+        values.extend_from_slice(&[if motion.displaced { 2.0 } else { 1.0 }, motion.scale, 0.0, 0.0]);
+    } else {
+        values.extend_from_slice(&[0.0; 16]);
+    }
     values
 }
 
@@ -424,7 +433,9 @@ impl Assets {
                     .map(|uv| &uv[vertex * 2..vertex * 2 + 2])
                     .unwrap_or(&source[6..8]);
                 vertex_data.extend_from_slice(secondary);
-                vertex_data.extend_from_slice(appearance.tangent0.as_ref()
+                // The gem tangent and unlit displacement weight use the same
+                // auxiliary vertex attribute in mutually exclusive programs.
+                vertex_data.extend_from_slice(appearance.tangent0.as_ref().or(appearance.color0.as_ref())
                     .map(|t| &t[vertex * 4..vertex * 4 + 4]).unwrap_or(&[0.0; 4]));
             }
             meshes.push(Mesh {

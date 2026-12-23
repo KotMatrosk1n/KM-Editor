@@ -29,8 +29,10 @@ export function ModelPoseControls({ bones, options, onOptions }: {
     <label className="model-compact-row"><input type="checkbox" checked={skeleton} onChange={() => onOptions({ ...options, skeleton: !skeleton, bone })} />{t('modelWorkspace.showBones')}</label>
     <input type="search" aria-label={t('modelWorkspace.findBone')} placeholder={t('modelWorkspace.findBone')} value={query} onChange={e => setQuery(e.target.value)} />
     <div className="model-bones">{bones.map(({ name }, i) => name.toLowerCase().includes(query.trim().toLowerCase()) ?
-      <button type="button" key={i} style={{ paddingInlineStart: 8 + Math.min(depths[i], 14)*10 }} aria-pressed={bone === i} data-localization-ignore="true"
-        onClick={() => onOptions({ ...options, bone: i, skeleton: true })}>{pose.some(([index]) => index === i) ? '● ' : ''}{name}</button> : null)}</div>
+      <button type="button" key={i} aria-pressed={bone === i} data-localization-ignore="true"
+        onClick={() => onOptions({ ...options, bone: i, skeleton: true })}>
+        <span style={{ paddingInlineStart: Math.min(depths[i], 14)*10 }}>{pose.some(([index]) => index === i) ? '● ' : ''}{name}</span>
+      </button> : null)}</div>
     <div className="model-compact-row">
       <strong className="model-flex" data-localization-ignore="true">{bones[bone]?.name}</strong>
       <ModelToolButton icon={RotateCcw} label={t('modelWorkspace.resetBone')} disabled={!pose.some(([i]) => i === bone)}

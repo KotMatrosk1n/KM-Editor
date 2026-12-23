@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { watchPixelRatio } from './watchPixelRatio';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -10,6 +12,7 @@ import { useLocalization } from '../../localization';
 
 export type Pick = { shape: number; part: number; triangle: number[]; point: T.Vector3; uv: T.Vector2; add: boolean; start: boolean; pressure?:number; sample: boolean };
 type Props = {
+  autoFrame?: boolean;
   region?:string; selectRegion:(ids:number[],add:boolean)=>void;
   gizmo?:string; local:boolean; snap:number; transform:(matrix:T.Matrix4)=>void;
   file: MeshFile; shape: number; part: number; mode: string; joint: number; selected: number[];
@@ -41,9 +44,10 @@ function create(canvas: HTMLCanvasElement, uv: boolean, file: MeshFile) {
   const draw = () => renderer.render(scene, camera);
   controls.update(); controls.saveState(); controls.addEventListener('change',draw);
   let framed = false;
-  const observer = new ResizeObserver(() => {
+  const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(2,devicePixelRatio));
     renderer.setSize(w,h,false);
     if (camera instanceof T.PerspectiveCamera) {
       camera.aspect = w/h;
@@ -67,10 +71,12 @@ function create(canvas: HTMLCanvasElement, uv: boolean, file: MeshFile) {
       camera.top = .58 * Math.max(1,h/w); camera.bottom = -camera.top;
     }
     camera.updateProjectionMatrix(); draw();
-  });
+  };
+  const unwatch = watchPixelRatio(resize);
+  const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   return { scene, camera, controls, draw, dispose() {
-    observer.disconnect(); controls.dispose(); dispose(scene); renderer.dispose();
+    unwatch(); observer.disconnect(); controls.dispose(); dispose(scene); renderer.dispose();
   }};
 }
 function dispose(root: T.Object3D) {
@@ -98,6 +104,22 @@ export function MeshViewport(props: Props) {
     catch { setError(true); }
     return () => { runtime.current?.dispose(); runtime.current = null; };
   },[file.id, uv]);
+  const selection = props.autoFrame ? selected.join(',') : '';
+  useEffect(()=>{
+    const view=runtime.current;
+    if(!props.autoFrame||!view||!(view.camera instanceof T.PerspectiveCamera))return;
+    const {camera,controls,draw}=view;
+    const a=file.shapes[shape];
+    const indices=selected.length?selected:a.parts[part].indices;
+    const sphere=bounds(indices.map(i=>a.vertices[i]).filter(Boolean)).getBoundingSphere(new T.Sphere());
+    if(sphere.isEmpty())return;
+    const direction=camera.position.clone().sub(controls.target).normalize();
+    const radius=Math.max(sphere.radius,camera.near*25);
+    const distance=radius*1.1/(Math.sin(camera.fov*Math.PI/360)*Math.min(1,camera.aspect));
+    controls.target.copy(sphere.center);
+    camera.position.copy(sphere.center).addScaledVector(direction,distance);
+    controls.update();draw();
+  },[props.autoFrame,file.id,shape,part,selection,uv]);
   useEffect(() => {
     const view = runtime.current;
     if (!view) return;
@@ -267,7 +289,7 @@ export function MeshViewport(props: Props) {
         props.region==='box'?<rect x={Math.min(first.x,last.x)} y={Math.min(first.y,last.y)} width={Math.abs(last.x-first.x)} height={Math.abs(last.y-first.y)}/>:
         <polygon points={path.map(p=>p.x+','+p.y).join(' ')}/>}
     </svg>}
-    {error && <p role="alert">{t('mesh.gpu')}</p>}
+    {error && <PublishedInlineEditorError domain="workflow.modelViewer" message={t('mesh.gpu')} />}
     <div className="mesh-caption">{t('mesh.' + mode)} &nbsp; / &nbsp; {file.shapes[shape].parts[part].material}</div>
     {mode === 'rigging' && <div className="mesh-heat">0 <i/> 1</div>}
     <button type="button" className="mesh-frame" onClick={() => runtime.current?.controls.reset()}>{t('mesh.center')}</button>

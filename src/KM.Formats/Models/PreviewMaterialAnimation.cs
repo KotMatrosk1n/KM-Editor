@@ -3,10 +3,13 @@ namespace KM.Formats.Models;
 
 public static class PreviewMaterialAnimation
 {
-    public static PreviewClip Read(ModelBuffer data, PreviewClip clip, ICollection<string> warnings, bool highlightAnimation = false)
+    public static PreviewClip Read(ModelBuffer data, PreviewClip clip, ICollection<string> warnings,
+        bool highlightAnimation = false, bool surfaceAnimation = false, PreviewScene? scene = null)
     {
         var visibility = new List<PreviewVisibility>();
         var materials = new List<PreviewMaterialTrack>();
+        var displaced = scene?.Primitives.Where(p => p.Color0 != null && p.Material.Surface?.Motion is { Displaced: true })
+            .Select(p => p.Material.Name).ToHashSet(StringComparer.Ordinal);
         var config = data.Table(data.Root, 0);
         var rate = data.Value(config, 2, (uint)clip.Rate);
         var ratio = rate == 0 ? 1f : clip.Rate / (float)rate;
@@ -48,28 +51,44 @@ public static class PreviewMaterialAnimation
             if (timeline != 0) foreach (var material in data.Tables(timeline, 2, 128))
             {
                 var materialName = data.Text(material, 0) ?? "";
+                var displacement = surfaceAnimation && displaced?.Contains(materialName) == true;
+                PreviewKey[] Curve(int list) => list == 0 ? [] : data.Tables(list, 0, 18000).Select(key =>
+                {
+                    float Scalar(int field) => data.Field(key, field) is var at && at != 0 ? data.Float(at) : 0;
+                    return new PreviewKey(Scalar(0) * ratio, [Scalar(1)]) { ValueOffset = data.Field(key, 1) };
+                }).ToArray();
+                // Native conversions have their own channel mappings and must
+                // keep reporting values their destination cannot represent.
+                foreach (var scalar in data.Tables(material, 1, 256))
+                {
+                    var parameterName = data.Text(scalar, 0) ?? "";
+                    if (!(displacement && parameterName == "DisplacementHeight")
+                        && (!surfaceAnimation || parameterName is not ("EmissionIntensity" or "EmissionIntensityLayer1"
+                            or "EmissionIntensityLayer2" or "EmissionIntensityLayer3" or "EmissionIntensityLayer4")))
+                    {
+                        warnings.Add("materialAnimationUnsupported"); continue;
+                    }
+                    var curve = Curve(data.Table(scalar, 1));
+                    if (parameterName == "DisplacementHeight" && curve.Any(k => k.Value[0] != 0))
+                        warnings.Add("materialEffectApproximate");
+                    materials.Add(new(materialName, parameterName, [curve, [], [], []]));
+                }
                 foreach (var parameter in data.Tables(material, 2, 256))
                 {
                     var parameterName = data.Text(parameter, 0) ?? "";
                     if (parameterName is not ("UVScaleOffset" or "BaseColor" or "BaseColorLayer1" or "BaseColorLayer2" or "BaseColorLayer3" or "BaseColorLayer4")
-                        && !(highlightAnimation && parameterName == "UVScaleOffset1"))
+                        && !(highlightAnimation && parameterName == "UVScaleOffset1")
+                        && !(displacement && parameterName == "UVScaleOffset3")
+                        && !(surfaceAnimation && parameterName is "UVScaleOffsetNormal" or "UVScaleOffset2"
+                            or "EmissionColorLayer1" or "EmissionColorLayer2" or "EmissionColorLayer3" or "EmissionColorLayer4"))
                     {
                         warnings.Add("materialAnimationUnsupported"); continue;
                     }
                     var channels = data.Table(parameter, 1);
                     var result = new PreviewKey[4][];
-                    for (var c = 0; c < 4; c++)
-                    {
-                        var list = data.Table(channels, c);
-                        result[c] = list == 0 ? [] : data.Tables(list, 0, 18000).Select(key =>
-                        {
-                            float Scalar(int field) => data.Field(key, field) is var at && at != 0 ? data.Float(at) : 0;
-                            return new PreviewKey(Scalar(0) * ratio, [Scalar(1)]) { ValueOffset = data.Field(key, 1) };
-                        }).ToArray();
-                    }
+                    for (var c = 0; c < 4; c++) result[c] = Curve(data.Table(channels, c));
                     materials.Add(new(materialName, parameterName, result));
                 }
-                if (data.Tables(material, 1, 256).Length > 0) warnings.Add("materialAnimationUnsupported");
             }
             if (data.Table(track, 6) != 0) warnings.Add("morphUnsupported");
         }

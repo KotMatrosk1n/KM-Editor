@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { TimelinePosition } from './TimelinePosition';
+import { DockHandle, type Desk } from './ModelDesk';
 import { ChevronDown, ChevronUp, Flag, Pause, Play, Repeat, RotateCcw, StepBack, StepForward } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
@@ -8,13 +10,15 @@ import { ModelBookmarks, useModelBookmarks } from './ModelBookmarks';
 import { ModelFrameInput } from './ModelWorkspaceTools';
 import type { useModelViewport } from './useModelViewport';
 
-export function ModelTimeline({ viewer, editing, onAnimation, sheetTarget }: {
+export function ModelTimeline({ viewer, editing, onAnimation, sheetTarget, desk }: {
+  desk?: Desk;
   sheetTarget?: (node: HTMLDivElement | null) => void;
   viewer: ReturnType<typeof useModelViewport>; editing: boolean; onAnimation: (clip: string) => void;
 }) {
   const { t } = useLocalization();
   const { info, playing, playback, position } = viewer;
-  const [expanded, setExpanded] = useState(true);
+  const expanded=desk?.docks.expanded??true;
+  const setExpanded=(expanded:boolean)=>desk?.update({expanded});
   const [markersOpen, setMarkersOpen] = useState(false);
   const clipKey = JSON.stringify([info?.clip, info?.frameRate, info?.frames]);
   const markers = useModelBookmarks<number>(clipKey, editing);
@@ -38,7 +42,8 @@ export function ModelTimeline({ viewer, editing, onAnimation, sheetTarget }: {
     if (playing) await playback('pause');
     await playback('seek', value / info.frameRate);
   };
-  return <section className="model-timeline" aria-label={t('modelViewer.animation')}>
+  return <section className="model-timeline" data-expanded={expanded} aria-label={t('modelViewer.animation')}>
+    {desk && expanded && info.clip && <DockHandle bottom update={desk.update}/>}
     {info.clips.length ? <div className="model-timeline__transport">
       {editing ? <ModelToolButton icon={expanded ? ChevronDown : ChevronUp} label={t('modelViewer.animation')}
         aria-expanded={expanded} aria-controls="model-timeline-track" onClick={() => setExpanded(!expanded)} />
@@ -73,9 +78,11 @@ export function ModelTimeline({ viewer, editing, onAnimation, sheetTarget }: {
       <div className="model-timeline__scrub">
         <input id="model-seek" type="range" min="0" max={info.duration || 1} step="0.01" value={position}
           onChange={event => void playback('seek', Number(event.target.value))} />
-        <div className="model-timeline__ticks">{markers.items.map(({ name, value }) => <button type="button" key={name} title={name} aria-label={name}
-          className="model-timeline__marker" style={{ left: (100 * value / Math.max(last, 1)) + '%' }}
-          disabled={!inRange(value)} onClick={() => void seekFrame(value)} />)}</div>
+        <div className="model-timeline__ticks">{markers.items.map(({ name, value }) =>
+          <TimelinePosition key={name} left={100 * value / Math.max(last, 1) + '%'}>
+            <button type="button" title={name} aria-label={name} className="model-timeline__marker"
+              disabled={!inRange(value)} onClick={() => void seekFrame(value)} />
+          </TimelinePosition>)}</div>
       </div>
       {editing ? <div className="model-timeline__range">
         {['rangeStart', 'rangeEnd'].map((key, i) => <ModelFrameInput key={key} label={t(`modelWorkspace.${key}`)}
@@ -90,7 +97,7 @@ export function ModelTimeline({ viewer, editing, onAnimation, sheetTarget }: {
       <ModelBookmarks key={clipKey} {...markers} label={t('modelWorkspace.markers')} capture={() => frame}
         disabled={!inRange(frame)} available={inRange} apply={seekFrame} describe={String} />
     </div> : null}
-    {editing && expanded && <div ref={sheetTarget} />}
+    {editing && expanded && <div className="desk-sheets" ref={sheetTarget} />}
     {info.warnings.map(warning => <p key={warning} role="status">{t(`modelViewer.warning.${warning}`)}</p>)}
   </section>;
 }

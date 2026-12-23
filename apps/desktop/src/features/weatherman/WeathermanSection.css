@@ -64,7 +64,7 @@
 }
 
 .weatherman-option:has(input:checked) {
-  background: rgb(var(--color-accent-rgb) / 18%);
+  background-color: rgb(var(--color-accent-rgb) / 18%);
   border-color: rgb(var(--color-accent-bright-rgb) / 62%);
 }
 

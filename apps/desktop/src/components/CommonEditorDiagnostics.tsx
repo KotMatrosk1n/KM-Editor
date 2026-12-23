@@ -134,3 +134,24 @@ export function PublishCommonEditorError(props: {
   usePublishCommonEditorError(props);
   return null;
 }
+
+export function PublishedInlineEditorError({
+  as: Tag = 'p', className, code, domain, message
+}: {
+  as?: 'p' | 'small';
+  className?: string;
+  code?: string;
+  domain: string;
+  message: string | null;
+}) {
+  const diagnostics = useMemo<ApiDiagnostic[]>(
+    () => message ? [{ code, domain, message, severity: 'error' }] : [],
+    [code, domain, message]
+  );
+  usePublishCommonEditorDiagnostics(diagnostics);
+  return message ? (
+    <Tag className={className} role="alert">
+      {message}{code ? <> <code>{code}</code></> : null}
+    </Tag>
+  ) : null;
+}

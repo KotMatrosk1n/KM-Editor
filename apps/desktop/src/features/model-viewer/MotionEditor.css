@@ -7,7 +7,7 @@
 .motion-controls, .motion-axes { display: flex; flex-wrap: wrap; align-items: center; gap: .28rem; margin: .25rem 0; }
 .motion-controls > * { min-width: 0; max-width: 100%; }
 .motion-controls strong { flex: 1 1 7rem; }
-.motion-controls :is(select, input[type=text]) { flex: 1 1 6rem; width: 0; }
+.motion-controls > :is(.searchable-option-input, input[type=text]) { flex: 1 1 6rem; width: 0; }
 .motion-controls label, .motion-axes label { display: flex; gap: .25rem; align-items: center; }
 .motion-controls input[type=number] { width: 4.6rem; }
 .motion-controls input[type=range] { width: 6rem; }
@@ -16,8 +16,14 @@
 .motion-axes label:nth-child(2) { color: #82c88a; }
 .motion-axes label:nth-child(3) { color: #8cbbff; }
 .motion-axes input[type=number] { flex: 1; width: 0; min-width: 0; }
-.model-viewer :is(.motion-editor, .motion-controls) :is(button, select, input[type=text], input[type=number]) {
+.model-viewer :is(.motion-editor, .motion-controls) :is(button, input[type=text], input[type=number]):where(:not(.model-timing > button)) {
   min-height: 1.85rem; padding: .18rem .35rem; font-size: .82rem;
+}
+.model-viewer :is(.motion-editor, .motion-controls, .mesh-studio, .desk-bar) .searchable-option-input > input {
+  width: 100%; min-width: 0; padding-right: 2rem; text-overflow: ellipsis;
+}
+.model-viewer :is(.motion-editor, .motion-controls, .mesh-studio, .desk-bar) .searchable-option-input > .searchable-option-toggle {
+  min-height: 0; width: 1.6rem; height: 1.6rem; padding: 0; right: .2rem;
 }
 .model-viewer .motion-controls [aria-pressed=true] {
   border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 15%, var(--color-surface));
@@ -39,7 +45,8 @@
 .motion-grid small { position: absolute; height: 22px; line-height: 22px; inset-inline: 0; pointer-events: none;
   opacity: .75; font-size: .72rem; border-block-end: 1px solid var(--color-border); }
 .model-viewer .motion-grid button[data-key] {
-  position: absolute; padding: 0; border-radius: 2px; background: var(--color-text, #ddd);
+  top: var(--frame-top);
+  position: absolute; padding: 0; border-radius: 2px; background: var(--color-text);
   width: 10px; height: 10px; min-width: 0; min-height: 0; transform: translate(-50%,-50%) rotate(45deg);
   cursor: grab; border: 1px solid var(--color-surface);
 }

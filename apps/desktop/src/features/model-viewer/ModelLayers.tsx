@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { ArrowUp, ArrowDown, Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useLocalization } from '../../localization';
+import { NumberDraftInput } from '../../components/NumberDraftInput';
 import { ModelToolButton } from './ModelToolButton';
 import type { TextureRule } from './modelTextureBridge';
 
@@ -31,8 +32,8 @@ export function ModelLayers({ layers, disabled, onChange }: {
           {layer.image ? <small>PNG</small> : <>
             <input type="color" aria-label={t('modelViewer.texture.from')} value={layer.from} onChange={e => patch({ from: e.target.value })} />
             <input type="color" aria-label={t('modelViewer.texture.to')} value={layer.to} onChange={e => patch({ to: e.target.value })} />
-            <input type="number" min={0} max={100} aria-label={t('modelViewer.texture.tolerance', { value: layer.tolerance })} title={t('modelViewer.texture.tolerance', { value: layer.tolerance })}
-              value={layer.tolerance} onChange={e => patch({ tolerance: Math.max(0, Math.min(100, Math.round(Number(e.target.value)))) })} />
+            <NumberDraftInput integer min={0} max={100} aria-label={t('modelViewer.texture.tolerance', { value: layer.tolerance })} title={t('modelViewer.texture.tolerance', { value: layer.tolerance })}
+              value={layer.tolerance} onChange={tolerance => patch({ tolerance })} />
             {layer.seed != null && <small title={t('modelWorkspace.connected')}>◎</small>}
           </>}
           <input type="range" className="model-flex" aria-label={t('modelWorkspace.opacity')} title={t('modelWorkspace.opacity')} min={0} max={100} value={layer.opacity ?? 100} onChange={e => patch({ opacity: Number(e.target.value) })} />

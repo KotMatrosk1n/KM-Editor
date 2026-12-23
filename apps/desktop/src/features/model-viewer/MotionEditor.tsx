@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { DraftReview } from './ModelDesk';
 import { cancelled, useModelFailure } from './useModelFailure';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { createPortal } from 'react-dom';
@@ -7,7 +9,7 @@ import { useLocalization } from '../../localization';
 import type { ProjectPaths } from '../../bridge/contracts';
 import { useModelDraft, useModelHistory } from './ModelEditHistory';
 import { MotionStudio, useStudioControls, type StudioProps } from './MotionStudio';
-import type { AssetChange } from './modelTextureBridge';
+import type { AssetChange, ModelProperties } from './modelTextureBridge';
 import type { ModelViewOptions, useModelViewport } from './useModelViewport';
 import { assignMotion, bake, blankLayer, type Rig, type Sheet } from './motion';
 import { storage } from './ModelProjects';
@@ -39,6 +41,7 @@ function setLibrary(items: Project[]) {
 
 type Draft = { rig: Rig; sheet: Sheet };
 export type MotionProps = StudioProps & {
+  properties?: ModelProperties|null; revealInspector?:()=>void;
   paths: ProjectPaths; model: string; saved: AssetChange[]; assets?: AssetChange[]; viewer: ReturnType<typeof useModelViewport>;
   active: boolean; options: ModelViewOptions; onOptions: (value: ModelViewOptions) => void;
   disabled: boolean; onStage: (model: string, change: AssetChange | AssetChange[]) => Promise<boolean>;
@@ -96,8 +99,21 @@ export function MotionEditor(props: MotionProps) {
   const invalidMotion = staged === null || savedCompanion === null || prepared.some(entry => entry.error);
   useModelFailure(active && clip && failure || null, t('motion.error'));
   useModelFailure(active && invalidMotion ? 'KM-MODEL-MOTION-VALIDATION-FAILED' : null, t('motion.limit'));
-  if (!active) return null;
-  if (!clip || !rig || staged === null || savedCompanion === null) return <small role="status">{t(!clip ? 'motion.choose' : staged === null || savedCompanion === null ? 'motion.error' : failure ? 'motion.error' : 'modelViewer.loading')}</small>;
+  const review=prepared.length>0 ? <DraftReview label={t('mesh.animation')}>
+    {[...new Set(Object.values(drafts).map(d=>d.rig.id))].map(id=>{
+      const {rig}=Object.values(drafts).find(d=>d.rig.id===id)!;
+      const group=prepared.filter(p=>drafts[p.asset].rig.id===id);
+      return <div key={id} className="desk-change">
+        <strong data-localization-ignore="true">{rig.clip.id}</strong>
+        {group.map(p=><small key={p.asset} data-localization-ignore="true">{p.asset}</small>)}
+        {rig.bindings.length>1 && <small>{t('motion.shared')}</small>}
+        <button type="button" disabled={locked} onClick={()=>edit(old=>Object.fromEntries(
+          Object.entries(old).filter(([,d])=>d.rig.id!==id)),t('motion.discard'),'revert'+id)}>{t('motion.discard')}</button>
+      </div>;
+    })}
+  </DraftReview> : null;
+  if (!active) return review;
+  if (!clip || !rig || staged === null || savedCompanion === null) return <>{review}<small role="status">{t(!clip ? 'motion.choose' : staged === null || savedCompanion === null ? 'motion.error' : failure ? 'motion.error' : 'modelViewer.loading')}</small></>;
   const current = prepared.find(p => p.asset === rig.id);
   const extra = prepared.find(p => p.asset === companion?.id);
   const primary: Sheet = drafts[rig.id]?.sheet ?? staged ?? empty;
@@ -175,8 +191,9 @@ export function MotionEditor(props: MotionProps) {
     {companion && extra && !linkedTiming && <button type="button" disabled={locked || !signalChange} onClick={() => void stage(signalChange)}>{t('motion.stageTracks')}</button>}
     {prepared.some(p => p.asset !== rig.id && p.asset !== companion?.id) && <div className="motion-controls">{prepared.map(p =>
       <button type="button" key={p.asset} onClick={() => props.onAnimation(drafts[p.asset].rig.clip.id)}>{drafts[p.asset].rig.clip.id}</button>)}</div>}
-    {(failure || current?.error || extra?.error) && <p role="alert">{t(current?.error || extra?.error ? 'motion.limit' : 'motion.error')}</p>}
+    {(failure || current?.error || extra?.error) && <PublishedInlineEditorError domain="workflow.modelViewer" message={t(current?.error || extra?.error ? 'motion.limit' : 'motion.error')} />}
     <fieldset disabled={locked}>
+      {review}
       <MotionStudio {...props} controls={controls} rig={rig} sheet={sheet} update={update} disabled={locked} />
       <MotionGround {...props} rig={rig} sheet={sheet} update={update} />
       <MotionWorkshop key={'workshop'+rig.id} studio={controls} {...props} project={project} update={update} library={library} change={current ? change : saved.find(c => c.asset === rig.id)} />

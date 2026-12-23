@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import {
+  CloudRain,
   CloudSun,
   SlidersVertical,
   Activity,
@@ -13,9 +14,11 @@ import {
   Ban,
   Box,
   BrainCircuit,
+  Bug,
   Cable,
   Candy,
   Camera,
+  Captions,
   Cctv,
   ChartNoAxesCombined,
   ClipboardCheck,
@@ -31,8 +34,10 @@ import {
   Download,
   Dumbbell,
   Expand,
+  Film,
   Flag,
   Flower2,
+  Footprints,
   FlaskConical,
   Gauge,
   Gem,
@@ -52,6 +57,7 @@ import {
   Megaphone,
   Signpost,
   MessageSquareOff,
+  Microscope,
   Mountain,
   Music,
   NotebookPen,
@@ -60,10 +66,12 @@ import {
   PackageOpen,
   PackagePlus,
   Bird,
+  Paintbrush,
   Palette,
   Pill,
   Save,
   ScanLine,
+  Scissors,
   Settings,
   Shield,
   ShieldCheck,
@@ -77,6 +85,7 @@ import {
   Store,
   Swords,
   Table2,
+  Target,
   TextCursorInput,
   TicketCheck,
   TreeDeciduous,
@@ -84,6 +93,7 @@ import {
   Radar,
   Tornado,
   Upload,
+  Users,
   UsersRound,
   Waypoints,
   Wrench,
@@ -167,7 +177,7 @@ export const workbenchCapabilityRegistry = [
   workflow({ id: 'starmobiles', label: 'Starmobiles', games: scarletVioletGames,
     icon: Star, description: 'Edit Team Star Starmobile levels and combat stats.' }),
   workflow({ id: 'starBarrage', label: 'Star Barrage', games: scarletVioletGames,
-    icon: Swords, description: 'Edit the Pokémon in Team Star’s original Star Barrages and rematches.' }),
+    icon: Target, description: 'Edit the Pokémon in Team Star’s original Star Barrages and rematches.' }),
   {
     capabilityKinds: ['navigation', 'command'],
     description: 'Configure, validate, and inspect the active project.',
@@ -312,7 +322,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Edit outbreak encounters, counts, selection weights, and duration choices.' }),
   workflow({ id: 'distortions', label: 'Space Time Distortions', games: ['pla'], icon: Tornado,
     description: 'Edit supported distortion encounters, spawn counts, and item selections.' }),
-  workflow({ id: 'weather', label: 'Weather', games: ['pla'], icon: CloudSun,
+  workflow({ id: 'weather', label: 'Weather', games: ['pla'], icon: CloudRain,
     description: 'Edit area weather selection weights with preserved story conditions.' }),
   workflow({ id: 'gameplayRules', label: 'Gameplay Rules', games: ['pla'], icon: SlidersVertical,
     description: 'Edit supported capture factors, friendship changes, and shiny bonuses.' }),
@@ -503,7 +513,7 @@ export const workbenchCapabilityRegistry = [
     label: 'Title Card',
     description: 'Change the lettering in the opening cinematic.',
     games: ['za'],
-    icon: Clapperboard
+    icon: Captions
   }),
   workflow({
     id: 'sideMission70',
@@ -511,7 +521,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Replace the two overworld Pokémon in Side Mission 70.',
     domain: 'workflow.side-mission-70',
     games: ['za'],
-    icon: Clapperboard
+    icon: Footprints
   }),
   workflow({
     id: 'mainMission35',
@@ -519,7 +529,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose field and battle Pokemon separately in Lysandre Labs.',
     domain: 'workflow.main-mission-35',
     games: ['za'],
-    icon: Clapperboard
+    icon: Microscope
   }),
   workflow({
     id: 'sideMission96',
@@ -527,7 +537,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose the three Pokemon in the artist’s victory scene.',
     domain: 'workflow.side-mission-96',
     games: ['za'],
-    icon: Clapperboard
+    icon: Paintbrush
   }),
   workflow({
     id: 'endgameScenes',
@@ -535,7 +545,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose the Mega Pokemon in the scenes before the Ange fight.',
     domain: 'workflow.endgame-scenes',
     games: ['za'],
-    icon: Clapperboard
+    icon: Film
   }),
   workflow({
     id: 'sideMission103',
@@ -543,7 +553,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose the Pokemon in the Furfrou League scenes.',
     domain: 'workflow.side-mission-103',
     games: ['za'],
-    icon: Clapperboard
+    icon: Scissors
   }),
   workflow({
     id: 'sideMission104',
@@ -551,7 +561,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose the three Pokemon in the Bug specialist’s victory scene.',
     domain: 'workflow.side-mission-104',
     games: ['za'],
-    icon: Clapperboard
+    icon: Bug
   }),
   workflow({
     id: 'sideMission111',
@@ -559,7 +569,7 @@ export const workbenchCapabilityRegistry = [
     description: 'Choose the two Pokemon shown beside the trainer before and after battle.',
     domain: 'workflow.side-mission-111',
     games: ['za'],
-    icon: Clapperboard
+    icon: Users
   }),
   workflow({
     description: 'Edit the verified Fairy Gym quiz boost and drop outcomes for every answer.',

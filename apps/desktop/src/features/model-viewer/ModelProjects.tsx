@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useRef, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import { useLocalization } from '../../localization';
@@ -98,7 +100,7 @@ export function ModelProjects({history,scope,source,disabled,dirty}:{
       <h4>{t('mesh.projects')}</h4>
       <div className="mesh-row"><input value={name} maxLength={80} placeholder={t('mesh.saveAs')} onChange={e=>setName(e.target.value)}/>
         <button type="button" disabled={!name.trim()||disabled||!source} onClick={()=>save(name.trim())}>{t('mesh.saveAs')}</button></div>
-      {error&&<p role="alert">{t('mesh.error')}</p>}
+      {error&&<PublishedInlineEditorError domain="workflow.modelViewer" message={t('mesh.error')} />}
       {list.map(e=><div className="mesh-row" key={e.id}><button disabled={disabled||!source} type="button" onClick={()=>void open(e.id)}>
         {e.name||t('mesh.recover')} · {new Date(e.date).toLocaleString()}</button>
         <button type="button" disabled={disabled} onClick={()=>forget(e.id)}
@@ -142,14 +144,16 @@ export function Presets<T>({kind,label,read,apply,disabled=false,canSave=true}:{
     <summary>{label}</summary>
     <div><input aria-label={t('mesh.saveAs')} maxLength={64} placeholder={t('mesh.saveAs')} value={name} onChange={e=>setName(e.target.value)}/>
       <button type="button" disabled={pending||!name.trim()||!canSave} onClick={()=>void run(save)}>{t('mesh.saveAs')}</button></div>
-    {!!items.length&&<><select aria-label={label} value={id} onChange={e=>setId(e.target.value)}>
-      {items.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
+    {!!items.length&&<><CatalogOptionInput site="model-project" label={label}
+      value={id}
+      options={items.map(e => ({ value: e.id, label: e.name }))}
+      onChange={setId} />
       <div><button type="button" disabled={pending||!id} onClick={()=>void run(async()=>{
         const value=await storage<T>(scope+id);
         if(value===undefined)throw Error();
         apply(value);
       })}>{t('mesh.apply')}</button>
       <button type="button" disabled={pending||!id} onClick={()=>void run(remove)}>{t('mesh.forget')}</button></div></>}
-    {failed&&<small role="alert">{t('mesh.error')}</small>}
+    {failed&&<PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('mesh.error')} />}
   </details>;
 }

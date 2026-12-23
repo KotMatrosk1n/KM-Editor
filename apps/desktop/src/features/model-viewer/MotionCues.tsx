@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { ProjectPaths } from '../../bridge/contracts';
@@ -45,7 +47,7 @@ function Sample({ paths, token, sample, frame, playing, markers }: {
   return <div className="motion-controls">
     <button type="button" disabled={!player || failed} onClick={play}>{t('soundStudio.play')} · {sample.name || sample.identifier}</button>
     <button type="button" disabled={!player} onClick={() => player?.stop()}>{t('soundStudio.stop')}</button>
-    {failed && <small role="alert">{t('motion.error')}</small>}
+    {failed && <PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.error')} />}
   </div>;
 }
 
@@ -89,13 +91,14 @@ export function MotionCues({ paths, markers, frame, playing, add }: {
     {sounds && <>
       <div className="motion-controls">
         <input type="search" value={query} aria-label={t('mesh.soundLibrary')} onChange={e=>search(e.target.value)}/>
-        <select aria-label={t('mesh.sound')} value={selected?.id??-1} onChange={e=>select(+e.target.value)}>
-          {matches.map(s=><option key={s.id} value={s.id}>{s.name || s.identifier} · {s.bank}</option>)}
-        </select>
+        <CatalogOptionInput site="motion-sound" label={t('mesh.sound')}
+          value={selected?.id??-1}
+          options={matches.map(s => ({ value: s.id, label: (s.name || s.identifier) + ' · ' + s.bank }))}
+          onChange={choiceValue => select(+choiceValue)} />
         <button type="button" disabled={!selected || markers.length>=1024 || (cues.ids.size>=4&&!cues.ids.has(keyOf(selected)))}
           onClick={()=>add({kind:'sound',frame,name:(selected.name||selected.identifier).slice(0,128),sound:keyOf(selected)})}>+ {frame}</button>
       </div>
-      {cues.ids.size > cues.found.size && <small role="alert">{t('motion.unbound')}</small>}
+      {cues.ids.size > cues.found.size && <PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.unbound')} />}
       {preview.map(sample=><Sample key={sample.id} {...{paths:scope,token,sample,frame,playing,markers}}/>)}
     </>}
   </>;

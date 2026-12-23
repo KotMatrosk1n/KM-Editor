@@ -7,15 +7,41 @@ public static class SwShPreviewAnimation
         IReadOnlySet<string>? fireMaterials = null, IReadOnlySet<string>? emissionMaterials = null, IReadOnlySet<string>? layerEmissionMaterials = null,
         IReadOnlySet<string>? surfaceLayerMaterials = null, IReadOnlySet<string>? mapEmissionMaterials = null,
         IReadOnlyDictionary<string, int>? restorationMaterials = null, IReadOnlySet<string>? baseEmissionMaterials = null,
-        IReadOnlySet<string>? separateBaseMaterials = null)
+        IReadOnlySet<string>? separateBaseMaterials = null, ModelBuffer? model = null, PreviewScene? scene = null)
     {
         var visibility = ReadVisibility(data, clip.Frames);
         var materials = new List<PreviewMaterialTrack>();
         var materialRoot = data.Table(data.Root, 2);
+        var targets = model?.Tables(model.Root, 6, 256).ToDictionary(m => model.Text(m, 0) ?? "", StringComparer.Ordinal);
+        var surfaces = scene?.Primitives.Select(p => p.Material).DistinctBy(m => m.Name)
+            .ToDictionary(m => m.Name, m => m.Surface, StringComparer.Ordinal);
         if (materialRoot != 0)
             foreach (var material in data.Tables(materialRoot, 0, 128))
             {
                 var name = data.Text(material, 0) ?? throw new InvalidDataException("Material animation target is missing.");
+                // Shared clips may address materials only present on a different form.
+                if (targets != null && !targets.ContainsKey(name)) continue;
+                var defaults = model == null ? null : new SwShMaterialDefaults(model, targets![name]);
+                var surface = surfaces?.GetValueOrDefault(name);
+                void ReadOverride(int track, int slot)
+                {
+                    if (defaults?.Matches(data, track, slot) == true) return;
+                    var parameter = data.Text(track, 0) ?? "";
+                    var texture = PreviewMaterialMotion.OverrideSlot(slot, parameter);
+                    if (texture < 0 || surface?.Motion is not { Displaced: false } || surface.Textures[texture] < 0)
+                    {
+                        warnings.Add("materialAnimationUnsupported");
+                        return;
+                    }
+                    var keys = Keys(data, track, 1, slot == 3 ? 3 : 1, slot == 1, clip.Frames);
+                    if (parameter == "LightTblIndex" && keys[0].Any(k => k.Value[0] is < 0 or > 15 || k.Value[0] != MathF.Truncate(k.Value[0])))
+                    {
+                        warnings.Add("materialAnimationUnsupported");
+                        return;
+                    }
+                    materials.Add(new(name, parameter, slot == 3 ? [keys[0], keys[1], keys[2], []] : [keys[0], [], [], []]));
+                    warnings.Add("materialEffectApproximate");
+                }
                 var fire = fireMaterials?.Contains(name) == true;
                 var restoration = restorationMaterials?.GetValueOrDefault(name) ?? 0;
                 var effects = new Dictionary<string, PreviewKey[][]>(StringComparer.Ordinal);
@@ -57,7 +83,7 @@ public static class SwShPreviewAnimation
                         materials.Add(new(name, $"FireValue{slot}", [color[0], color[1], color[2], []]));
                         continue;
                     }
-                    if (data.Text(vector, 0) != "ConstantColor0") { warnings.Add("materialAnimationUnsupported"); continue; }
+                    if (data.Text(vector, 0) != "ConstantColor0") { ReadOverride(vector, 3); continue; }
                     var channels = Keys(data, vector, 1, 3, false, clip.Frames);
                     materials.Add(new(name, "BaseColor", [channels[0], channels[1], channels[2], []]));
                 }
@@ -70,6 +96,11 @@ public static class SwShPreviewAnimation
                     if (data.Text(scalar, 0) == "ConstantAlpha")
                     {
                         materials.Add(new(name, "SurfaceAlpha", [Keys(data, scalar, 1, 1, false, clip.Frames)[0], [], [], []]));
+                        continue;
+                    }
+                    if (model != null && data.Text(scalar, 0) == "Layer1OverLerpValue")
+                    {
+                        materials.Add(new(name, "Layer1OverLerpValue", [Keys(data, scalar, 1, 1, false, clip.Frames)[0], [], [], []]));
                         continue;
                     }
                     if (!fire && restoration == 0 && data.Text(scalar, 0) == "ConstantColorVal")
@@ -101,6 +132,8 @@ public static class SwShPreviewAnimation
                     if (fire)
                     {
                         var scalarName = data.Text(scalar, 0) ?? "";
+                        if (scalarName is "screenW" or "ScreenH" && (surface?.Effect != 1 || surface.Textures[5] < 0))
+                        { ReadOverride(scalar, 2); continue; }
                         var value = SwShPreviewFire.ScalarSlot(scalarName);
                         var transform = SwShPreviewFire.UvChannel(scalarName);
                         var target = value.Slot >= 0 ? $"FireValue{value.Slot}" : transform.Parameter;
@@ -128,7 +161,7 @@ public static class SwShPreviewAnimation
                         "Layer1BaseV" => 11,
                         _ => -1
                     };
-                    if (channel < 0) { warnings.Add("materialAnimationUnsupported"); continue; }
+                    if (channel < 0) { ReadOverride(scalar, 2); continue; }
                     (channel < 4 ? uv : channel < 8 ? underlayUv : origins)[channel % 4] = Keys(data, scalar, 1, 1, false, clip.Frames)[0];
                 }
                 if (layeredEmission.Any(channel => channel.Length > 0)) materials.Add(new(name, "LayerEmission", layeredEmission));
@@ -136,8 +169,7 @@ public static class SwShPreviewAnimation
                 if (underlayUv.Any(channel => channel.Length > 0)) materials.Add(new(name, surfaceLayerMaterials?.Contains(name) == true ? "MaskUV" : "UnderlayUV", underlayUv));
                 if (origins.Any(channel => channel.Length > 0)) materials.Add(new(name, "UvOrigins", origins));
                 foreach (var (parameter, channels) in effects) materials.Add(new(name, parameter, channels));
-                if (data.Tables(material, 1, 256).Length > 0)
-                    warnings.Add("materialAnimationUnsupported");
+                foreach (var toggle in data.Tables(material, 1, 256)) ReadOverride(toggle, 1);
             }
         return clip with { Visibility = visibility, Materials = materials.ToArray() };
     }

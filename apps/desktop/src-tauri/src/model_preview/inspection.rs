@@ -10,7 +10,39 @@ pub struct Inspection {
     pub textures: Vec<[u32; 2]>,
     pub texture_bytes: u64,
 }
+fn posed_vertex(v: &[f32], matrices: &[Mat4]) -> Vec3 {
+    let point = Vec3::new(v[0], v[1], v[2]);
+    if v[12..16].iter().sum::<f32>() <= 0.0 {
+        return point;
+    }
+    (0..4)
+        .map(|i| matrices[v[8 + i] as usize].transform_point3(point) * v[12 + i])
+        .sum()
+}
+
 impl Inspection {
+    // Multiple parts can share a vertex buffer. Only frame referenced vertices.
+    pub fn part_bounds(
+        &self,
+        index: usize,
+        rig: &Rig,
+        frame: f32,
+        pose: &[(usize, [f32; 3])],
+    ) -> Option<(Vec3, f32)> {
+        let part = self.geometry.get(index)?;
+        let matrices: Vec<_> = rig.posed(frame, pose).0.iter().map(Mat4::from_cols_array).collect();
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = Vec3::splat(f32::NEG_INFINITY);
+        for &i in &part.indices {
+            let point = posed_vertex(&part.vertices[i as usize * 16..], &matrices);
+            min = min.min(point);
+            max = max.max(point);
+        }
+        let center = (min + max) * 0.5;
+        let radius = max.distance(center);
+        (center.is_finite() && radius.is_finite() && radius > 0.0).then_some((center, radius))
+    }
+
     pub fn take(scene: &mut Scene) -> Self {
         Self {
             geometry: std::mem::take(&mut scene.primitives),
@@ -78,15 +110,7 @@ impl Inspection {
             let points: Vec<Vec3> = p
                 .vertices
                 .chunks_exact(16)
-                .map(|v| {
-                    let point = Vec3::new(v[0], v[1], v[2]);
-                    if v[12..16].iter().sum::<f32>() <= 0.0 {
-                        return point;
-                    }
-                    (0..4)
-                        .map(|i| matrices[v[8 + i] as usize].transform_point3(point) * v[12 + i])
-                        .sum()
-                })
+                .map(|v| posed_vertex(v, &matrices))
                 .collect();
             for triangle in p.indices.chunks_exact(3) {
                 if let Some(distance) = ray_triangle(

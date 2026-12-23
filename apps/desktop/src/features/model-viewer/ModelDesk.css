@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+/* The native child window must have a clear, unobscured rectangle. */
+.model-viewer--editing {
+  --desk-unit: 1.9rem;
+  --desk-gap: .25rem;
+  --desk-fill: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --desk-panel: clamp(min(19rem, 42%), var(--inspector-width, min(27%, 30rem)), 46%);
+}
+.model-viewer--editing[data-density=comfortable] { --desk-unit: 2.35rem; --desk-gap: .5rem; }
+.model-viewer--editing [hidden]:is(#model-inspector,.mesh-panel,.model-timeline__track,.mesh-studio,.model-workspace__actions) {display:none}
+.model-viewer.model-viewer--editing > .model-viewer__header {
+  padding:var(--desk-gap) .5rem; flex-wrap:nowrap; min-width:0; gap:var(--desk-gap);
+}
+.model-viewer.model-viewer--editing .model-viewer__heading { min-width:0; flex:0 1 auto; order:0; }
+.model-viewer--editing .model-workspace__actions:not(:empty) {flex:0 1 auto; order:1; min-width:0;}
+.model-viewer--editing .model-workspace__actions .model-viewer__toolbar {
+  flex-wrap:nowrap; overflow:auto; justify-content:flex-start; gap:.15rem; scrollbar-width:thin;
+}
+.model-viewer--editing .mesh-projects > div {position:fixed;right:.5rem;top:calc(var(--desk-unit) + var(--desk-gap) * 2 + .4rem)}
+.model-viewer--editing :is(.model-workspace__close, .model-tool, .model-workspace__actions button, .desk-modes button) {
+  min-height:var(--desk-unit); border-radius:.3rem; padding:.22rem .38rem; font-size:.8rem; white-space:nowrap;
+}
+.model-viewer--editing .model-tool { min-width:var(--desk-unit); }
+.desk-bar,.desk-groups,.desk-modes,.desk-filter,.desk-rail {display:flex;align-items:center;gap:2px;}
+.desk-bar {
+  flex:none; border-bottom:1px solid var(--color-border); background:var(--color-surface);
+  padding:var(--desk-gap) .4rem; overflow:auto; scrollbar-width:thin; max-width:100%;
+}
+.desk-groups { margin-right:auto; }
+.desk-modes { margin:0 .35rem; padding:0 .35rem; border-inline:1px solid var(--color-border); }
+.desk-modes button { background:transparent;border-color:transparent; }
+.desk-bar :is(button[aria-pressed=true],button:hover),.tree-item button:is([aria-pressed=true],:hover) {
+  background:var(--desk-fill);color:var(--color-text);border-color:var(--color-border);
+}
+.desk-bar .desk-groups [aria-pressed=true] {box-shadow:inset 0 -2px var(--color-accent);font-weight:650}
+.desk-bar [data-dirty]::after {content:'';width:.4rem;height:.4rem;border-radius:50%;background:var(--color-accent);position:absolute;top:0;right:0}
+.model-viewer--editing .desk-bar .mesh-mode {display:none;flex:1;min-width:3rem;max-width:none}
+.model-viewer--editing .desk-bar .mesh-mode > input {min-height:var(--desk-unit)}
+.desk-side { flex:0 0 clamp(min(13rem,26vw),var(--tree-width,16rem),min(38vw,28rem));min-width:0;min-height:0;position:relative }
+.desk-scroll {position:absolute;inset:0 8px 0 0;overflow:auto;overscroll-behavior:contain;padding:.5rem;overflow-wrap:anywhere;scrollbar-width:thin;}
+.desk-scroll :is(h3,h4) {margin:.15rem 0 .4rem;font-size:.86rem}
+.desk-scroll h4 {padding-top:.6rem;border-top:1px solid var(--color-border)}
+.desk-root {display:block;margin-bottom:.35rem;color:var(--color-text-muted)}
+.desk-vertical,.desk-horizontal {touch-action:none;z-index:2;box-sizing:border-box;}
+.desk-vertical {position:absolute;inset:0 0 0 auto;width:8px;border-right:1px solid var(--color-border);cursor:col-resize}
+.desk-horizontal {position:sticky;top:0;height:8px;cursor:row-resize;background:var(--color-surface)}
+.desk-horizontal::before {content:'';display:block;height:3px;width:3rem;margin:auto;border-radius:2px;background:var(--color-border)}
+:is(.desk-horizontal,.desk-vertical):is(:hover,:active,:focus-visible) {background:var(--color-accent)}
+.desk-filter {position:sticky;top:-.5rem;z-index:1;background:var(--color-surface);padding:var(--desk-gap) 0}
+.desk-filter input {flex:1;width:0;min-width:0}
+.desk-side :is(input,button), .desk-gallery button,.desk-rail button {
+  min-height:var(--desk-unit);font-size:.8rem;border-radius:.25rem;padding:.25rem .35rem;
+}
+.tree-group > button,.tree-item button {text-align:left;background:transparent;border:1px solid transparent;white-space:normal;overflow-wrap:anywhere}
+.tree-group > button {font-weight:650;width:100%;border-top:1px solid var(--color-border)}
+.tree-group > button:disabled {opacity:1}
+.tree-group > div {max-height:36vh;overflow:auto;position:relative;scrollbar-width:thin}
+.tree-item {display:flex;align-items:center}
+.tree-item > button:last-child {flex:1;min-width:0;padding-inline-start:.35rem}
+.tree-item > button:last-child > span {display:block}
+.tree-item small,.desk-change small {display:block;color:var(--color-text-muted);font-size:.74rem}
+.desk-change {margin:.4rem 0;padding:var(--desk-gap);background:var(--desk-fill);display:flex;flex-wrap:wrap;gap:var(--desk-gap);align-items:center}
+.desk-change > :is(strong,small) {width:100%}
+.desk-change button {white-space:normal;overflow-wrap:anywhere}
+.desk-gallery > div {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,5.3rem),1fr));gap:var(--desk-gap);max-height:32vh;overflow:auto}
+.desk-gallery button {display:grid;justify-items:center;gap:4px;min-width:0;align-content:start}
+.desk-gallery canvas {width:100%;height:4.2rem;object-fit:contain}
+.desk-gallery span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.desk-gallery button[aria-pressed=true] {border-color:var(--color-accent);background:var(--desk-fill)}
+.model-viewer .model-materials__vector .desk-drag {min-height:1.2rem;cursor:ew-resize;touch-action:none;background:none;border:none;padding:0;font-size:.75rem;user-select:none}
+.model-viewer .model-materials__vector .desk-drag:hover {background:var(--desk-fill)}
+.model-viewer--editing .mesh-studio:not([hidden]) {
+  flex:1; width:auto;grid-template-columns:auto minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto; gap:0;
+}
+.model-viewer--editing .mesh-studio[data-inspector=true]:not([hidden]) {grid-template-columns:auto minmax(0,1fr) 8px var(--desk-panel)}
+.mesh-studio .mesh-view {grid-area:2 / 2}
+.mesh-studio .mesh-panel {grid-area:2 / 4;gap:calc(var(--desk-gap) + .12rem); padding:.5rem;overflow-wrap:anywhere;scrollbar-width:thin;}
+.mesh-studio .model-inspector-divider {grid-area:2 / 3}
+.mesh-studio .mesh-toolbar {grid-area:1 / 1 / 2 / -1;flex-wrap:wrap;max-height:18vh;scrollbar-width:thin}
+.mesh-toolbar > :not(.mesh-space,.searchable-option-input) {flex:none;white-space:nowrap;}
+.mesh-studio .mesh-footer {grid-area:3 / 1 / 4 / -1;max-height:8vh;white-space:nowrap;scrollbar-width:thin}
+.desk-rail {grid-area:2 / 1;flex-direction:column;align-items:stretch;overflow:auto;scrollbar-width:thin;padding:var(--desk-gap)}
+.model-viewer--editing .mesh-panel :is(button,.mesh-input) {white-space:normal;min-width:0;overflow-wrap:anywhere}
+.model-viewer--editing .mesh-panel :is(button:not(.searchable-option-toggle),.searchable-option-input > input) {min-height:var(--desk-unit)}
+.model-viewer--editing .model-timeline[data-expanded=true]:has(.desk-horizontal) {
+  height:var(--tracks-height,auto);max-height:40vh;min-height:min(5rem,16vh);padding-top:0;scrollbar-width:thin;
+}
+.desk-sheets {display:flex;flex-direction:column;min-width:0}
+.desk-sheets > * {min-width:0}
+.model-viewer--editing[data-focus=true] :is(.model-workspace__top,.model-workspace__statistics,.model-timeline,.mesh-toolbar,.mesh-footer,.desk-rail) {display:none}
+.model-viewer--editing[data-focus=true] .desk-bar {justify-content:flex-end}
+@container model-workspace (max-width: 96rem) {
+  .desk-groups .model-tool > span,.desk-bar > [aria-pressed] span {display:none}
+}
+@container model-workspace (max-width: 67rem) {
+  .desk-modes,.desk-groups,.model-workspace__close > span,.model-viewer--editing .model-viewer__heading h2 {display:none}
+  .model-viewer--editing .desk-bar .mesh-mode {display:block}
+}
+@container model-workspace (max-width: 52rem) {
+  .model-viewer--editing .model-viewer__heading {max-width:24vw}
+  .model-viewer--editing .model-workspace__actions {max-width:50vw}
+  .model-viewer--editing .model-workspace__actions .model-viewer__toolbar button {
+    flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.15;
+  }
+}
+@media (max-height: 600px) {
+  .model-viewer--editing .model-workspace__top {max-height:16vh}
+  .model-viewer--editing .model-timeline[data-expanded] {max-height:24vh}
+  .model-viewer--editing .model-timeline[data-expanded=true]:has(.desk-horizontal) {max-height:25vh}
+  .model-viewer--editing .mesh-footer {display:none}
+}
+@media (max-width: 600px) and (max-height: 600px) {
+  .model-viewer--editing .model-viewer__stage[data-inspector=true] {
+    grid-template-rows: auto minmax(0,1fr) auto auto minmax(0,.55fr);
+  }
+}
+@media (max-width: 600px) {
+  .model-viewer--editing .mesh-studio[data-inspector=true]:not([hidden]) {grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,3fr) minmax(0,2fr)}
+  .mesh-studio .mesh-panel {grid-area:3 / 1 / 4 / -1}
+  .mesh-studio .model-inspector-divider {display:none}
+  .model-viewer--editing .mesh-footer {display:none}
+}
+
+.desk-lanes {order:-1;padding:4px 0;font-size:.75rem}
+.desk-lanes small {color:var(--color-text-muted);font-weight:650;margin:.2rem 0;display:block}
+.desk-lane {display:grid;grid-template-columns:min(28%,10rem) minmax(0,1fr);align-items:center;gap:5px}
+.desk-lane > :first-child {text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.model-viewer .desk-lane button {padding:0 .25rem;border:none;font-size:inherit;min-height:1.3rem;background:transparent;min-width:0}
+.model-viewer .desk-lane > button:hover {background:var(--desk-fill)}
+.desk-lane > input {width:100%;margin:0;min-height:1.25rem}
+.desk-lane > div {position:relative;overflow:hidden;height:1.2rem;cursor:crosshair;background:repeating-linear-gradient(to right,var(--color-border) 0 1px,transparent 1px 10%),#8881}
+.desk-lane svg {width:100%;height:100%;color:#69bdab;pointer-events:none}
+.model-viewer .desk-lane > div button {position:absolute;top:20%;width:var(--frame-width);background:var(--particle-color, #82afdf);height:60%;padding:0;min-width:5px;min-height:0;cursor:pointer;border-radius:2px}
+.model-viewer .desk-lane button[data-span=false] {width:.5rem;height:.5rem;transform:rotate(45deg);background:#e8bb65}
+.desk-lane > div button:is(:hover,:focus-visible) {outline:1px solid var(--color-text);z-index:1}
+.desk-lane i {pointer-events:none;position:absolute;top:0;bottom:0;width:2px;background:#f27665}

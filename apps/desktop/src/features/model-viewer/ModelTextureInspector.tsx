@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectPaths } from '../../bridge/contracts';
 import { LoadingProgress } from '../../components/LoadingProgress';
@@ -93,7 +94,7 @@ export function ModelTextureInspector({ paths, model, texture, changes, original
       }} onPointerCancel={() => { drag.current = null; }}
       onKeyDown={event => { if (event.key.startsWith('Arrow') || '+-='.includes(event.key)) autoFit.current = false; if (event.key === '0') fit(); if (event.key === '+' || event.key === '=') setZoom(z => Math.min(32,z*1.2)); if (event.key === '-') setZoom(z => Math.max(.02,z/1.2));
         if (event.key.startsWith('Arrow')) { event.preventDefault(); setPan(p => ({ x: p.x + (event.key === 'ArrowRight' ? 20 : event.key === 'ArrowLeft' ? -20 : 0), y: p.y + (event.key === 'ArrowDown' ? 20 : event.key === 'ArrowUp' ? -20 : 0) })); } }}>
-      {error ? <p role="alert">{t('modelViewer.texture.error')}</p> : null}
+      {error ? <PublishedInlineEditorError domain="workflow.modelTextures" message={t('modelViewer.texture.error')} /> : null}
       <div className="model-texture-inspector__image" style={{ width: texture.width, height: texture.height, transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
         <canvas key={texture.id} ref={canvas} hidden={!pixels} width={texture.width} height={texture.height} />
         {showUv && pixels ? <TextureOverlay uv={uv} /> : null}

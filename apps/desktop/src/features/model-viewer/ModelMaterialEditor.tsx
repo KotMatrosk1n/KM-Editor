@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { useRef } from 'react';
+import { DraftReview } from './ModelDesk';
 import { Presets } from './ModelProjects';
 import { ModelToolButton } from './ModelToolButton';
 import { Copy, ListFilter, Pin, PinOff } from 'lucide-react';
@@ -21,6 +24,7 @@ type Props = {
   paths: ProjectPaths; model: string; session: EditSession | null; disabled: boolean;
   onDirtyChange: (dirty: boolean) => void; onPreview: (changes: AssetChange[]) => void;
   onStage: (model: string, change: AssetChange | null, restore?: boolean) => Promise<boolean>;
+  request?: {id:string};
   selectedMaterial?: string;
   selectionRevision?: number;
   onSelectMaterial: (material: string) => void;
@@ -37,7 +41,7 @@ function linearChannel(v: number) {
   return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
 }
 
-export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyChange, onPreview, onStage, selectedMaterial, selectionRevision, onSelectMaterial, actionsTarget, actionsVisible = true }: Props) {
+export function ModelMaterialEditor({ request, paths, model, session, disabled, onDirtyChange, onPreview, onStage, selectedMaterial, selectionRevision, onSelectMaterial, actionsTarget, actionsVisible = true }: Props) {
   const { t } = useLocalization();
   const [properties, setProperties] = useState<ModelProperties | null>(null);
   const [pinned, setPinned] = useState(new Set<string>());
@@ -59,6 +63,7 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
     const match = properties?.materials.find(a => a.fields.some(f => f.material === selectedMaterial));
     if (match) { setSelection(`${match.id}|${selectedMaterial}`); setSearch(''); }
   }, [selectedMaterial, selectionRevision, properties]);
+  useEffect(()=>{if(request){ setSelection(request.id); setSearch(''); }},[request]);
   const staged = useMemo(() => stagedAssetChanges(session, model), [session, model]);
   const asset = properties?.materials.find(a => selection.startsWith(a.id + '|'));
   const material = asset ? selection.slice(asset.id.length + 1) : '';
@@ -156,9 +161,23 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
     <button type="button" disabled={locked || !dirty} onClick={() => editDrafts({}, t('modelViewer.texture.discard'), 'discard-materials')}>{t('modelViewer.texture.discard')}</button>
   </div>;
   return <section className="model-materials" aria-labelledby="model-materials-title" aria-busy={busy || !properties}>
+    {dirty && <DraftReview label={t('modelWorkspace.materials')}>
+      {properties?.materials.flatMap(a=>a.fields.flatMap(field=>{
+        const id=key(a.id,field), draft=drafts[id];
+        if(!draft) return [];
+        const before=baseline(a.id,field);
+        return <div className="desk-change" key={id}>
+          <strong data-localization-ignore="true">{field.material} · {field.name}</strong>
+          <small data-localization-ignore="true">{before.text??before.values.join(', ')} → {draft.text??draft.values.join(', ')}</small>
+          <button type="button" disabled={locked} onClick={()=>editDrafts(old=>{
+            const next={...old};delete next[id];return next;
+          },t('modelWorkspace.resetProperty'),'revert'+id)}>{t('desk.revert')}</button>
+        </div>;
+      }))}
+    </DraftReview>}
     <h3 className="model-sr" id="model-materials-title">{t('modelEditor.materials')}</h3>
     <details className="model-workspace__help"><summary>{t('modelWorkspace.help')}</summary><p>{t('modelEditor.materialHelp')}</p><p>{t('modelEditor.studioPreview')}</p><p>{t('modelEditor.colorHelp')}</p></details>
-    {error ? <p role="alert">{t('modelEditor.error')}</p> : null}
+    {error ? <PublishedInlineEditorError domain="workflow.modelViewer" message={t('modelEditor.error')} /> : null}
     {!properties && !error ? <LoadingProgress className="is-compact" operationKey={model} label={t('modelViewer.loading')} /> : null}
     {busy ? <LoadingProgress className="is-compact" label={t('modelEditor.stageMaterial')} /> : null}
     {properties ? <>
@@ -226,7 +245,10 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
                   {field.kind === 'vector' && field.name.toLowerCase().includes('color') ? <ViewerColorPicker id={`material-color-${field.key}`} label={field.name}
                     color={'#' + value.values.slice(0, 3).map(v => displayChannel(Number(v)).toString(16).padStart(2, '0')).join('')}
                     onChange={color => edit(field, { values: [...[1, 3, 5].map(i => String(linearChannel(parseInt(color.slice(i, i + 2), 16) / 255))), ...value.values.slice(3)], text: null }, 'rgb')} /> : null}
-                  <div className="model-materials__vector">{value.values.map((v, index) => <label key={index} data-localization-ignore="true">{value.values.length > 1 ? (field.name.toLowerCase().includes('color') ? 'RGBA' : 'XYZW')[index] : null}
+                  <div className="model-materials__vector">{value.values.map((v, index) => <label key={index} data-localization-ignore="true">
+                    {field.editable && <ValueDrag value={v} integer={field.kind==='int'} disabled={locked || selectedRestore}
+                      onChange={next=>edit(field,{values:value.values.map((old,at)=>at===index?next:old),text:null},index)}/>}
+                    {value.values.length > 1 ? (field.name.toLowerCase().includes('color') ? 'RGBA' : 'XYZW')[index] : null}
                     <input type="number" step={field.kind === 'int' ? '1' : 'any'} aria-label={`${field.name} ${index + 1}`} value={v} onChange={event => edit(field,
                       { values: value.values.map((old, at) => at === index ? event.target.value : old), text: null }, index)} />
                   </label>)}</div>
@@ -239,11 +261,34 @@ export function ModelMaterialEditor({ paths, model, session, disabled, onDirtyCh
           })}
         </details>)}
       </fieldset>
-      {invalid ? <p role="alert">{t(tooMany ? 'modelWorkspace.materialLimit' : 'modelEditor.invalid')}</p> : null}
+      {invalid ? <PublishedInlineEditorError domain="workflow.modelViewer" message={t(tooMany ? 'modelWorkspace.materialLimit' : 'modelEditor.invalid')} /> : null}
       {actionsVisible ? actionsTarget ? createPortal(actions, actionsTarget) : actionsTarget === undefined ? actions : null : null}
       <details><summary>{t('modelEditor.assets', { count: properties.assets.length })}</summary>
         <ul className="model-materials__assets">{properties.assets.map(a => <li key={a.id} data-localization-ignore="true" title={a.id}>{a.id.split('/').at(-1)} ({a.size.toLocaleString()} B)</li>)}</ul>
       </details>
     </> : null}
   </section>;
+}
+
+function ValueDrag({value,integer,disabled,onChange}:{value:string;integer:boolean;disabled:boolean;onChange:(value:string)=>void}) {
+  const {t}=useLocalization();
+  const drag=useRef<{x:number;value:number}|undefined>(undefined);
+  const label=t('desk.drag');
+  return <button type="button" className="desk-drag" title={label} aria-label={label}
+    disabled={disabled||!value.trim()||!Number.isFinite(+value)}
+    onPointerDown={e=>{
+      if(e.button!==0 || !e.isPrimary)return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current={x:e.clientX,value:+value};
+    }}
+    onPointerMove={e=>{
+      if(!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId))return;
+      const delta=(e.clientX-drag.current.x)*(integer?.2:e.shiftKey?.001:.01);
+      onChange(String(Number((drag.current.value+delta).toFixed(integer?0:5))));
+    }}
+    onLostPointerCapture={()=>{drag.current=undefined;}}
+    onKeyDown={e=>{
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+      e.preventDefault(); onChange(String(Number((+value+(e.key==='ArrowLeft'?-1:1)*(integer?1:e.shiftKey?.001:.01)).toFixed(5))));
+    }}>↔</button>;
 }

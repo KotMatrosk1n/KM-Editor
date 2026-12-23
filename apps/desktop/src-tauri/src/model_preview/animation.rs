@@ -63,6 +63,8 @@ pub struct MeshInfo {
     #[serde(default)]
     pub tangent0: Option<Vec<f32>>,
     #[serde(default)]
+    pub color0: Option<Vec<f32>>,
+    #[serde(default)]
     pub mask_uv: Option<[f32; 4]>,
     #[serde(default)]
     pub highlight: Option<usize>,
@@ -87,6 +89,8 @@ pub struct MeshInfo {
 }
 #[derive(Deserialize)]
 pub struct SurfaceInfo {
+    #[serde(default)]
+    pub motion: Option<MaterialMotion>,
     pub values: Vec<[f32; 4]>,
     pub textures: Vec<i32>,
     pub wraps: Vec<[f32; 4]>,
@@ -108,6 +112,37 @@ pub struct SurfaceInfo {
     pub gem_probe_texture: Option<usize>,
     #[serde(default, rename = "restorationValues")]
     pub restoration_values: Vec<[f32; 4]>,
+}
+#[derive(Deserialize)]
+pub struct MaterialMotion {
+    pub displaced: bool,
+    pub scale: f32,
+    pub controls: [f32; 4],
+    pub uv: [f32; 4],
+    pub tint: [f32; 4],
+}
+
+// The motion uniforms follow the common material and restoration blocks.
+pub(super) const MOTION_OFFSET: usize = 388;
+impl MaterialMotion {
+    fn channel(&self, name: &str) -> Option<(usize, usize)> {
+        let (offset, width) = match (self.displaced, name) {
+            (true, "DisplacementHeight") | (false, "LightTblIndex") => (0, 1),
+            (false, "RimMaskEnable") => (1, 1),
+            (false, "EffectTexRotate") => (2, 1),
+            (false, "EffectVal") => (3, 1),
+            (true, "UVScaleOffset3") => (4, 4),
+            (false, "EffectTexScaleU") => (4, 1),
+            (false, "EffectTexScaleV") => (5, 1),
+            (false, "EffectTexTranslateU") => (6, 1),
+            (false, "EffectTexTranslateV") => (7, 1),
+            (false, "EffectColor01") => (8, 3),
+            (false, "EffectColPower") => (11, 1),
+            (false, "ScaleUV") => (13, 1),
+            _ => return None,
+        };
+        Some((MOTION_OFFSET + offset, width))
+    }
 }
 fn all_channels() -> [f32; 4] {
     [1.0; 4]
@@ -177,6 +212,21 @@ impl Rig {
                 .iter()
                 .filter(|track| track.material == self.meshes[index].material)
             {
+                if let Some((offset, width)) = self.meshes[index].surface.as_ref()
+                    .and_then(|s| s.motion.as_ref()).and_then(|m| m.channel(&track.parameter))
+                {
+                    let Some(target) = values.get_mut(offset..offset + width) else { continue };
+                    for (value, keys) in target.iter_mut().zip(&track.channels) {
+                        if matches!(track.parameter.as_str(), "EffectVal" | "RimMaskEnable") {
+                            // Boolean channels hold the previous state between keys.
+                            let i = keys.partition_point(|k| k.frame <= frame).saturating_sub(1);
+                            if let Some(v) = keys.get(i).and_then(|k| k.value.first()) { *value = *v; }
+                        } else if let Some(v) = scalar(keys, frame) {
+                            *value = v;
+                        }
+                    }
+                    continue;
+                }
                 if track.parameter == "BaseColorGain" {
                     if let Some(gain) = track.channels.first().and_then(|keys| scalar(keys, frame)) {
                         let color = self.meshes[index].surface.as_ref().map(|s| s.constant_color_base.as_slice()).unwrap_or(&[]);
@@ -202,9 +252,12 @@ impl Rig {
                     "BaseColorLayer4" => 16,
                     "UVScaleOffset" => 20,
                     "UVScaleOffset1" if values.len() >= 44 => 40,
+                    "UVScaleOffsetNormal" if values.len() >= 104 => 100,
+                    "UVScaleOffset2" if values.len() >= 220 => 216,
                     "UnderlayUV" if values.len() >= 60 => 48,
                     "MaskUV" if values.len() >= 36 => 32,
                     "SurfaceAlpha" if values.len() >= 204 => 200,
+                    "Layer1OverLerpValue" if values.len() >= 204 => 201,
                     "LayerEmission" if values.len() >= 120 && self.meshes[index].surface.as_ref().is_some_and(|s| s.layer_emission) => 116,
                     "EmissionIntensityLayer1" if values.len() >= 120 => 116,
                     "EmissionIntensityLayer2" if values.len() >= 120 => 117,
@@ -222,7 +275,7 @@ impl Rig {
                         if slot >= count || values.len() < start + (slot + 1) * 4 { continue; }
                         start + slot * 4
                     }
-                    "EmissionGain" if values.len() >= 74 => 70,
+                    "EmissionGain" | "EmissionIntensity" if values.len() >= 74 => 70,
                     "EmissionScale" if values.len() >= 91 => 87,
                     parameter if self.meshes[index].surface.as_ref().is_some_and(|s| s.effect > 0)
                         && parameter.starts_with("FireValue") => {
@@ -232,7 +285,14 @@ impl Rig {
                     }
                     _ => continue,
                 };
-                for (channel, keys) in track.channels.iter().enumerate() {
+                // Scalar tracks share a row with other, independently animated properties.
+                let width = match track.parameter.as_str() {
+                    "SurfaceAlpha" | "Layer1OverLerpValue" | "EmissionGain" | "EmissionIntensity"
+                    | "EmissionScale" | "EmissionIntensityLayer1" | "EmissionIntensityLayer2"
+                    | "EmissionIntensityLayer3" | "EmissionIntensityLayer4" => 1,
+                    _ => 4,
+                };
+                for (channel, keys) in track.channels.iter().take(width).enumerate() {
                     if let Some(value) = scalar(keys, frame) {
                         values[offset + channel] = value;
                         if offset == 20

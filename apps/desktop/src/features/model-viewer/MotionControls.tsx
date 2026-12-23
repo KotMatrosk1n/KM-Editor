@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { Quaternion } from 'three';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,7 +9,7 @@ import { MotionSheet } from './MotionSheet';
 import { degrees, bake, editableBone, blankLayer, curve, evaluator, keyId, loopErrors, mirror, modes, paths, upsert,
   type Key, type Layer, type Path, type Rig, type Sheet, type XYZ } from './motion';
 import { offset, pin } from './motionRig';
-import { MotionNumber } from './MotionNumber';
+import { NumberDraftInput } from '../../components/NumberDraftInput';
 import { MotionTracks } from './MotionTracks';
 
 export function MotionControls({ rig, sheet, update, preview, timeline, disabled, options, onOptions, viewer, paths: projectPaths,
@@ -153,9 +154,10 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
   return <>
     {motionSheet}
     <div className="motion-controls">
-      <select aria-label={t('modelWorkspace.findBone')} value={bone} onChange={e => { setBone(+e.target.value); select([]); }}>
-        {targets.map(i => <option key={i} value={i}>{rig.bones[i].name}{rig.clip.tracks.some(track=>track.bone===i)?'':' +'}</option>)}
-      </select>
+      <CatalogOptionInput site="motion-bone" label={t('modelWorkspace.findBone')}
+        value={bone}
+        options={targets.map(value => ({ value, label: rig.bones[value].name + (rig.clip.tracks.some(track => track.bone === value) ? '' : ' +') }))}
+        onChange={choiceValue => { setBone(+choiceValue); select([]); }} />
       <label><input type="checkbox" checked={!!options.skeleton} onChange={e => onOptions({ ...options, skeleton: e.target.checked, bone })} />{t('modelWorkspace.showBones')}</label>
     </div>
     <label className="motion-controls">{t('motion.onion')}
@@ -166,20 +168,23 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
     <div className="motion-controls">{paths.map(p => <button key={p} type="button" aria-pressed={path === p}
       title={['R','G','S'][paths.indexOf(p)]} onClick={() => { setPath(p); select([]); }}>{t('motion.' + p)}</button>)}</div>
     <div className="motion-axes" key={id}>
-      {value.map((v, i) => <label key={i}>{'XYZ'[i]}<MotionNumber step={path === 'rotation' ? 1 : .01}
+      {value.map((v, i) => <label key={i}>{'XYZ'[i]}<NumberDraftInput min={-1000000} max={1000000} step={path === 'rotation' ? 1 : .01}
         inputRef={node => { axes.current[i] = node; }} value={v} onChange={number => changeValue(i, number)} /></label>)}
     </div>
     <div className="motion-controls">
       <button type="button" title="I" aria-pressed={!!current} onClick={() => insert()}>{t('motion.key')} · {frame}</button>
       <label><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />{t('motion.auto')}</label>
-      <select aria-label={t('motion.curve')} value={picked[0]?.mode ?? current?.mode ?? mode} onChange={e => {
-        const interpolation = e.target.value as Key['mode']; setMode(interpolation);
+      <CatalogOptionInput site="motion-interpolation" label={t('motion.curve')}
+        value={picked[0]?.mode ?? current?.mode ?? mode}
+        options={modes.map(value => ({ value, label: t('motion.' + value) }))}
+        onChange={choiceValue => {
+        const interpolation = choiceValue as Key['mode']; setMode(interpolation);
         if (picked.length || current) revise({ keys: layer.keys.map(k => (picked.length ? chosen.has(keyId(k)) : k === current) ? { ...k, mode: interpolation } : k) });
-      }}>{modes.map(m => <option key={m} value={m}>{t('motion.' + m)}</option>)}</select>
+      }} />
     </div>
     {picked[0]?.mode === 'bezier' && <div className="motion-controls">{(['in','out'] as const).map(side =>
-      <label key={side}>{t('motion.' + side)}<input type="number" step={.1} value={picked[0][side] ?? (side === 'in' ? 1 : 0)}
-        onChange={e => { const v = +e.target.value; revise({ keys: layer.keys.map(k => chosen.has(keyId(k)) ? { ...k, [side]: v } : k) }, id + side); }} /></label>)}</div>}
+      <label key={side}>{t('motion.' + side)}<NumberDraftInput step={.1} value={picked[0][side] ?? (side === 'in' ? 1 : 0)}
+        onChange={v => revise({ keys: layer.keys.map(k => chosen.has(keyId(k)) ? { ...k, [side]: v } : k) }, id + side)} /></label>)}</div>}
     <small role={trying ? 'status' : undefined}>{t(trying ? 'motion.trial' : 'motion.offsets')}</small>
     {!!options.pose?.length && <button type="button" onClick={() => {
       const keys = (options.pose ?? []).filter(([i]) => targets.includes(i)).map(([i, v]) => ({ bone: rig.bones[i].name, frame, mode, value: v, path: 'rotation' as const }));
@@ -187,8 +192,8 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
     }}>{t('motion.pose')}</button>}
     <details><summary>{t('mesh.sourceKeys')} · {sourceKeys.length||source.length}</summary>
       <div className="motion-controls">
-        {absolute.map((n,i)=><label key={i}>{'XYZ'[i]}<input type="number" step={path==='rotation'?1:.01}
-          value={+n.toFixed(5)} onChange={e=>setOriginal(i,e.target.valueAsNumber)}/></label>)}
+        {absolute.map((n,i)=><label key={i}>{'XYZ'[i]}<NumberDraftInput step={path==='rotation'?1:.01}
+          value={+n.toFixed(5)} onChange={v=>setOriginal(i,v)}/></label>)}
         <button type="button" disabled={!sourceKeys.length} onClick={()=>update({...sheet,original:sheet.original?.filter(k=>k.path!==path||k.bone!==name)})}>{t('mesh.reset')}</button>
       </div>
       <div className="motion-controls">
@@ -197,9 +202,8 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
       </div>
       <fieldset className="motion-controls">
         {(['frames','rate'] as const).map(k=><label key={k}>{k==='frames'?t('mesh.frames'):'FPS'}
-          <input type="number" min={1} disabled={k==='frames'&&!retime} max={k==='frames'?18000:240} value={timing[k]} onChange={e=>{
-            if(e.target.validity.valid&&e.target.value)update({...sheet,timing:{frames:timing.frames,rate:timing.rate,loop:timing.loop,[k]:+e.target.value}});
-          }}/></label>)}
+          <NumberDraftInput integer min={1} disabled={k==='frames'&&!retime} max={k==='frames'?18000:240} value={timing[k]}
+            onChange={v=>update({...sheet,timing:{frames:timing.frames,rate:timing.rate,loop:timing.loop,[k]:v}})}/></label>)}
         <label><input type="checkbox" checked={timing.loop} onChange={e=>update({...sheet,timing:{frames:timing.frames,rate:timing.rate,loop:e.target.checked}})}/>{t('modelViewer.loop')}</label>
         <button type="button" disabled={!sheet.timing} onClick={()=>update({...sheet,timing:undefined})}>{t('mesh.reset')}</button>
       </fieldset>
@@ -211,15 +215,16 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
       <div className="motion-controls">
         <button type="button" onClick={() => select(channel.map(keyId))}>{t('motion.channel')}</button>
         {['duplicate','mirror','reverse','delete'].map(op => <button type="button" key={op} disabled={!picked.length} onClick={() => editSelection(op)}>{t('motion.' + op)}</button>)}
-        <input type="number" min={.01} max={100} step={.1} aria-label={t('motion.retime')} value={factor} onChange={e => setFactor(+e.target.value)} />
+        <NumberDraftInput min={.01} max={100} step={.1} aria-label={t('motion.retime')} value={factor} onChange={setFactor} />
         <button type="button" disabled={picked.length < 2 || factor <= 0} onClick={() => editSelection('retime')}>{t('motion.retime')}</button>
       </div>
     </details>
     <details><summary>{t('motion.layer')} · {layer.name}</summary>
       <div className="motion-controls">
-        <select aria-label={t('motion.layer')} value={index} onChange={e => { setLevel(+e.target.value); select([]); }}>
-          {sheet.layers.map((l, i) => <option key={i} value={i}>{l.name} ({l.keys.length})</option>)}
-        </select>
+        <CatalogOptionInput site="motion-layer" label={t('motion.layer')}
+          value={index}
+          options={sheet.layers.map((l, value) => ({ value, label: l.name + ' (' + l.keys.length + ')' }))}
+          onChange={choiceValue => { setLevel(+choiceValue); select([]); }} />
         <button type="button" disabled={sheet.layers.length >= 64} onClick={() => append(blankLayer(t('motion.layer') + ' ' + (sheet.layers.length + 1)))}>+ {t('motion.layer')}</button>
         <button type="button" disabled={sheet.layers.length === 1} onClick={() => { update({ ...sheet, layers: sheet.layers.filter((_, i) => i !== index) }); select([]); }}>{t('modelWorkspace.deleteLayer')}</button>
         <input aria-label={t('motion.layer')} value={layer.name} maxLength={64} onChange={e => revise({ name: e.target.value }, 'name' + index)} />
@@ -232,11 +237,11 @@ export function MotionControls({ rig, sheet, update, preview, timeline, disabled
       <button type="button" disabled={!last || layer.muted || layer.weight !== 1 || index !== sheet.layers.length - 1} onClick={closeLoop}>{t('motion.close')}</button>
     </details>
     <details><summary>{t('motion.pin')}</summary><div className="motion-controls">
-      <select aria-label={t('motion.follow')} value={follow} onChange={e => setFollow(+e.target.value)}>
-        <option value={-1}>{t('motion.world')}</option>
-        {rig.bones.map((b, i) => <option key={i} value={i}>{b.name}</option>)}
-      </select>
-      <label>{t('modelWorkspace.rangeEnd')}<input type="number" min={frame} max={last} value={end} onChange={e => setEnd(+e.target.value)} /></label>
+      <CatalogOptionInput site="motion-follow" label={t('motion.follow')}
+        value={follow}
+        options={[{ value: -1, label: t('motion.world') }, ...rig.bones.map((b, value) => ({ value, label: b.name }))]}
+        onChange={choiceValue => setFollow(+choiceValue)} />
+      <label>{t('modelWorkspace.rangeEnd')}<NumberDraftInput integer min={frame} max={last} value={end} onChange={setEnd} /></label>
       <button type="button" disabled={end < frame || end > last || sheet.layers.length >= 64} onClick={() => {
         solve({ tip: bone, start: frame, end, follow: follow < 0 ? undefined : follow });
       }}>{t('motion.pin')} · {frame}</button>

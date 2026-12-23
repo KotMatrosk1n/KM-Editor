@@ -144,6 +144,8 @@ public sealed class SwShPreviewReader(Func<string, byte[]> read)
                 || SwShPreviewLayerEmission.UsesProgram(data, material, KM.Formats.SV.SvSwShSourceBase.MatteMirrorProgramName))
                 maskUv = new Vector4(2, 1, 0, 0);
             surface = SwShPreviewRestorationMaterial.Read(data, material, surface, restorationEffect);
+            if (restorationEffect != 0 || surfaceLayers || layerEmission || mapEmission || baseEmission)
+                surface = surface with { Motion = null };
             if (restorationEffect is 3 or 4) origins = Vector4.Zero;
             if (fire != 0)
             {
@@ -165,6 +167,9 @@ public sealed class SwShPreviewReader(Func<string, byte[]> read)
                 else if (role == "EmissionMaskTex" && layerEmission) role = "Col0ColChangeTex";
                 else if (role == "EmissionMaskTex" && emission) role = "EmissionMap";
                 var surfaceSlot = PreviewSurface.TextureSlot(role ?? "");
+                if (surface.Motion != null && PreviewMaterialMotion.PackedSlot(role) is var packedSlot && packedSlot >= 0)
+                    surfaceSlot = packedSlot;
+                if (fire == 1 && data.Text(binding, 0) == "MaskTex") surfaceSlot = 5;
                 if (role is not ("Col0Tex" or "LyCol0Tex" or "Col0ColChangeTex") && surfaceSlot < 0 && !probe) continue;
                 // An identity color change does not consume its placeholder mask.
                 if (restorationEffect != 10 && fire == 0 && !layerEmission && !surfaceLayers && role == "Col0ColChangeTex" && layers.Take(3).All(layer => layer == Vector4.One)) continue;

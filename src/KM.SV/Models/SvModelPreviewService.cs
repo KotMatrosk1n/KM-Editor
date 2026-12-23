@@ -129,7 +129,7 @@ public sealed class SvModelPreviewService
         else if (chosen is not null) warnings.Add("animationUnsupported");
         if (clip is not null && chosen?.Material is { } material && source.Exists(project, material))
         {
-            try { clip = PreviewMaterialAnimation.Read(new(Read(material)), clip, warnings); }
+            try { clip = PreviewMaterialAnimation.Read(new(Read(material)), clip, warnings, highlightAnimation: true, surfaceAnimation: true, scene: scene); }
             catch (IOException) { warnings.Add("materialAnimationUnsupported"); }
         }
         else if (clip is not null && chosen?.Material is not null) warnings.Add("materialAnimationUnsupported");

@@ -20,6 +20,7 @@ public sealed record PreviewSurface(float[][] Values, int[] Textures, float[][] 
     public float[] ConstantColorBase { get; init; } = [];
     public int Effect { get; init; }
     public int EffectLink { get; init; }
+    public PreviewMaterialMotion? Motion { get; init; }
     public const int ValueCount = 41;
     public const int TextureCount = 12;
     private static readonly string[][] Scalars =
@@ -127,7 +128,23 @@ public sealed record PreviewSurface(float[][] Values, int[] Textures, float[][] 
         }
         else values[39] = C("BaseColorLayer6", [1, 1, 1, 1]);
         values[39][3] = packed ? 1 : 0;
+        PreviewMaterialMotion? motion = null;
+        if (packed && PreviewMaterialMotion.Packed(data, material))
+        {
+            var switches = data.Tables(material, 12, 256).ToDictionary(p => data.Text(p, 0) ?? "",
+                p => data.Field(p, 1) is var at && at != 0 ? data.U8(at) : 0, StringComparer.Ordinal);
+            var tint = C("EffectColor01", [1, 1, 1, 1]);
+            motion = new(false,
+                [S("LightTblIndex", 0), switches.GetValueOrDefault("RimMaskEnable"), S("EffectTexRotate", 0), switches.GetValueOrDefault("EffectVal")],
+                [S("EffectTexScaleU", 1), S("EffectTexScaleV", 1), S("EffectTexTranslateU", 0), S("EffectTexTranslateV", 0)],
+                [tint[0], tint[1], tint[2], S("EffectColPower", 1)], S("ScaleUV", 1));
+        }
+        else if (!packed && PreviewMaterialMotion.DisplacementUv(data, material) is var selector && selector >= 0)
+        {
+            values[1][2] = S("EmissionIntensity", 1);
+            motion = new(true, [S("DisplacementHeight", 0), selector, 0, 0], C("UVScaleOffset3", [1, 1, 0, 0]), [0, 0, 0, 0]);
+        }
         return new(values, Enumerable.Repeat(-1, TextureCount).ToArray(), Enumerable.Range(0, TextureCount).Select(_ => new float[4]).ToArray())
-        { ConstantColorBase = packed ? constantColorBase : [] };
+        { ConstantColorBase = packed ? constantColorBase : [], Motion = motion };
     }
 }

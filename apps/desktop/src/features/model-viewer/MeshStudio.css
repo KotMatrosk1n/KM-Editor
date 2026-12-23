@@ -23,7 +23,7 @@
 .mesh-toolbar { border-bottom:1px solid var(--color-border); }
 .mesh-toolbar i {height:1.2rem;border-left:1px solid var(--color-border)}
 .mesh-space {flex:1}
-.mesh-studio :is(button,select,input,.mesh-input),.model-viewer--editing .mesh-mode {
+.mesh-studio :is(button,input,.mesh-input),.model-viewer--editing .mesh-mode > input {
   min-height:1.8rem;
   padding-block:.22rem;
   border-radius:4px;
@@ -34,7 +34,7 @@
   gap:.32rem; padding-inline:.52rem; white-space:nowrap;
 }
 .mesh-studio button[aria-pressed="true"] {border-color:#c8913c;background:#b5782029;color:var(--color-text)}
-.mesh-studio .mesh-toolbar select {width:auto;max-width:25%;min-width:4rem}
+.mesh-studio .mesh-toolbar .searchable-option-input {width:10rem;max-width:25%;min-width:4rem}
 .mesh-view {position:relative; min-width:0; min-height:0; overflow:hidden; background:radial-gradient(ellipse at 50% 35%,#404a56,#262c34 78%);}
 .mesh-view canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .mesh-caption,.mesh-frame,.mesh-heat { position:absolute;top:.75rem;right:.75rem; }
@@ -48,8 +48,9 @@
 .mesh-panel h3 svg:last-child {margin-left:auto}
 .mesh-panel h4,.mesh-panel summary {font-size:.82rem;border-top:1px solid var(--color-border);padding:.6rem 0 .1rem;margin-top:.25rem}
 .mesh-panel label {justify-content:space-between}
-.mesh-panel select {max-width:100%}
-.mesh-panel label :is(input,select) {width:52%;min-width:0}
+.mesh-panel :is(.catalog-field,.mesh-pairs > div) {display:flex;align-items:center;justify-content:space-between;gap:.3rem}
+.mesh-panel label input,.mesh-panel :is(.catalog-field,.mesh-pairs > div) > .searchable-option-input {width:52%;min-width:0}
+.mesh-panel .catalog-field > label {min-width:0;overflow-wrap:anywhere}
 .mesh-panel label input[type="range"]{flex:1}
 .mesh-panel label output {min-width:2rem;text-align:right;font-variant-numeric:tabular-nums}
 .mesh-panel :is(p,.mesh-numbers),.mesh-footer {font-size:.75rem;color:var(--color-text-muted);line-height:1.5;overflow-wrap:anywhere}
@@ -57,9 +58,9 @@
 .mesh-panel .mesh-warning,.mesh-panel p[role="status"] {color:#ebb752}
 .mesh-panel details[open]>* {margin-bottom:.45rem}
 .mesh-pairs {max-height:14rem;overflow:auto}
-.mesh-pairs label {margin:.2rem 0;font-size:.76rem}
-.mesh-pairs label span {flex:1;min-width:0;overflow-wrap:anywhere}
-.mesh-pairs button {width:52%}
+.mesh-pairs > div {margin:.2rem 0;font-size:.76rem}
+.mesh-pairs > div > span {flex:1;min-width:0;overflow-wrap:anywhere}
+.mesh-pairs > div > button {width:52%}
 .mesh-panel .mesh-row {flex-wrap:wrap;gap:.25rem}
 .mesh-panel .mesh-row>* {flex:1 0 auto;min-width:2.25rem;max-width:100%}
 .mesh-panel :is(button,.mesh-input) {white-space:normal;overflow-wrap:anywhere}
@@ -91,4 +92,4 @@
 
 .model-viewer .mesh-presets > div { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0; }
 .model-viewer .mesh-presets input { flex:1; min-width:6em; width:0; }
-.model-viewer .mesh-presets select { width:100%; min-width:0; }
+.model-viewer .mesh-presets .searchable-option-input { width:100%; min-width:0; }

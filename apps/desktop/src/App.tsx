@@ -415,6 +415,7 @@ import {
   CommonEditorDiagnosticsPublishingScope,
   CommonEditorDiagnosticsProvider,
   PublishCommonEditorError,
+  PublishedInlineEditorError,
   usePublishCommonEditorError,
   usePublishCommonEditorDiagnostics
 } from './components/CommonEditorDiagnostics';
@@ -23436,29 +23437,6 @@ function BusyActionContent({
   );
 }
 
-function PublishedInlineEditorError({
-  domain,
-  message
-}: {
-  domain: string;
-  message: string | null;
-}) {
-  const diagnostics = useMemo<ApiDiagnostic[]>(
-    () =>
-      message
-        ? [{ domain, message, severity: 'error' }]
-        : [],
-    [domain, message]
-  );
-  usePublishCommonEditorDiagnostics(diagnostics);
-
-  return message ? (
-    <p className="editable-field-error" role="alert">
-      {message}
-    </p>
-  ) : null;
-}
-
 /**
  * Keeps locally rendered draft validation visible in the shared bottom
  * diagnostics. Draft fields deliberately remain editable while these errors
@@ -24872,6 +24850,7 @@ function SelectedItemPanel({
         />
       ) : null}
       <PublishedInlineEditorError
+        className="editable-field-error"
         domain="workflow.items"
         message={itemSourceMutationError}
       />
@@ -28206,6 +28185,7 @@ function SelectedPokemonPanel({
       ) : null}
 
         <PublishedInlineEditorError
+          className="editable-field-error"
           domain="workflow.pokemon"
           message={pokemonSourceMutationError}
         />
@@ -29239,10 +29219,10 @@ function MovesSection({
   );
   const selectedMove = useMemo(
     () =>
-      (filtering ? filteredMoves : moves).find((candidate) => candidate.moveId === selectedMoveId) ??
+      moves.find((candidate) => candidate.moveId === selectedMoveId) ??
       filteredMoves[0] ??
       null,
-    [filteredMoves, filtering, moves, selectedMoveId]
+    [filteredMoves, moves, selectedMoveId]
   );
   const canEditMoves = workflow?.summary.availability === 'available';
   const [flagRequest, setFlagRequest] = useState<{ sectionId: string }>();
@@ -30875,6 +30855,7 @@ function SelectedMovePanel({
           }
         />
         <PublishedInlineEditorError
+          className="editable-field-error"
           domain="workflow.moves"
           message={moveSourceMutationError}
         />
@@ -31833,6 +31814,7 @@ function SelectedTextPanel({
       </div>
 
       <PublishedInlineEditorError
+        className="editable-field-error"
         domain="workflow.text"
         message={textSourceMutationError}
       />
@@ -34000,6 +33982,7 @@ function SelectedTrainerPanel({
       >
       <EditorWorkspaceHeader>
         <PublishedInlineEditorError
+          className="editable-field-error"
         domain="workflow.trainers"
         message={trainerSourceMutationError}
       />
@@ -53891,16 +53874,14 @@ function SelectedPlacementPanel({
                 return;
               }
 
-              const didSave = await onUpdatePlacementObjectFields(
-                placedObject.objectId,
-                placementDraftSummary.changedFields.map((change) => ({
-                  field: change.field,
-                  value: change.value
-                }))
-              );
+              // Only submitted fields can be cleared. Compare the original text
+              // because the update payload may normalize a value before staging.
+              const changes = placementDraftSummary.changedFields.map(({ field, value }) => ({ field, value }));
+              const submittedDraft = Object.fromEntries(changes.map(({ field }) => [field, drafts[field]]));
+              const didSave = await onUpdatePlacementObjectFields(placedObject.objectId, changes);
               if (didSave) {
                 setDraftsByObjectId((currentDrafts) =>
-                  updateSparseFieldDraftRecordAfterStage(currentDrafts, placedObject.objectId, drafts)
+                  updateSparseFieldDraftRecordAfterStage(currentDrafts, placedObject.objectId, submittedDraft)
                 );
               }
             }}

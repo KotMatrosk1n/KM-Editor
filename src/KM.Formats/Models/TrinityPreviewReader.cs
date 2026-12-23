@@ -152,6 +152,7 @@ public sealed class TrinityPreviewReader(Func<string, byte[]> read, bool topOrig
             {
                 var role = data.Text(entry, 0);
                 var surfaceSlot = PreviewSurface.TextureSlot(role ?? "");
+                if (surface.Motion is { Displaced: true } && role == "DisplacementMap") surfaceSlot = 7;
                 if (role is not ("BaseColorMap" or "LayerMaskMap" or "HighlightMaskMap") && surfaceSlot < 0) continue;
                 var slot = checked((int)data.Value(entry, 2));
                 if (samplers.Length > 0 && slot >= samplers.Length) { warnings.Add("textureUnavailable"); continue; }
@@ -175,6 +176,7 @@ public sealed class TrinityPreviewReader(Func<string, byte[]> read, bool topOrig
                 if (surfaceSlot >= 0) surface.Textures[surfaceSlot] = textureIndex;
                 else if (role == "BaseColorMap") texture = textureIndex; else if (role == "LayerMaskMap") mask = textureIndex; else highlight = textureIndex;
             }
+            if (surface.Motion is { Displaced: true } && surface.Textures[7] < 0) surface = surface with { Motion = null };
             if (!materials.TryAdd(name, new(name, texture, mask, color, layers, uv, data.Text(material, 15) ?? "Opaque")
             {
                 Wrap = wrap,
@@ -289,6 +291,18 @@ public sealed class TrinityPreviewReader(Func<string, byte[]> read, bool topOrig
                 if (indices[n] >= count) throw new InvalidDataException("Triangle refers to a missing vertex.");
             }
             if (!materials.TryGetValue(Required(metadata.Text(part, 3)), out var material)) throw new InvalidDataException("Mesh material is missing.");
+            if (material.Surface?.Motion is { Displaced: true } motion)
+            {
+                if (motion.Controls[1] == 1 && secondary == null)
+                {
+                    // A missing second UV set cannot be replaced by the base coordinates.
+                    warnings.Add("materialUvUnsupported");
+                    var slots = material.Surface.Textures.ToArray();
+                    slots[7] = -1;
+                    material = material with { Surface = material.Surface with { Motion = null, Textures = slots } };
+                }
+                else if (motion.Controls[0] != 0 && colors != null) warnings.Add("materialEffectApproximate");
+            }
             yield return new PreviewPrimitive(output, indices, material, metadata.Text(shape, 0) ?? "")
                 { SecondaryUv = secondary, Color0 = colors, Tangent0 = tangents0, Tangent1 = tangents1 };
         }

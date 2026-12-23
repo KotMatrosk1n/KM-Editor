@@ -4,6 +4,7 @@ import { ListFilter, RotateCcw, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
 import { useModalDialog } from '../../components/useModalDialog';
 import { useLocalization } from '../../localization';
 import {
@@ -144,7 +145,7 @@ function MoveFilterDialog({ mode, rows, searchResults, filters, onApply, onClose
                 onChange={event => setDraft({ ...draft, [field]: event.target.value })} />;
             })}
           </div>)}
-          {invalid.length > 0 && <p className="editable-field-error" role="alert">{t('moves.filter.invalid')}</p>}
+          {invalid.length > 0 && <PublishedInlineEditorError className="editable-field-error" domain="workflow.moves" message={t('moves.filter.invalid')} />}
         </div>
       </div>
       <div className="move-filter-summary">

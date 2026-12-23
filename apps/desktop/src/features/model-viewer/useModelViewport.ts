@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { watchPixelRatio } from './watchPixelRatio';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -71,6 +72,8 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
     let sending = false;
     let pending = false;
     let ready = false;
+    // Use the same physical pixel limit as the desktop preview, including on ultrawide displays.
+    const pixels = (size: number) => Math.min(8192, Math.max(0, Math.round(size * window.devicePixelRatio)));
     const bounds = () => {
       const rect = viewport.current?.getBoundingClientRect();
       const ratio = window.devicePixelRatio;
@@ -82,7 +85,7 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
         if (/auto|scroll|hidden|clip/.test(style.overflowY)) { top = Math.max(top, area.top + parent.clientTop); bottom = Math.min(bottom, area.top + parent.clientTop + parent.clientHeight); }
         if (parent.classList.contains('model-viewer--editing')) break;
       }
-      const unobstructed = !coveredRef.current && !Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="listbox"], dialog[open], .sidebar-overlay-open'))
+      const unobstructed = !coveredRef.current && !Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="listbox"], dialog[open], .sidebar-overlay-open, .mesh-projects[open] > div'))
         .some(element => {
           if (element.contains(viewport.current) || element.closest('[hidden], [inert]')) return false;
           const style = getComputedStyle(element), area = element.getBoundingClientRect();
@@ -91,10 +94,10 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
         });
       return {
         x: Math.round((rect?.x ?? 0) * ratio), y: Math.round((rect?.y ?? 0) * ratio),
-        width: Math.min(4096, Math.max(0, Math.round((rect?.width ?? 0) * ratio))),
-        height: Math.min(4096, Math.max(0, Math.round((rect?.height ?? 0) * ratio))),
-        clip: { x: Math.max(0, Math.round((left - (rect?.left ?? 0)) * ratio)), y: Math.max(0, Math.round((top - (rect?.top ?? 0)) * ratio)),
-          width: Math.max(0, Math.round((right - left) * ratio)), height: Math.max(0, Math.round((bottom - top) * ratio)) },
+        width: pixels(rect?.width ?? 0),
+        height: pixels(rect?.height ?? 0),
+        clip: { x: pixels(left - (rect?.left ?? 0)), y: pixels(top - (rect?.top ?? 0)),
+          width: pixels(right - left), height: pixels(bottom - top) },
         visible: !!rect && !document.hidden && !scrolling && unobstructed && right > left && bottom > top,
         background: [1, 3, 5].map(offset => parseInt(backgroundRef.current.color.slice(offset, offset + 2), 16)),
         grid: backgroundRef.current.grid,
@@ -136,6 +139,7 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
       settle = window.setTimeout(() => { scrolling = false; update(); }, 100);
     };
     sync.current = update;
+    const unwatch = watchPixelRatio(update);
     const observer = new ResizeObserver(update);
     if (viewport.current) observer.observe(viewport.current);
     const mutations = new MutationObserver(update); mutations.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
@@ -182,7 +186,7 @@ export function useModelViewport(paths: ProjectPaths, id: string, animation: str
       finally { if (live) setLoading(false); }
     })();
     return () => {
-      live = false; cancelAnimationFrame(frame); window.clearTimeout(settle); observer.disconnect(); mutations.disconnect();
+      live = false; cancelAnimationFrame(frame); window.clearTimeout(settle); unwatch(); observer.disconnect(); mutations.disconnect();
       window.removeEventListener('resize', update); window.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('visibilitychange', update);
       void playback.then(unlisten => unlisten()).catch(() => {}); void status.then(unlisten => unlisten()).catch(() => {});

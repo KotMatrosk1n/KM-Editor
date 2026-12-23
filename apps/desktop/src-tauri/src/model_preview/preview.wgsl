@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 struct Camera { view_projection: mat4x4<f32>, eye: vec4<f32>, light: vec4<f32>, environment: vec4<f32> };
-struct Material { color: vec4<f32>, layers: array<vec4<f32>, 4>, uv: vec4<f32>, wrap: vec4<f32>, texture_scale: vec4<f32>, mask_uv: vec4<f32>, highlight_color: vec4<f32>, highlight_uv: vec4<f32>, highlight_scale: vec4<f32>, underlay_uv: vec4<f32>, underlay_wrap: vec4<f32>, underlay_scale: vec4<f32>, mask_channels: vec4<f32>, surface: array<vec4<f32>, 41>, map_wrap: array<vec4<f32>, 12>, map_scale: array<vec4<f32>, 12>, restoration: array<vec4<f32>, 15>, flags: vec4<f32> };
+struct Material { color: vec4<f32>, layers: array<vec4<f32>, 4>, uv: vec4<f32>, wrap: vec4<f32>, texture_scale: vec4<f32>, mask_uv: vec4<f32>, highlight_color: vec4<f32>, highlight_uv: vec4<f32>, highlight_scale: vec4<f32>, underlay_uv: vec4<f32>, underlay_wrap: vec4<f32>, underlay_scale: vec4<f32>, mask_channels: vec4<f32>, surface: array<vec4<f32>, 41>, map_wrap: array<vec4<f32>, 12>, map_scale: array<vec4<f32>, 12>, restoration: array<vec4<f32>, 15>, flags: vec4<f32>, motion: vec4<f32>, motion_uv: vec4<f32>, motion_tint: vec4<f32>, motion_flags: vec4<f32> };
 @group(0) @binding(0) var<uniform> camera: Camera;
 @group(0) @binding(1) var<storage, read> joints: array<mat4x4<f32>>;
 @group(1) @binding(0) var base_color: texture_2d<f32>;
@@ -49,7 +49,15 @@ fn vertex_data(position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, indices: v
     var output: VertexOutput;
     output.selected = 0u;
     output.tangent = tangent0;
-    var point = vec4<f32>(position, 1.0);
+    var displaced = position;
+    if material.motion_flags.x == 2.0 && material.map_scale[7].z > 0.0 {
+        // Unlit displacement uses the first vertex color in the tangent slot.
+        let source_uv = select(uv, secondary_uv, material.motion.y > 0.0);
+        let uv3 = transform_uv(source_uv, material.motion_uv);
+        let height = textureSampleLevel(detail_normal_map, base_sampler, map_uv(uv3, 7u, textureDimensions(detail_normal_map)), 0.0).r;
+        displaced += normal * (sin(6.2831853 * height) * tangent0.x * material.motion.x);
+    }
+    var point = vec4<f32>(displaced, 1.0);
     var n = normal;
     output.skin_x = vec3<f32>(1.0, 0.0, 0.0);
     output.skin_y = vec3<f32>(0.0, 1.0, 0.0);
@@ -190,7 +198,12 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
             case 8u: { rgb = mix(outer, inner, layer); }
             default: {}
         }
-        let alpha = clamp(material.surface[7].x, 0.0, 1.0);
+        // Address the authored mask in screen pixels, even on a scaled viewport.
+        let viewport_uv = input.position.xy / max(camera.environment.yz, vec2<f32>(1.0));
+        let screen = max(material.surface[8].zw, vec2<f32>(1.0));
+        let pixel = (floor(viewport_uv * screen) + vec2<f32>(0.5)) / screen;
+        let coverage = select(1.0, textureSampleLevel(rim_map, base_sampler, pixel * material.map_scale[5].xy, 0.0).r, material.map_scale[5].z > 0.0);
+        let alpha = clamp(material.surface[7].x * coverage, 0.0, 1.0);
         if alpha < .001 { discard; }
         return vec4<f32>(rgb, alpha);
     }
@@ -324,11 +337,13 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
     let inverse_scale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 1e-20));
     let normal_texel = textureSample(normal_map, base_sampler, map_uv(normal_uv, 0u, textureDimensions(normal_map)));
     let detail_texel = textureSample(detail_normal_map, base_sampler, map_uv(highlight_uv, 7u, textureDimensions(detail_normal_map)));
-    let rough_texel = select(textureSample(roughness_map, base_sampler, map_uv(uv, 1u, textureDimensions(roughness_map))), vec4<f32>(1.0), material.flags.w >= 5.0);
+    let packed_motion = material.motion_flags.x == 1.0;
+    let rough_texel = select(textureSample(roughness_map, base_sampler, map_uv(uv, 1u, textureDimensions(roughness_map))), vec4<f32>(1.0), packed_motion || material.flags.w >= 5.0);
     let occlusion_texel = textureSample(occlusion_map, base_sampler, map_uv(uv, 2u, textureDimensions(occlusion_map)));
     let emission = textureSample(emission_map, base_sampler, map_uv(uv, 3u, textureDimensions(emission_map))).rgb;
-    let specular_mask = select(textureSample(specular_map, base_sampler, map_uv(uv, 4u, textureDimensions(specular_map))).r, 1.0, material.flags.w == 7.0 || material.flags.w == 8.0 || material.flags.w == 10.0 || material.flags.w == 11.0);
-    let rim_mask = textureSample(rim_map, base_sampler, map_uv(uv, 5u, textureDimensions(rim_map))).r;
+    let specular_mask = select(textureSample(specular_map, base_sampler, map_uv(uv, 4u, textureDimensions(specular_map))).r, 1.0, packed_motion || material.flags.w == 7.0 || material.flags.w == 8.0 || material.flags.w == 10.0 || material.flags.w == 11.0);
+    let rim_sample = textureSample(rim_map, base_sampler, map_uv(uv, 5u, textureDimensions(rim_map)));
+    let rim_mask = select(rim_sample.r, select(1.0, rim_sample.g, material.motion.y > 0.5 && material.map_scale[5].z > 0.0), packed_motion);
     let shadow_tint = textureSample(shadow_map, base_sampler, map_uv(uv, 6u, textureDimensions(shadow_map))).rgb;
     let shadow_weight = textureSample(shadow_color_mask, base_sampler, map_uv(uv, 8u, textureDimensions(shadow_color_mask))).r;
     let subsurface_weight = textureSample(subsurface_mask, base_sampler, map_uv(uv, 9u, textureDimensions(subsurface_mask))).r;
@@ -343,7 +358,7 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
     if material.flags.x > 0.0 {
         if material.map_scale[0].z > 0.0 {
             var mapped = mapped_normal(normal_texel.rgb, material.map_scale[0].w, material.surface[0].z);
-            if material.map_scale[7].z > 0.0 && material.flags.w < 5.0 {
+            if material.map_scale[7].z > 0.0 && material.flags.w < 5.0 && material.motion_flags.x != 2.0 {
                 let detail = mapped_normal(detail_texel.rgb, material.map_scale[7].w, material.surface[10].z);
                 mapped = normalize(vec3<f32>(mapped.xy + detail.xy, mapped.z * detail.z));
             }
@@ -380,9 +395,17 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
         let hue_weight = clamp(material.surface[26].w * material.surface[25].z * 2.0, 0.0, 1.0);
         rgb = mix(rgb, hue_rotate(rgb, material.surface[26].z), mid * hue_weight);
         rgb = mix(rgb, hue_rotate(rgb, material.surface[27].z), dark * hue_weight);
-        let shade = clamp((nl + material.surface[3].z + material.surface[25].x) * material.surface[3].y * material.surface[27].w * (1.0 + material.surface[25].y), 0.0, 1.0);
+        var shade = clamp((nl + material.surface[3].z + material.surface[25].x) * material.surface[3].y * material.surface[27].w * (1.0 + material.surface[25].y), 0.0, 1.0);
+        let uses_ramp = packed_motion && material.map_scale[1].z > 0.0;
+        if uses_ramp {
+            // LightTblTex stores sixteen bands of shadow and midtone weights.
+            let band = (clamp(round(material.motion.x), 0.0, 15.0) + 0.5) / 16.0;
+            let ramp_uv = vec2<f32>(clamp(nl * .5 + .5, .001, .999), band);
+            let ramp = textureSampleLevel(roughness_map, base_sampler, ramp_uv * material.map_scale[1].xy, 0.0).rg;
+            shade = clamp(1.0 - ramp.r - .5 * ramp.g, 0.0, 1.0);
+        }
         let occlusion = clamp(1.0 - (1.0 - ao) * material.surface[1].y, 0.0, 1.0);
-        let direct = select(max(nl, 0.0) * light_energy, game_key(nl), in_game);
+        let direct = select(max(nl, 0.0) * light_energy, select(game_key(nl), .64 * shade, uses_ramp), in_game);
         let fill = select(vec3<f32>(0.0), game_fill(n), in_game);
         let illumination = fill + vec3<f32>(direct);
         let light = mix(vec3<f32>(1.0), mix(shadow_color, vec3<f32>(1.0), shade), clamp(material.surface[3].x, 0.0, 1.0)) * illumination * occlusion * max(material.surface[31].z, 0.0);
@@ -399,13 +422,21 @@ fn game_highlight(value: vec3<f32>) -> vec3<f32> {
         let eyelid_color = mix(vec3<f32>(1.0), material.surface[39].rgb, clamp(eyelid * material.map_scale[10].z, 0.0, 1.0));
         let accents = (reflection + rim_color + coat + highlight_reflection) * direct;
         let shaded = rgb * light * eyelid_color + select(accents, game_highlight(accents), in_game) + subsurface;
-        let lit = mix(rgb * illumination, shaded, clamp(material.surface[31].w, 0.0, 1.0)) + select(vec3<f32>(0.0), game_rim(nv, nl) * occlusion, in_game);
+        let edge = game_rim(nv, nl) * occlusion * select(1.0, rim_mask, packed_motion);
+        let lit = mix(rgb * illumination, shaded, clamp(material.surface[31].w, 0.0, 1.0)) + select(vec3<f32>(0.0), edge, in_game);
         let albedo = rgb;
         rgb = lit + emission_color + highlight.r * material.highlight_color.rgb;
         if material.surface[39].w > 0.0 && material.flags.w < 5.0 {
             let emission_weight = emission * max(material.surface[1].z * material.surface[5].w, 0.0);
             rgb = lit * (vec3<f32>(1.0) - clamp(emission_weight, vec3<f32>(0.0), vec3<f32>(1.0))) + albedo * emission_weight;
         }
+        if packed_motion && material.motion.w > 0.5 && material.map_scale[4].z > 0.0 {
+            let projected = transform_uv(input.world.xy * material.motion_flags.y, material.motion_uv);
+            let effect_uv = rotate_uv(projected, material.motion.z, vec2<f32>(0.5));
+            let effect = textureSampleLevel(specular_map, base_sampler, map_uv(effect_uv, 4u, textureDimensions(specular_map)), 0.0);
+            rgb += effect.rgb * material.motion_tint.rgb * material.motion_tint.w;
+        }
+        if material.motion_flags.x == 2.0 { rgb = albedo * max(material.surface[1].z, 0.0); }
         if material.flags.w == 3.0 {
             var remaining = 1.0;
             for (var layer = 4u; layer > 0u; layer--) {

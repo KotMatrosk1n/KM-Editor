@@ -1,4 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
+import { NumberDraftInput } from '../../components/NumberDraftInput';
+import { createPortal } from 'react-dom';
+import { Move, RotateCw, Scaling, CircleDot, Minus, Square, Shapes, ArrowUpFromLine, Scissors, Diamond,
+  Paintbrush, PaintBucket, Pipette, Eraser, Pencil, Stamp, Blend, Hand, Waves, Mountain, Bone,
+  FlipHorizontal, Wand2, Equal, type LucideIcon } from 'lucide-react';
+import { DraftReview, type Desk } from './ModelDesk';
+import { TreeGroup } from './ModelTree';
+import { ModelInspectorDivider } from './ModelInspectorDivider';
+import { ModelToolButton } from './ModelToolButton';
 import { cancelled, useModelFailure } from './useModelFailure';
 import { VariantColors, type Variant } from './VariantColors';
 import { Presets } from './ModelProjects';
@@ -29,6 +40,7 @@ import { captureProjection, restoreProjection, dds, layout, Painting, png, readL
 import { bind, sculpt, inspectUv } from './meshBrush';
 
 type Props = {
+  desk:Desk; tree:HTMLDivElement|null;
   inspect?:(tab:'animation'|'materials'|'textures',frame?:number,name?:string)=>void;
   clips?:string[];variants?:Variant[];
   switchVariant?:(id:string)=>void;
@@ -38,6 +50,18 @@ type Props = {
 };
 const leaf = (id:string) => id.split('/').at(-1)!;
 const buttons = ['vertex','edge','face','island'];
+// Do not stringify large vertex or index buffers when the Outliner is open.
+function sameValues(a: number[], b: number[]) {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
+function changedShape(a: Shape, b?: Shape) {
+  return !b || a.name !== b.name || a.rigid !== b.rigid || !sameValues(a.slots,b.slots)
+    || a.parts.length !== b.parts.length || a.vertices.length !== b.vertices.length
+    || a.parts.some((p,i) => p.material !== b.parts[i].material || !sameValues(p.indices,b.parts[i].indices))
+    || a.vertices.some((v,i) => !sameValues(v,b.vertices[i]));
+}
+
 export default function MeshStudio(props: Props) {
   const {t} = useLocalization();
   const [data,setData] = useState<{files:MeshFile[];textures:ModelTexture[]}>();
@@ -51,13 +75,16 @@ export default function MeshStudio(props: Props) {
     return ()=>{live=false;};
   },[props.model,props.paths]);
   useModelFailure(error ? 'KM-MODEL-MESH-LOAD-FAILED' : null, t('mesh.error'));
-  if (!data) return <p role="status">{t(error?'mesh.error':'mesh.loading')}</p>;
+  if (!data) return props.mode==='paused'?null:<p role="status">{t(error?'mesh.error':'mesh.loading')}</p>;
   return <Editor key={lod} {...props} data={data} lod={lod} setLod={setLod}/>;
 }
 type EditorProps = Props & {data:{files:MeshFile[];textures:ModelTexture[]};lod:number;setLod:(n:number)=>void};
-function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mode,paths,model,properties,assets,clip,textures,disabled,blocked,onDirty,onPaint,onStage,onAsset}:EditorProps) {
+function Editor({data,desk,tree,regular,inspect,clips,variants,switchVariant,lod,setLod,mode,paths,model,properties,assets,clip,textures,disabled,blocked,onDirty,onPaint,onStage,onAsset}:EditorProps) {
   const {t}=useLocalization();
   const tr=(k:string)=>t('mesh.'+k);
+  const panel=useRef<HTMLFieldSetElement>(null);
+  const [search,setSearch]=useState('');
+  const [sample,setSample]=useState(false);
   const base=data.files[lod];
   const [packageDraft,setPackageDraft]=useState<{assets:AssetChange[];textures:TextureChange[]}>();
   const saved=assets.find(a=>a.asset===base.id)?.geometry??assets.find(a=>a.asset===base.descriptor?.id)?.geometry;
@@ -164,6 +191,32 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     const patch=diff(base,plan?.plain??draft);
     return plan&&patch?JSON.stringify({...JSON.parse(patch),rig:plan.change.asset,extensions:plan.extensions}):patch;
   },[base,draft,plan,saved]);
+  const reviewing = !!desk.panel;
+  const changedShapes = useMemo(() => {
+    const ids = new Set<number>();
+    if (reviewing && draft && initial) {
+      draft.shapes.forEach((item,i) => { if (changedShape(item, initial.shapes[i])) ids.add(i); });
+    }
+    return ids;
+  }, [reviewing,draft,initial]);
+  const changedBones = useMemo(() => {
+    const ids = new Set<number>();
+    if (reviewing && draft && initial) {
+      draft.bones.forEach((item,i) => {
+        if (JSON.stringify(item) !== JSON.stringify(initial.bones[i])) ids.add(i);
+      });
+    }
+    return ids;
+  }, [reviewing,draft,initial]);
+  // Rig edits, multi-file imports and generated levels share dependencies.
+  const independent = initial && !plan && edits && !packageDraft && !sync && !generate && !key
+    && !stack.length && !changedBones.size && file.shapes.length === initial.shapes.length
+    && file.bones.length === initial.bones.length && sameValues(file.joints,initial.joints);
+  function revertShape(index: number) {
+    if (!independent || !initial || locked || changed || original) return;
+    commit({...file, shapes:file.shapes.map((item,i) => i === index ? initial.shapes[i] : item)});
+    if (index === shape) choose(index,0);
+  }
   const [samples,setSamples]=useState<ModelTexture[]>([]);
   useEffect(()=>{
     let live=true;
@@ -260,6 +313,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     return ()=>window.removeEventListener('keydown',shortcut);
   });
   function finish(){
+    setSample(false);
     if(paint)paint.last=undefined;
     stroke.current=null;previousPoint.current=undefined;
   }
@@ -267,6 +321,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     if(locked||original||pose.size||preview)return;
     const a=file.shapes[hit.shape],b=a.parts[hit.part];
     if(painting){
+      if(sample)hit={...hit,sample:true};
       if(paints&&!hit.sample){
         if(!hit.start)return;
         const list=projectStroke(file,hit,paints,brush,stamp);
@@ -546,14 +601,16 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
       :adjust(paint.channelImage(readChannel),0,0,0,bakeMap);
   }
   function channels(k:string,value:number,set:(value:number)=>void){
-    return <label>{tr(k)}<select value={value} onChange={e=>set(+e.target.value)}>
-      {['RGB','R','G','B','A'].map((v,i)=><option key={v} value={i-1}>{v}</option>)}</select></label>;
+    return <CatalogOptionInput site="mesh-color-channel" label={tr(k)} showLabel
+      value={value}
+      options={['RGB', 'R', 'G', 'B', 'A'].map((label, i) => ({ value: i - 1, label }))}
+      onChange={choiceValue => set(+choiceValue)} />;
   }
   function option(k:string,active:boolean,change:(v:boolean)=>void){
     return <button type="button" aria-pressed={active} onClick={()=>change(!active)}>{tr(k)}</button>;
   }
   function number(k:string,n:number,change:(n:number)=>void,min=-10000,max=10000,step=.01){
-    return <label>{tr(k)}<input type="number" value={n} min={min} max={max} step={step} onChange={e=>change(Math.max(min,Math.min(max,Number(e.target.value))))}/></label>;
+    return <label>{tr(k)}<NumberDraftInput value={n} min={min} max={max} step={step} onChange={change}/></label>;
   }
   function slider(k:string,n:number,change:(n:number)=>void,min=0,max=100){
     return <label>{tr(k)}<input type="range" min={min} max={max} value={n} onChange={e=>change(+e.target.value)}/><output>{n}</output></label>;
@@ -571,41 +628,117 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
     {slider('strength',strength,setStrength,-100)}
     <div className="mesh-row">{option('mirror',mirror,setMirror)}{!rigging&&option('protect',protect,setProtect)}</div>
   </>;
-  const boneList=file.bones.map((b,i)=><option key={i} value={i}>{b.name}</option>);
+  const boneList=file.bones.map((b, value) => ({ value, label: b.name }));
   const controls=painting?paints?group.current.undo.length:paint?.history.length:back.current.length;
   const redo=painting?paints?group.current.redo.length:paint?.future.length:forward.current.length;
-  return <div className="mesh-studio" hidden={mode==='paused'}>
+  function reset(texture:boolean){
+    if(texture){setPaint(undefined);setChanged(false);setProjection(undefined);}
+    else {
+      setPackageDraft(undefined);setDraft(undefined);setStack([]);setGenerate(false);setSync(false);
+      if(!changed)choose(0,0);
+      setBone(0);setKey(undefined);back.current=[];forward.current=[];
+    }
+    setStatus('');setFailure(null);setOriginal(false);
+  }
+  function transformTool(v:string){
+    setTool(v);setAmount(v==='rotate'?15:v==='scale'?1.1:.05);setGizmo(true);
+  }
+  useEffect(()=>{
+    if(mode!=='modeling'||locked||original||preview)return;
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.repeat||
+        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable=true],.modal-backdrop'))return;
+      const action=({g:'move',r:'rotate',s:'scale'} as Record<string,string>)[e.key.toLowerCase()];
+      if(action){e.preventDefault();transformTool(action);}
+    };
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[mode,locked,original,preview]);
+  function quick(icon:LucideIcon,k:string,apply:()=>void,active?:boolean,unavailable=false,shortcut=''){
+    const label=k==='eyedropper'?t('desk.eyedropper'):tr(k);
+    return <ModelToolButton key={k} label={label} title={label+(shortcut?' ('+shortcut+')':'')} icon={icon}
+      aria-keyshortcuts={shortcut||undefined} aria-pressed={active} disabled={locked||original||!!preview||unavailable} onClick={apply}/>;
+  }
+  const rail=mode==='modeling'||isUv?<>{buttons.map((k,i)=>quick([CircleDot,Minus,Square,Shapes][i],k,()=>setSelection(k),selection===k))}
+    {mode==='modeling'&&<>
+      {['move','rotate','scale'].map((k,i)=>quick([Move,RotateCw,Scaling][i],k,()=>transformTool(k),gizmo&&tool===k,false,'GRS'[i]))}
+      {quick(ArrowUpFromLine,'extrude',()=>edit((a,b)=>topology(a,b,selected,'extrude',amount),true),undefined,selected.length<2)}
+      {quick(Scissors,'knife',()=>edit((a,b)=>cut(a,b,selected,axis,amount,false),true))}
+      {quick(Diamond,'bevel',()=>edit((a,b)=>inset(a,b,selected,amount,true),true),undefined,selected.length<3)}
+    </>}</>:mode==='sculpt'?['inflate','smooth','grab'].map((k,i)=>quick([Mountain,Waves,Hand][i],k,()=>setSculptKind(k),sculptKind===k))
+    :painting?<>{(paints?['brush','eraser']:['brush','eraser','fill','pencil','clone','gradient']).map((k,i)=>
+      quick([Paintbrush,Eraser,PaintBucket,Pencil,Stamp,Blend][i],k,()=>{setSample(false);setBrush({...brush,brush:k});},!sample&&brush.brush===k,!paint))}
+      {quick(Pipette,'eyedropper',()=>setSample(!sample),sample,!paint)}
+    </>:rigging||expression?<>{quick(Bone,'rest',()=>setAngle(0),undefined,!angle)}
+      {rigging&&['normalize','auto','mirror'].map((k,i)=>quick([Equal,Wand2,FlipHorizontal][i],k==='mirror'?'mirrorWeights':k,
+        ()=>edit((a,_,f)=>bind(f,a,selectionIds,k,joint)),undefined,joint<0||!s.slots.includes(8)))}</>:null;
+  return <div className="mesh-studio" hidden={mode==='paused'} data-inspector={desk.inspector}>
+    {tree&&mode!=='paused'&&createPortal(<>
+      <div className="desk-filter"><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder={t('desk.search')} aria-label={t('desk.search')}/></div>
+      <TreeGroup title={t('modelWorkspace.parts')} search={search} open rows={partList.map(({id,name})=>({
+        key:id,name,dirty:changedShapes.has(Number(id.split('/')[0])),selected:id===shape+'/'+part,disabled:locked||changed||!!stack.length||original,
+        select:()=>{const [i,j]=id.split('/').map(Number);choose(i,j);}
+      }))}/>
+      <TreeGroup title={tr('rigging')} search={search} open={rigging||expression} rows={file.bones.map((b,i)=>({
+        key:String(i),name:b.name,dirty:changedBones.has(i),selected:bone===i,disabled:locked||original,
+        select:()=>{setBone(i);setAngle(0);}
+      }))}/>
+    </>,tree)}
+    {(draft||!!stack.length)&&<DraftReview label={tr('modeling')+' / '+tr('rigging')}>
+      <div className="desk-change"><strong>{leaf(base.id)}</strong>
+        {plan && <small>{leaf(plan.change.asset)}</small>}
+        {packageDraft?.assets.map(a=><small key={a.asset}>{leaf(a.asset)}</small>)}
+        {packageDraft?.textures.map(a=><small key={a.texture}>{leaf(a.texture)}</small>)}
+        {!!changedBones.size && <small>{tr('rigging')} · {[...changedBones].map(i=>file.bones[i].name).join(', ')}</small>}
+        {mode!=='paused'&&!painting&&option('original',original,setOriginal)}
+        <button type="button" disabled={locked||changed} onClick={()=>reset(false)}>{t('desk.revert')}</button>
+      </div>
+      {[...changedShapes].map(index=><div className="desk-change" key={index}>
+        <strong>{label(file.shapes[index])}</strong>
+        <small>{file.shapes[index].parts.map(item=>item.material).join(', ')}</small>
+        {independent && changedShapes.size > 1 &&
+          <button type="button" disabled={locked||changed||original} onClick={()=>revertShape(index)}>{t('desk.revert')}</button>}
+      </div>)}
+    </DraftReview>}
+    {changed&&<DraftReview label={tr('paint')}><div className="desk-change">
+      {paints ? [...new Set([...group.current.dirty,...group.current.undo.flat()].map(item=>item.texture.id))]
+        .map(id=><strong key={id}>{leaf(id)}</strong>) : <strong>{tex?leaf(tex.id):leaf(base.id)}</strong>}
+      <button type="button" disabled={locked} onClick={()=>reset(true)}>{t('desk.revert')}</button>
+    </div></DraftReview>}
+    {rail&&<div className="desk-rail">{rail}</div>}
     <div className="mesh-toolbar">
+      {progress&&<button type="button" onClick={()=>{scan.current++;}}>{tr('stopScan')} · {progress}</button>}
+      {mode!=='modeling'&&mode!=='paused'&&!!stack.length&&<button type="button" onClick={()=>setStack([])}>{tr('removeModifier')} · {stack.length}</button>}
       <button type="button" title={tr('undo')} disabled={!controls||locked} onClick={()=>history(false)}><Undo2 size={16}/></button>
       <button type="button" title={tr('redo')} disabled={!redo||locked} onClick={()=>history(true)}><Redo2 size={16}/></button>
       <i/>{option('wire',wire,setWire)}{option('isolate',isolate,setIsolate)}
       {!painting&&option('original',original,setOriginal)}
       <span className="mesh-space"/>
       {!painting&&data.files.length>1&&<label><input type="checkbox" checked={sync} disabled={generate} onChange={e=>setSync(e.target.checked)}/>{t('tools.sync')}</label>}
-      {data.files.length>1&&<select aria-label={tr('file')} disabled={!!draft||changed||locked} value={lod} onChange={e=>setLod(+e.target.value)}>
-        {data.files.map((f,i)=><option key={i} value={i}>{leaf(f.id)}</option>)}</select>}
-      <button type="button" disabled={locked||!(painting?paint:draft)} onClick={()=>{
-        if(painting){setPaint(undefined);setChanged(false);}
-        else {setPackageDraft(undefined);setDraft(undefined);setGenerate(false);setSync(false);choose(0,0);setBone(0);setKey(undefined);back.current=[];forward.current=[];}
-        setStatus('');setFailure(null);setOriginal(false);
-      }}>{tr('reset')}</button>
+      {data.files.length>1&&<CatalogOptionInput site="mesh-file" label={tr('file')}
+        value={lod} disabled={!!draft||changed||locked}
+        options={data.files.map((f, value) => ({ value, label: leaf(f.id) }))}
+        onChange={choiceValue => setLod(+choiceValue)} />}
+      <button type="button" disabled={locked||!(painting?paint:draft||stack.length)} onClick={()=>reset(painting)}>{tr('reset')}</button>
       <button type="button" className="primary-button" disabled={locked||(!painting&&!!stack.length)||(painting?(!changed||blocked):(!draft||!edits||edits.length>12000000))}
         onClick={()=>void run(save, 'KM-MODEL-MESH-STAGE-FAILED')}><Check size={15}/>{tr(painting?'stagePaint':'stage')}</button>
     </div>
-    {mode!=='modeling'&&mode!=='paused'&&!!stack.length&&<button type="button" onClick={()=>setStack([])}>{tr('removeModifier')} · {stack.length}</button>}
-    {mode!=='paused'&&<MeshViewport file={visible} shape={visible.shapes[shape]?shape:0} part={visible.shapes[shape]?.parts[part]?part:0}
+    {mode!=='paused'&&<MeshViewport autoFrame={desk.settings.frame} file={visible} shape={visible.shapes[shape]?shape:0} part={visible.shapes[shape]?.parts[part]?part:0}
       mode={mode} joint={joint} selected={original||painting||rigging||mode==='sculpt'?[]:selected} maps={maps} wire={wire} isolate={isolate}
       region={!locked&&!original&&!preview&&(mode==='modeling'||isUv||expression)&&['box','circle','lasso'].includes(selection)?selection:undefined}
       selectRegion={(ids,add)=>setSelected(add?[...new Set([...selected,...ids])]:ids)}
       gizmo={mode==='modeling'&&gizmo&&!locked&&!preview&&tool!=='mirror'?tool:undefined} local={local} snap={snap}
       transform={matrix=>edit(a=>{for(const i of selected)xyz(a.vertices[i]).applyMatrix4(matrix).toArray(a.vertices[i]);recalculate(a);})}
       uv={isUv||painting&&flat} slot={slot} pose={pose} onPick={pick} onFinish={finish} revision={revision}/>}
-    {progress&&<button type="button" onClick={()=>{scan.current++;}}>{tr('stopScan')} · {progress}</button>}
-    <fieldset className="mesh-panel" disabled={locked||original}>
+    {desk.inspector&&mode!=='paused'&&<ModelInspectorDivider inspector={panel} target="mesh-inspector" onResize={right=>desk.update({right})}/>}
+    <fieldset id="mesh-inspector" className="mesh-panel" ref={panel} hidden={!desk.inspector} disabled={locked||original}>
       <h3><Box size={16}/>{tr(mode)}<ChevronDown size={14}/></h3>
-      <select className="mesh-part" disabled={changed} aria-label={tr('part')} value={shape+'/'+part} onChange={e=>{
-        const [i,j]=e.target.value.split('/').map(Number);choose(i,j);
-      }}>{partList.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      <CatalogOptionInput site="mesh-part" label={tr('part')} className="mesh-part"
+        value={shape+'/'+part} disabled={changed||!!stack.length}
+        options={partList.map(a => ({ value: a.id, label: a.name }))}
+        onChange={choiceValue => {
+        const [i,j]=choiceValue.split('/').map(Number);choose(i,j);
+      }} />
       <div className="mesh-numbers"><span>{selectionIds.length} {tr('vertices')}</span><span>{p.indices.length/3} {tr('faces')}</span></div>
       {packageDraft&&<p role="status">{tr('bundle')} · {packageDraft.assets.length} + {packageDraft.textures.length} {t('modelWorkspace.textures')}</p>}
       {!painting&&edits===null&&<p className="mesh-warning">{tr('projectOnly')}</p>}
@@ -655,7 +788,7 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
               <button type="button" onClick={()=>setStack(stack.filter((_,n)=>n!==i))}>{tr('removeModifier')}</button></div>
               {item.kind!=='subdivide'&&number(item.kind==='remesh'?'cells':'value',item.value,value=>setStack(stack.map((a,n)=>n===i?{...a,value}:a)),item.kind==='mirror'?-10000:item.kind==='remesh'?2:1,item.kind==='mirror'?10000:item.kind==='remesh'?512:100)}
             </div>)}
-            {preview===null&&<p role="alert">{tr('error')}</p>}
+            {preview===null&&<PublishedInlineEditorError domain="workflow.modelViewer" message={tr('error')} />}
             {!!stack.length&&<div className="mesh-row"><button type="button" disabled={!preview} onClick={()=>{if(preview){commit(preview);setStack([]);setSelected([]);}}}>{tr('apply')}</button>
               <button type="button" onClick={()=>setStack([])}>{tr('reset')}</button></div>}
           </details>
@@ -671,15 +804,14 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
             </div>
           </details>
           <h4>{tr('topology')}</h4>
-          <label>{t('modelEditor.material')}
-            <select value={p.material} disabled={!!stack.length} onChange={e=>{
-              const name=e.target.value;
+          <CatalogOptionInput site="mesh-material" label={t('modelEditor.material')} showLabel
+            value={p.material} disabled={!!stack.length}
+            options={[...new Set([...(base.availableMaterials ?? []), ...base.shapes.flatMap(a => a.parts.map(b => b.material))])]
+              .map(name => ({ value: name, label: name }))}
+            onChange={choiceValue => {
+              const name=choiceValue;
               edit((_,part)=>{part.material=name;setTextureId('');});
-            }}>
-              {[...new Set([...(base.availableMaterials??[]),...base.shapes.flatMap(a=>a.parts.map(b=>b.material))])].map(name=>
-                <option key={name} value={name}>{name}</option>)}
-            </select>
-          </label>
+            }} />
           {s.parts.length>1&&<button type="button" disabled={!!stack.length}
             onClick={()=>edit(a=>{a.parts.splice(part,1);compact(a);choose(shape,0);},true)}>{tr('removePart')}</button>}
           <div className="mesh-row">{['extrude','merge','subdivide','separate','reduce','delete'].map(k=>
@@ -718,7 +850,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
         {brushes}{slider('falloff',power,setPower,1,6)}<small>{selected.length} · {tr('protect')}</small><p>{tr('sculptHint')}</p></>}
       {(rigging||expression)&&activeBone&&<>
         <h4>{tr('bone')}</h4>
-        <select className="mesh-bone" aria-label={tr('bone')} value={bone} onChange={e=>{setBone(+e.target.value);setAngle(0);}}>{boneList}</select>
+        <CatalogOptionInput site="mesh-bone" label={tr('bone')} className="mesh-bone"
+          value={bone}
+          options={boneList}
+          onChange={choiceValue => {setBone(+choiceValue);setAngle(0);}} />
         {expression&&<div className="mesh-row">{file.bones.map((b,i)=>({b,i})).filter(({b})=>/jaw|eye|lid|lip|mouth|brow|tongue/i.test(b.name))
           .slice(0,14).map(({b,i})=><button type="button" key={i} aria-pressed={bone===i} onClick={()=>setBone(i)}>{b.name}</button>)}</div>}
         {slider('pose',angle,setAngle,-90,90)}
@@ -768,7 +903,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
             })}>{tr('bakeRig')}</button>
           </details>}
           <input aria-label={tr('name')} value={rename} maxLength={64} onChange={e=>setRename(e.target.value)}/>
-          <label>{tr('parent')}<select value={parent} onChange={e=>setParent(+e.target.value)}><option value={-1}>/</option>{boneList.slice(0,bone)}</select></label>
+          <CatalogOptionInput site="mesh-parent" label={tr('parent')} showLabel
+            value={parent}
+            options={[{ value: -1, label: '/' }, ...boneList.slice(0, bone)]}
+            onChange={choiceValue => setParent(+choiceValue)} />
           {number('value',amount,setAmount)}
           <div className="mesh-row">{['X','Y','Z'].map((k,i)=><button type="button" key={k} aria-pressed={axis===i} onClick={()=>setAxis(i)}>{k}</button>)}</div>
           <div className="mesh-row">
@@ -792,9 +930,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
         </details>
       </>}
       {painting&&<>
-        <select aria-label={tr('texture')} disabled={changed} value={tex?.id??''} onChange={e=>{setTextureId(e.target.value);setPaint(undefined);}}>
-          {data.textures.filter(a=>a.materials.includes(p.material)).map(a=><option key={a.id} value={a.id}>{leaf(a.id)}</option>)}
-        </select>
+        <CatalogOptionInput site="mesh-texture" label={tr('texture')}
+          value={tex?.id??''} disabled={changed}
+          options={data.textures.filter(a => a.materials.includes(p.material)).map(a => ({ value: a.id, label: leaf(a.id) }))}
+          onChange={choiceValue => {setTextureId(choiceValue);setPaint(undefined);}} />
         {blocked?<p>{tr('pending')}</p>:!paint?<button type="button" className="mesh-open" disabled={!tex?.editable}
           onClick={()=>void run(async()=>{
             const source=await full(tex);
@@ -845,10 +984,11 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
           </details>}
           <details><summary>{tr('maps')}</summary>
             {!surfaceMaps.includes(bakeMap)&&channels('sourceChannel',readChannel,setReadChannel)}
-            <select aria-label={tr('maps')} value={bakeMap} onChange={e=>setBakeMap(e.target.value)}>
-              {['normal','roughness','metallic','emission','opacity','threshold','curvature','occlusion',...surfaceMaps,'checker','stripes','grain'].map(k=>
-                <option key={k} value={k}>{['normal','roughness'].includes(k)?t('tools.'+k):tr(k)}</option>)}
-            </select>
+            <CatalogOptionInput site="mesh-bake-map" label={tr('maps')}
+              value={bakeMap}
+              options={['normal', 'roughness', 'metallic', 'emission', 'opacity', 'threshold', 'curvature', 'occlusion', ...surfaceMaps, 'checker', 'stripes', 'grain']
+                .map(value => ({ value, label: ['normal', 'roughness'].includes(value) ? t('tools.' + value) : tr(value) }))}
+              onChange={setBakeMap} />
             {channels('destination',destination,setDestination)}
             <small>{tr(surfaceMaps.includes(bakeMap)?'surfaceHint':'mapHint')}</small>
             <div className="mesh-row"><button type="button" onClick={()=>void run(()=>{
@@ -895,9 +1035,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
           setAssigned({});setSources(loaded);setSource(Math.max(0,matchParts(file,loaded)[partList.findIndex(a=>a.id===shape+'/'+part)]));
         })}
         {sources.length>0&&<>
-          <select aria-label={tr('source')} value={source} onChange={e=>setSource(+e.target.value)}>
-            {sources.map((o,i)=><option key={i} value={i}>{o.name||i+1}</option>)}
-          </select>
+          <CatalogOptionInput site="mesh-source" label={tr('source')}
+            value={source}
+            options={sources.map((o, value) => ({ value, label: o.name || String(value + 1) }))}
+            onChange={choiceValue => setSource(+choiceValue)} />
           <div className="mesh-row">{option('fit',fit,setFit)}{option('weights',weights,setWeights)}</div>
           {number('rotate',turn,setTurn,-360,360,90)}
           <button type="button" onClick={()=>edit((a,b,f)=>replacePart(f,a,b,sources[source],fit,turn,weights),true)}>{tr('replace')}</button>
@@ -917,17 +1058,17 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
                 <button type="button" onClick={()=>setAssigned({})}>{tr('match')}</button>
                 <button type="button" onClick={()=>setAssigned(matches.map(()=>-1))}>{tr('none')}</button>
               </div>
-              <div className="mesh-pairs">{partList.map((a,i)=><label key={a.id} title={a.name}>
+              <div className="mesh-pairs">{partList.map((a,i)=><div key={a.id} title={a.name}>
                 <span>{a.name}</span>
                 {partList.length*sources.length<16000||a.id===shape+'/'+part?
-                  <select value={matches[i]} onChange={e=>setAssigned({...assigned,[i]:+e.target.value})}>
-                    <option value={-1}>{tr('skip')}</option>
-                    {sources.map((o,n)=><option key={n} value={n}>{o.name||n+1}</option>)}
-                  </select>:
+                  <CatalogOptionInput site="mesh-match" label={a.name}
+                    value={matches[i]}
+                    options={[{ value: -1, label: tr('skip') }, ...sources.map((o, value) => ({ value, label: o.name || String(value + 1) }))]}
+                    onChange={choiceValue => setAssigned({...assigned,[i]:+choiceValue})} />:
                   <button type="button" onClick={()=>{const [si,pi]=a.id.split('/').map(Number);choose(si,pi);}}>
                     {sources[matches[i]]?.name??tr('skip')}
                   </button>}
-              </label>)}</div>
+              </div>)}</div>
               {slider('blend',influence,setInfluence,1)}
               <button type="button" disabled={!matches.some(i=>i>=0)} onClick={()=>edit((_,__,f)=>{
                 let n=0;
@@ -956,9 +1097,10 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
           },true)}>{tr('replaceAll')}</button>
         </>}
         <h4>{tr('export')}</h4>
-        <select aria-label={tr('format')} value={format} onChange={e=>setFormat(e.target.value)}>
-          {['glb','gltf','fbx','obj','dae'].map(k=><option key={k} value={k}>{k.toUpperCase()}</option>)}
-        </select>
+        <CatalogOptionInput site="mesh-format" label={tr('format')}
+          value={format}
+          options={['glb', 'gltf', 'fbx', 'obj', 'dae'].map(value => ({ value, label: value.toUpperCase() }))}
+          onChange={setFormat} />
         {option('single',single,setSingle)}
         {clip&&['glb','gltf','fbx'].includes(format)&&<p>{leaf(clip)}</p>}
         <button type="button" disabled={format==='fbx'&&!clip} onClick={()=>void run(output, 'KM-MODEL-MESH-EXPORT-FAILED')}><Download size={14}/>{tr('export')}</button>
@@ -994,6 +1136,6 @@ function Editor({data,regular,inspect,clips,variants,switchVariant,lod,setLod,mo
         </div>
       </details>}
     </fieldset>
-    <div className="mesh-footer"><span>{tr('navigation')}</span><span>{leaf(base.id)}</span></div>
+    <div className="mesh-footer"><span>{mode==='modeling'?('G '+tr('move')+' · R '+tr('rotate')+' · S '+tr('scale')):painting?tr('sample'):tr('navigation')}</span><span>{leaf(base.id)}</span></div>
   </div>;
 }

@@ -279,7 +279,7 @@ impl Renderer {
         for binding in [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] {
             material_entries.push(wgpu::BindGroupLayoutEntry {
                 binding,
-                visibility: if binding == 5 { wgpu::ShaderStages::VERTEX_FRAGMENT } else { wgpu::ShaderStages::FRAGMENT },
+                visibility: if matches!(binding, 5 | 13) { wgpu::ShaderStages::VERTEX_FRAGMENT } else { wgpu::ShaderStages::FRAGMENT },
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
                     view_dimension: wgpu::TextureViewDimension::D2,
@@ -507,11 +507,13 @@ impl Renderer {
         if self.minimized {
             return;
         }
-        if self.config.width == width.min(4096) && self.config.height == height.min(4096) {
+        let limit = self.device.limits().max_texture_dimension_2d.min(8192);
+        let (width, height) = (width.min(limit), height.min(limit));
+        if self.config.width == width && self.config.height == height {
             return;
         }
-        self.config.width = width.min(4096);
-        self.config.height = height.min(4096);
+        self.config.width = width;
+        self.config.height = height;
         self.surface.configure(&self.device, &self.config);
         self.depth = Self::depth(&self.device, &self.config);
         self.window.request_redraw();
@@ -523,11 +525,21 @@ impl Renderer {
         self.pan = Vec3::ZERO;
         self.window.request_redraw();
     }
+    pub fn frame_selection(&mut self) {
+        let Some(index) = self.selected else { return };
+        let frame = self.position * self.rig.clip.as_ref().map(|c| c.rate).unwrap_or(1) as f32;
+        if let Some((center, radius)) = self.inspection.part_bounds(index, &self.rig, frame, &self.pose) {
+            self.fit(center, radius.max(self.radius * 0.01));
+        }
+    }
     pub fn frame(&mut self) {
-        self.pan = Vec3::ZERO;
+        self.fit(self.center, self.radius);
+    }
+    fn fit(&mut self, center: Vec3, radius: f32) {
+        self.pan = center - self.center;
         let aspect = self.config.width as f32 / self.config.height.max(1) as f32
             * if self.side_by_side() { 0.5 } else { 1.0 };
-        self.distance = self.radius * 1.1 / (22.5_f32.to_radians().sin() * aspect.min(1.0));
+        self.distance = radius * 1.1 / (22.5_f32.to_radians().sin() * aspect.min(1.0));
         self.window.request_redraw();
     }
     pub fn viewport(&mut self, viewport: super::Viewport) {
@@ -586,8 +598,8 @@ impl Renderer {
                             0,
                             viewport.x,
                             viewport.y,
-                            viewport.width.min(4096) as i32,
-                            viewport.height.min(4096) as i32,
+                            viewport.width as i32,
+                            viewport.height as i32,
                             // NOACTIVATE | NOCOPYBITS: never copy stale pixels while moving.
                             0x0010 | 0x0100,
                         );
@@ -782,7 +794,7 @@ impl Renderer {
                 .extend(self.light[3] * self.radius * self.radius * 16.0)
                 .to_array(),
         );
-        camera_values.extend_from_slice(&[if self.in_game { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]);
+        camera_values.extend_from_slice(&[if self.in_game { 1.0 } else { 0.0 }, self.config.width as f32, self.config.height as f32, 0.0]);
         self.queue
             .write_buffer(&self.camera, 0, bytemuck::cast_slice(&camera_values));
         self.background.update(

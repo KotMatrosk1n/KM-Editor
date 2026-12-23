@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useLocalization } from '../../localization';
@@ -66,6 +67,6 @@ export function ModelBookmarks<T>({ label, items, update, capture, apply, descri
         onClick={() => update(previous => previous.filter(other => other !== item))} />
     </div>)}
     {duplicate ? <small role="status">{t('modelWorkspace.duplicateName')}</small> : null}
-    {error ? <small role="alert">{t('modelWorkspace.viewFailed')}</small> : null}
+    {error ? <PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('modelWorkspace.viewFailed')} /> : null}
   </div>;
 }
