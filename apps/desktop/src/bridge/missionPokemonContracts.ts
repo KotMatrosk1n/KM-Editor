@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { apiDiagnosticSchema, editSessionSchema, projectPathsSchema } from './contracts';
 import { createMissionPokemonSchemas } from './mainMission20Contracts';
 
-const missionId = z.enum(['mainMission35', 'sideMission96', 'sideMission103', 'sideMission104', 'endgameScenes']);
+const missionId = z.enum(['mainMission35', 'sideMission96', 'sideMission103', 'sideMission104', 'sideMission111', 'endgameScenes']);
 export const missionPokemonSlotIdSchema = z.enum([
   'aegislash', 'honedge1', 'honedge2', 'garbodor', 'vanilluxe', 'gourgeist',
   'battle-aegislash', 'battle-honedge1', 'battle-honedge2',
@@ -14,7 +14,7 @@ export const missionPokemonSlotIdSchema = z.enum([
   'beedrill2', 'salamence', 'aggron', 'houndoom1', 'houndoom2', 'houndoom3',
   'abomasnow1', 'abomasnow2', 'gardevoir', 'gallade', 'metagross', 'aerodactyl',
   'alakazam',
-  'scyther', 'heracross', 'pinsir'
+  'scyther', 'heracross', 'pinsir', 'cleffa', 'pichu'
 ]);
 const sourceRevisionSchema = z.string().regex(/^[A-F0-9]{64}$/u);
 const { updateSchema, workflowSchema } = createMissionPokemonSchemas(missionId.options, missionPokemonSlotIdSchema);

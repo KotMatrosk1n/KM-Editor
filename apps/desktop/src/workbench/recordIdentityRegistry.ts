@@ -123,6 +123,7 @@ const registrations = {
   endgameScenes: sourceRevisionBound('endgameScenes', 'mission slot and exact source revision'),
   sideMission103: sourceRevisionBound('sideMission103', 'mission slot and exact source revision'),
   sideMission104: sourceRevisionBound('sideMission104', 'mission slot and exact source revision'),
+  sideMission111: sourceRevisionBound('sideMission111', 'mission slot and exact source revision'),
   titleCard: sourceRevisionBound('titleCard', 'game language and exact source revision'),
   angeFight: sourceRevisionBound(
     'angeFight',

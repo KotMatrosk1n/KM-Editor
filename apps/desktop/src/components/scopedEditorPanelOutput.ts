@@ -19,6 +19,7 @@ export const scopedEditorPanelSectionIds = new Set<WorkbenchSection>([
   'endgameScenes',
   'sideMission103',
   'sideMission104',
+  'sideMission111',
   'titleCard',
   'bagHook',
   'royalCandy',

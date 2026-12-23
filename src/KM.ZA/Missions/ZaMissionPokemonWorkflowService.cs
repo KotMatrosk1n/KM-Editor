@@ -30,6 +30,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
     internal const string Side103 = "workflow.side-mission-103";
     internal const string EndgameScenes = "workflow.endgame-scenes";
     internal const string Side104 = "workflow.side-mission-104";
+    internal const string Side111 = "workflow.side-mission-111";
     private bool HasAlpha => id == ZaWorkflowIds.MainMission35;
     private string Domain => id switch
     {
@@ -37,6 +38,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         ZaWorkflowIds.SideMission96 => Side96,
         ZaWorkflowIds.SideMission103 => Side103,
         ZaWorkflowIds.SideMission104 => Side104,
+        ZaWorkflowIds.SideMission111 => Side111,
         ZaWorkflowIds.EndgameScenes => EndgameScenes,
         _ => throw new ArgumentException("Unknown mission.", nameof(id))
     };
@@ -46,6 +48,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         ZaWorkflowIds.SideMission96 => "Side Mission 96",
         ZaWorkflowIds.SideMission103 => "Side Mission 103",
         ZaWorkflowIds.SideMission104 => "Side Mission 104",
+        ZaWorkflowIds.SideMission111 => "Side Mission 111",
         ZaWorkflowIds.EndgameScenes => "Endgame Scenes",
         _ => throw new ArgumentException("Unknown mission.", nameof(id))
     };
@@ -56,6 +59,7 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
         {
             ZaWorkflowIds.MainMission35 => "Choose separate field and battle Pokemon in Lysandre Labs.",
             ZaWorkflowIds.SideMission103 => "Choose the five Furfrou League actors and their forms.",
+            ZaWorkflowIds.SideMission111 => "Choose the two Pokemon shown beside the trainer before and after battle.",
             ZaWorkflowIds.EndgameScenes => "Choose the Mega Pokemon shown in the scenes leading up to Ange.",
             _ => "Choose the three Pokemon shown after the battle."
         });
@@ -86,7 +90,9 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             {
                 ZaWorkflowIds.SideMission96 => 41,
                 ZaWorkflowIds.SideMission103 => 61,
-                _ => 64
+                ZaWorkflowIds.SideMission104 => 64,
+                ZaWorkflowIds.SideMission111 => 73,
+                _ => throw new ArgumentException("Unknown mission.", nameof(id))
             }, out mission)
         };
         return new(summary, state.Revision, found ? labels.MissionTitle(mission) : Label,
@@ -261,7 +267,8 @@ internal sealed class ZaMissionPokemonWorkflowService(ProjectWorkspaceService wo
             var data = id switch
             {
                 ZaWorkflowIds.MainMission35 => ZaMainMission35.Read(project, files),
-                ZaWorkflowIds.EndgameScenes or ZaWorkflowIds.SideMission103 => ZaMissionScenes.Read(project, files, id),
+                ZaWorkflowIds.EndgameScenes or ZaWorkflowIds.SideMission103 or ZaWorkflowIds.SideMission111
+                    => ZaMissionScenes.Read(project, files, id),
                 _ => ZaSideMissionScene.Read(project, files, id)
             };
             var availability = ZaPokemonAvailability.Load(project, files, diagnostics, Label);

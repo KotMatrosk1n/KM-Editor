@@ -20,7 +20,7 @@ const missionSlugs = {
   mainMission20: 'main-mission-20', mainMission35: 'main-mission-35',
   sideMission70: 'side-mission-70', sideMission96: 'side-mission-96',
   sideMission103: 'side-mission-103', sideMission104: 'side-mission-104',
-  endgameScenes: 'endgame-scenes'
+  sideMission111: 'side-mission-111', endgameScenes: 'endgame-scenes'
 } as const;
 const sceneStarts = ['gengar', 'kangaskhan', 'scizor', 'falinks', 'blastoise', 'lopunny',
   'salamence', 'houndoom1', 'gardevoir', 'metagross', 'pinsir'];

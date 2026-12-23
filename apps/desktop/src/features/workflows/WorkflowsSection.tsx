@@ -66,6 +66,7 @@ export function WorkflowsSection({
   isEndgameScenesLoading,
   isSideMission103Loading,
   isSideMission104Loading,
+  isSideMission111Loading,
   isTitleCardLoading,
   isRoyalCandyLoading,
   isStartingItemsLoading,
@@ -102,6 +103,7 @@ export function WorkflowsSection({
   onOpenEndgameScenes,
   onOpenSideMission103,
   onOpenSideMission104,
+  onOpenSideMission111,
   onOpenTitleCard,
   onOpenItemsWorkflow,
   onOpenMovesWorkflow,
@@ -176,6 +178,7 @@ export function WorkflowsSection({
   isEndgameScenesLoading: boolean;
   isSideMission103Loading: boolean;
   isSideMission104Loading: boolean;
+  isSideMission111Loading: boolean;
   isTitleCardLoading: boolean;
   isRoyalCandyLoading: boolean;
   isStartingItemsLoading: boolean;
@@ -212,6 +215,7 @@ export function WorkflowsSection({
   onOpenEndgameScenes: () => void;
   onOpenSideMission103: () => void;
   onOpenSideMission104: () => void;
+  onOpenSideMission111: () => void;
   onOpenTitleCard: () => void;
   onOpenItemsWorkflow: () => void;
   onOpenMovesWorkflow: () => void;
@@ -290,6 +294,7 @@ export function WorkflowsSection({
     endgameScenes: action(t('endgameScenes.open'), isEndgameScenesLoading, onOpenEndgameScenes),
     sideMission103: action(t('sideMission103.open'), isSideMission103Loading, onOpenSideMission103),
     sideMission104: action(t('sideMission104.open'), isSideMission104Loading, onOpenSideMission104),
+    sideMission111: action(t('sideMission111.open'), isSideMission111Loading, onOpenSideMission111),
     titleCard: action(t('titleCard.open'), isTitleCardLoading, onOpenTitleCard),
     angeFight: action('Open Ange Fight', isAngeFightLoading, onOpenAngeFightWorkflow),
     bagHook: action('Open Bag Hook', isBagHookLoading, onOpenBagHookWorkflow),
