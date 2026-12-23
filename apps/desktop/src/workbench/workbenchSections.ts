@@ -58,6 +58,7 @@ export const workbenchSections = [
   'endgameScenes',
   'sideMission103',
   'sideMission104',
+  'sideMission111',
   'titleCard',
   'fairyGymBoosts',
   'marnieBoosts',

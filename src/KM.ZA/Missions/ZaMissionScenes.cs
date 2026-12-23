@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using KM.Core.Diagnostics;
+using KM.Core.Files;
 using KM.Core.Projects;
 using KM.ZA.Data;
 using KM.ZA.Workflows;
@@ -21,6 +22,14 @@ internal static class ZaMissionScenes
         new("furfrou3", new(676, 3), null, true, "npc_pokemon_sub061_003"),
         new("furfrou4", new(676, 5), null, true, "npc_pokemon_sub061_004"),
         new("furfrou5", new(676, 0), new(0x4BA0F3, 0x0301, 0x0381, SuffixInstructions: 6), true, "npc_pokemon_sub061_005")
+    ];
+
+    // Both conversations use the same field actors that remain after completion.
+    // The event moves them by name without creating separate scene Pokemon.
+    private static readonly Actor[] Side111 =
+    [
+        new("cleffa", new(173, 0), null, true, "npc_pokemon_sub073_001"),
+        new("pichu", new(172, 0), null, true, "npc_pokemon_sub073_002")
     ];
 
     // M09 creates some actors in the event script, some in the field and some
@@ -58,26 +67,35 @@ internal static class ZaMissionScenes
 
     internal static ZaMissionPokemonData Read(OpenedProject project, ZaWorkflowFileSource files, string mission)
     {
-        var endgame = mission == ZaWorkflowIds.EndgameScenes;
+        var actors = mission switch
+        {
+            ZaWorkflowIds.SideMission103 => Side103,
+            ZaWorkflowIds.SideMission111 => Side111,
+            ZaWorkflowIds.EndgameScenes => Endgame,
+            _ => throw new ArgumentException("Unknown mission.", nameof(mission))
+        };
         var data = new ZaMissionPokemonData();
-        var field = new ZaMissionFieldActors(project, files, data, usePlacements: endgame);
-        var source = files.Read(project, ZaEventScript.Path);
-        var script = new ZaEventScript(files.ReadBase(project, ZaEventScript.Path).Bytes, source.Bytes);
-        var scriptRef = ZaWorkflowFileSource.CreateReference(source);
+        var field = new ZaMissionFieldActors(project, files, data, usePlacements: mission == ZaWorkflowIds.EndgameScenes);
+        var script = new Lazy<(ZaEventScript Script, ProjectFileReference Source)>(() =>
+        {
+            var source = files.Read(project, ZaEventScript.Path);
+            return (new ZaEventScript(files.ReadBase(project, ZaEventScript.Path).Bytes, source.Bytes),
+                ZaWorkflowFileSource.CreateReference(source));
+        });
         byte[]? output = null;
 
-        foreach (var actor in endgame ? Endgame : Side103)
+        foreach (var actor in actors)
         {
             var placement = actor.Field ? field.Resolve(actor.Id, actor.Original, actor.UniqueId) : null;
             var sources = placement?.Sources.ToList() ?? [];
             ZaMissionPokemon? scene = null;
             if (actor.Call is { } call)
             {
-                var (current, original) = script.ReadActor(call);
+                var (current, original) = script.Value.Script.ReadActor(call);
                 if (original != (actor.Original.Species, actor.Original.Form))
                     throw DiagnosticFailure.Invalid("KM-ZA-MISSION-POKEMON-SCRIPT-MISMATCH", "Unsupported mission scene actor.");
                 scene = new(current.Species, current.Form);
-                sources.Add(scriptRef);
+                sources.Add(script.Value.Source);
             }
 
             var pokemon = placement is null ? scene!.Value : new ZaMissionPokemon(placement.Row.DevNo, placement.Row.FormNo);
@@ -87,7 +105,7 @@ internal static class ZaMissionScenes
                     placement?.Update(value);
                 if (actor.Call is not { } edit || scene == value)
                     return;
-                output ??= script.CopyBytes();
+                output ??= script.Value.Script.CopyBytes();
                 ZaEventScript.WriteActor(output, edit, value.Species, value.Form);
                 data.Writes[ZaEventScript.Path] = () => output;
             }));

@@ -3257,6 +3257,7 @@ export function App({
   const endgameScenesWorkflow = useWorkbenchStore(state => state.endgameScenesWorkflow);
   const sideMission103Workflow = useWorkbenchStore(state => state.sideMission103Workflow);
   const sideMission104Workflow = useWorkbenchStore(state => state.sideMission104Workflow);
+  const sideMission111Workflow = useWorkbenchStore(state => state.sideMission111Workflow);
   const titleCardWorkflow = useWorkbenchStore(state => state.titleCardWorkflow);
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
@@ -3291,6 +3292,7 @@ export function App({
   const setEndgameScenesWorkflow = useWorkbenchStore(state => state.setEndgameScenesWorkflow);
   const setSideMission103Workflow = useWorkbenchStore(state => state.setSideMission103Workflow);
   const setSideMission104Workflow = useWorkbenchStore(state => state.setSideMission104Workflow);
+  const setSideMission111Workflow = useWorkbenchStore(state => state.setSideMission111Workflow);
   const setTitleCardWorkflow = useWorkbenchStore(state => state.setTitleCardWorkflow);
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
@@ -3319,6 +3321,7 @@ export function App({
   const [isEndgameScenesLoading, setIsEndgameScenesLoading] = useState(false);
   const [isSideMission103Loading, setIsSideMission103Loading] = useState(false);
   const [isSideMission104Loading, setIsSideMission104Loading] = useState(false);
+  const [isSideMission111Loading, setIsSideMission111Loading] = useState(false);
   const [isTitleCardLoading, setIsTitleCardLoading] = useState(false);
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
@@ -3347,6 +3350,7 @@ export function App({
   const [isEndgameScenesStaging, setIsEndgameScenesStaging] = useState(false);
   const [isSideMission103Staging, setIsSideMission103Staging] = useState(false);
   const [isSideMission104Staging, setIsSideMission104Staging] = useState(false);
+  const [isSideMission111Staging, setIsSideMission111Staging] = useState(false);
   const [isTitleCardStaging, setIsTitleCardStaging] = useState(false);
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
@@ -4231,6 +4235,7 @@ export function App({
           endgameScenesWorkflow,
           sideMission103Workflow,
           sideMission104Workflow,
+          sideMission111Workflow,
           titleCardWorkflow,
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
@@ -4303,6 +4308,7 @@ export function App({
       endgameScenesWorkflow,
       sideMission103Workflow,
       sideMission104Workflow,
+      sideMission111Workflow,
       titleCardWorkflow,
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
@@ -4442,6 +4448,7 @@ export function App({
     endgameScenesWorkflow,
     sideMission103Workflow,
     sideMission104Workflow,
+    sideMission111Workflow,
     titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
@@ -4626,6 +4633,8 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('sideMission103', dirty), [registerEditorDraftDirty]);
   const handleSideMission104DirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('sideMission104', dirty), [registerEditorDraftDirty]);
+  const handleSideMission111DirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('sideMission111', dirty), [registerEditorDraftDirty]);
   const handleTitleCardDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('titleCard', dirty), [registerEditorDraftDirty]);
   const handleTitanSwapperDirtyChange = useCallback(
@@ -11277,6 +11286,11 @@ export function App({
       () => bridge.loadMissionPokemon({ missionId: 'sideMission104', paths: createProjectPaths(draftPaths) }),
       response => setSideMission104Workflow(response.workflow));
   };
+  const handleOpenSideMission111 = async () => {
+    await runRetainedWorkflowLoad('sideMission111', setIsSideMission111Loading,
+      () => bridge.loadMissionPokemon({ missionId: 'sideMission111', paths: createProjectPaths(draftPaths) }),
+      response => setSideMission111Workflow(response.workflow));
+  };
   const handleOpenTitleCard = async () => {
     await runRetainedWorkflowLoad('titleCard', setIsTitleCardLoading,
       () => bridge.loadTitleCard({ paths: createProjectPaths(draftPaths) }),
@@ -11371,14 +11385,15 @@ export function App({
     return accepted;
   };
 
-  const handleStageMissionPokemon = async (section: 'mainMission35' | 'sideMission96' | 'sideMission103' | 'sideMission104' | 'endgameScenes',
+  const handleStageMissionPokemon = async (section: 'mainMission35' | 'sideMission96' | 'sideMission103' | 'sideMission104' | 'sideMission111' | 'endgameScenes',
     sourceRevision: string, updates: MissionPokemonUpdate[]) => {
     const [workflow, domain, setStaging] = ({
       mainMission35: [mainMission35Workflow, 'workflow.main-mission-35', setIsMainMission35Staging],
       sideMission96: [sideMission96Workflow, 'workflow.side-mission-96', setIsSideMission96Staging],
       endgameScenes: [endgameScenesWorkflow, 'workflow.endgame-scenes', setIsEndgameScenesStaging],
       sideMission103: [sideMission103Workflow, 'workflow.side-mission-103', setIsSideMission103Staging],
-      sideMission104: [sideMission104Workflow, 'workflow.side-mission-104', setIsSideMission104Staging]
+      sideMission104: [sideMission104Workflow, 'workflow.side-mission-104', setIsSideMission104Staging],
+      sideMission111: [sideMission111Workflow, 'workflow.side-mission-111', setIsSideMission111Staging]
     } as const)[section];
     const activeSession = getEditSessionForSection(section);
     if (!activeSession || workflow?.sourceRevision !== sourceRevision) return false;
@@ -13351,6 +13366,9 @@ export function App({
         case 'sideMission104':
           if (!currentState.sideMission104Workflow) await handleOpenSideMission104();
           break;
+        case 'sideMission111':
+          if (!currentState.sideMission111Workflow) await handleOpenSideMission111();
+          break;
         case 'titleCard':
           if (!currentState.titleCardWorkflow) await handleOpenTitleCard();
           break;
@@ -13823,6 +13841,12 @@ export function App({
           void handleOpenSideMission104();
         }
         break;
+      case 'sideMission111':
+        if (!sideMission111Workflow && !isSideMission111Loading) {
+          markLazyLoadStarted();
+          void handleOpenSideMission111();
+        }
+        break;
       case 'titleCard':
         if (!titleCardWorkflow && !isTitleCardLoading) {
           markLazyLoadStarted();
@@ -14102,6 +14126,7 @@ export function App({
     endgameScenesWorkflow,
     sideMission103Workflow,
     sideMission104Workflow,
+    sideMission111Workflow,
     titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
@@ -14157,6 +14182,7 @@ export function App({
     isEndgameScenesLoading,
     isSideMission103Loading,
     isSideMission104Loading,
+    isSideMission111Loading,
     isTitleCardLoading,
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
@@ -19495,6 +19521,7 @@ export function App({
       'endgameScenes',
       'sideMission103',
       'sideMission104',
+      'sideMission111',
       'titleCard',
       'summaryStats',
       'marnieBoosts',
@@ -19572,6 +19599,7 @@ export function App({
       endgameScenes: setIsEndgameScenesLoading,
       sideMission103: setIsSideMission103Loading,
       sideMission104: setIsSideMission104Loading,
+      sideMission111: setIsSideMission111Loading,
       titleCard: setIsTitleCardLoading,
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
@@ -19971,6 +19999,12 @@ export function App({
       reloadTasks.set('sideMission104', async () => {
         const response = await bridge.loadMissionPokemon({ missionId: 'sideMission104', paths });
         if (canCommitRefresh()) setSideMission104Workflow(response.workflow);
+      });
+    }
+    if (sideMission111Workflow && refreshSections.has('sideMission111')) {
+      reloadTasks.set('sideMission111', async () => {
+        const response = await bridge.loadMissionPokemon({ missionId: 'sideMission111', paths });
+        if (canCommitRefresh()) setSideMission111Workflow(response.workflow);
       });
     }
     if (titleCardWorkflow && refreshSections.has('titleCard')) {
@@ -20466,6 +20500,7 @@ export function App({
     Boolean(endgameScenesWorkflow) ||
     Boolean(sideMission103Workflow) ||
     Boolean(sideMission104Workflow) ||
+    Boolean(sideMission111Workflow) ||
     Boolean(titleCardWorkflow) ||
     Boolean(fairyGymBoostsWorkflow) ||
     Boolean(fashionCatalogWorkflow) ||
@@ -21188,6 +21223,7 @@ export function App({
               isEndgameScenesLoading={isEndgameScenesLoading}
               isSideMission103Loading={isSideMission103Loading}
               isSideMission104Loading={isSideMission104Loading}
+              isSideMission111Loading={isSideMission111Loading}
               isTitleCardLoading={isTitleCardLoading}
               isExeFsPatchLoading={isExeFsPatchLoading}
               isRoyalCandyLoading={isRoyalCandyLoading}
@@ -21243,6 +21279,7 @@ export function App({
               onOpenEndgameScenes={() => void handleNavigateSection('endgameScenes')}
               onOpenSideMission103={() => void handleNavigateSection('sideMission103')}
               onOpenSideMission104={() => void handleNavigateSection('sideMission104')}
+              onOpenSideMission111={() => void handleNavigateSection('sideMission111')}
               onOpenTitleCard={() => void handleNavigateSection('titleCard')}
               onOpenItemsWorkflow={() => void handleNavigateSection('items')}
               onOpenMovesWorkflow={() => void handleNavigateSection('moves')}
@@ -21795,6 +21832,25 @@ export function App({
                 onStage={(revision, updates) => handleStageMissionPokemon('sideMission104', revision, updates)}
                 onDirtyStateChange={handleSideMission104DirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission104')}
+              />
+            )
+          ) : null}
+          {activeSection === 'sideMission111' ? (
+            isSideMission111Loading && !sideMission111Workflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.side-mission-111.label')} />
+            ) : (
+              <MissionPokemonSection section="sideMission111"
+                renderPokemon={(species, form, name) => <PokemonSprite speciesId={species} form={form} name={name} spriteName={name} editorFamily="za" preferStatic />}
+                key={getEditSessionForSection('sideMission111')?.sessionId ?? 'viewing'}
+                workflow={sideMission111Workflow}
+                session={getEditSessionForSection('sideMission111')}
+                isEditStarting={isEditStarting}
+                isStaging={isSideMission111Staging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={(revision, updates) => handleStageMissionPokemon('sideMission111', revision, updates)}
+                onDirtyStateChange={handleSideMission111DirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission111')}
               />
             )
           ) : null}
@@ -23016,6 +23072,7 @@ export function App({
                 endgameScenesWorkflow,
                 sideMission103Workflow,
                 sideMission104Workflow,
+                sideMission111Workflow,
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
                 dynamicGymLeadersWorkflow,
@@ -36448,6 +36505,7 @@ function formatPendingEditDomain(domain: string) {
     'workflow.endgame-scenes': 'Endgame Scenes',
     'workflow.side-mission-103': 'Side Mission 103',
     'workflow.side-mission-104': 'Side Mission 104',
+    'workflow.side-mission-111': 'Side Mission 111',
     'workflow.bagHook': 'Bag Hook',
     'workflow.battleCafeRewards': 'Battle Cafe Rewards',
     'workflow.catchCap': 'Catch Cap',
@@ -36535,6 +36593,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.endgame-scenes': 'endgameScenes',
     'workflow.side-mission-103': 'sideMission103',
     'workflow.side-mission-104': 'sideMission104',
+    'workflow.side-mission-111': 'sideMission111',
     'workflow.title-card': 'titleCard',
     'workflow.bagHook': 'bagHook',
     'workflow.battleCafeRewards': 'battleCafeRewards',
@@ -36884,12 +36943,14 @@ function getPendingEditDisplayDetails(
     case 'workflow.endgame-scenes':
     case 'workflow.side-mission-103':
     case 'workflow.side-mission-104':
+    case 'workflow.side-mission-111':
     case 'workflow.side-mission-70': {
       const mission = edit.domain === 'workflow.main-mission-35' ? 'mainMission35'
         : edit.domain === 'workflow.side-mission-96' ? 'sideMission96'
         : edit.domain === 'workflow.endgame-scenes' ? 'endgameScenes'
         : edit.domain === 'workflow.side-mission-103' ? 'sideMission103'
         : edit.domain === 'workflow.side-mission-104' ? 'sideMission104'
+        : edit.domain === 'workflow.side-mission-111' ? 'sideMission111'
         : edit.domain === 'workflow.side-mission-70' ? 'sideMission70' : 'mainMission20';
       const slotIds = mission === 'mainMission20' ? mainMission20SlotIdSchema
         : mission === 'sideMission70' ? sideMission70SlotIdSchema : missionPokemonSlotIdSchema;
@@ -58578,6 +58639,7 @@ export type PendingEditContext = {
   endgameScenesWorkflow: MissionPokemonWorkflow | null;
   sideMission103Workflow: MissionPokemonWorkflow | null;
   sideMission104Workflow: MissionPokemonWorkflow | null;
+  sideMission111Workflow: MissionPokemonWorkflow | null;
   bagHookWorkflow: BagHookWorkflow | null;
   catchCapWorkflow: CatchCapWorkflow | null;
   dynamaxAdventuresWorkflow: DynamaxAdventuresWorkflow | null;

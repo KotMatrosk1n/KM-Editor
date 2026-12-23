@@ -31,6 +31,7 @@ public static class ZaWorkflowIds
     public const string SideMission103 = "sideMission103";
     public const string EndgameScenes = "endgameScenes";
     public const string SideMission104 = "sideMission104";
+    public const string SideMission111 = "sideMission111";
     public const string FashionUnlock = "fashionUnlock";
     public const string SpreadsheetImport = "spreadsheetImport";
     public const string ModMerger = "modMerger";

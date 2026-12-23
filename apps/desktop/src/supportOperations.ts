@@ -25,7 +25,8 @@ const missionDomains = new Map([
   ['workflow.side-mission-96', 'sideMission96'],
   ['workflow.endgame-scenes', 'endgameScenes'],
   ['workflow.side-mission-103', 'sideMission103'],
-  ['workflow.side-mission-104', 'sideMission104']
+  ['workflow.side-mission-104', 'sideMission104'],
+  ['workflow.side-mission-111', 'sideMission111']
 ]);
 
 // Review and Apply carry the staged session instead of a mission selector.

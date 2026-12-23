@@ -69,6 +69,7 @@ export const workbenchSectionLocalization = {
   endgameScenes: { label: 'workbench.section.endgame-scenes.label', description: 'workbench.section.endgame-scenes.description' },
   sideMission103: { label: 'workbench.section.side-mission-103.label', description: 'workbench.section.side-mission-103.description' },
   sideMission104: { label: 'workbench.section.side-mission-104.label', description: 'workbench.section.side-mission-104.description' },
+  sideMission111: { label: 'workbench.section.side-mission-111.label', description: 'workbench.section.side-mission-111.description' },
   titleCard: { label: 'workbench.section.title-card.label', description: 'workbench.section.title-card.description' },
   angeFight: { label: 'workbench.section.ange-fight.label', description: 'workbench.section.ange-fight.description' },
   fairyGymBoosts: { label: 'workbench.section.fairy-gym-boosts.label', description: 'workbench.section.fairy-gym-boosts.description' },
