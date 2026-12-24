@@ -25,6 +25,9 @@ public sealed record SwShRoyalGiftPool(int Badges, IReadOnlyList<SwShCustomGiftP
 public sealed record SwShCustomGiftCatalog(int Version, string Mode, int NextClaimId,
     IReadOnlyList<SwShCodeGift> CodeGifts, IReadOnlyList<SwShRoyalGiftPool> RoyalPools)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RoyalPerBadge { get; init; }
+
     public static SwShCustomGiftCatalog Empty => new(1, "none", 1800, [],
         Enumerable.Range(0, 9).Select(count => new SwShRoyalGiftPool(count, []) { Chances = [] }).ToArray());
 }

@@ -154,6 +154,7 @@ export const projectBridgeErrorCodes = {
   customGiftsModuleConflict: "KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT",
   customGiftsPresentationInvalid: "KM-SWSH-CUSTOM-GIFTS-PRESENTATION-INVALID",
   customGiftsCatalogInvalid: "KM-SWSH-CUSTOM-GIFTS-CATALOG-INVALID",
+  customGiftsMovesInvalid: "KM-SWSH-CUSTOM-GIFTS-MOVES-INVALID",
   customGiftsCatalogRecovered: "KM-SWSH-CUSTOM-GIFTS-CATALOG-RECOVERED",
   customGiftsSessionInvalid: "KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID",
   customGiftsPlanStale: "KM-SWSH-CUSTOM-GIFTS-PLAN-STALE",

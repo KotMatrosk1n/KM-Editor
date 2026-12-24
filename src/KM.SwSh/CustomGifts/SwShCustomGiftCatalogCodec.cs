@@ -24,18 +24,20 @@ internal static class SwShCustomGiftCatalogCodec
     internal static SwShCustomGiftCatalog Deserialize(string json) =>
         JsonSerializer.Deserialize<SwShCustomGiftCatalog>(json, JsonOptions) ?? throw new InvalidDataException("The gift catalog is missing.");
 
-    internal static byte[] Write(SwShCustomGiftCatalog catalog, bool sword)
-        => WritePayload(SwShCustomGiftCatalogOdds.WithChances(catalog), sword, legacy: false);
+    // Only the installed receiver snapshots level-up moves. Keep the definitions
+    // editable and resolve them again when the project's learnsets change.
+    private sealed record ReceiverData(SwShCustomGiftCatalog Catalog, int[][] Moves);
 
-    internal static byte[] WriteLegacy(SwShCustomGiftCatalog catalog, bool sword) => WritePayload(catalog, sword, legacy: true);
+    internal static byte[] Write(SwShCustomGiftCatalog catalog, bool sword, int[][] moves)
+        => WritePayload(SwShCustomGiftCatalogOdds.WithChances(catalog), sword, legacy: false, moves);
 
-    private static byte[] WritePayload(SwShCustomGiftCatalog catalog, bool sword, bool legacy)
+    private static byte[] WritePayload(SwShCustomGiftCatalog catalog, bool sword, bool legacy, int[][]? moves)
     {
         Validate(catalog, legacy);
         var bytes = new byte[PayloadSize];
         "KMGIFT01"u8.CopyTo(bytes);
         void U32(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(offset), value);
-        U32(8, 1);
+        U32(8, moves is null ? 1 : 2);
         U32(12, sword ? 1 : 2);
         U32(16, catalog.Mode switch { "mystery" => 1, "royal" => 2, _ => 0 });
         var entries = catalog.Mode == "mystery"
@@ -46,9 +48,12 @@ internal static class SwShCustomGiftCatalogCodec
                         Weight: legacy ? 0 : checked((int)(pool.Chances![index] * 100))))).ToArray()
                 : [];
         U32(20, entries.Length);
-        var metadata = Encoding.UTF8.GetBytes(Serialize(catalog));
+        if (moves is not null && moves.Length != entries.Length) throw new InvalidDataException("The gift move list is incomplete.");
+        var metadata = moves is null ? Encoding.UTF8.GetBytes(Serialize(catalog))
+            : JsonSerializer.SerializeToUtf8Bytes(new ReceiverData(catalog, moves), JsonOptions);
         if (metadata.Length > PayloadSize - MetadataOffset) throw new InvalidDataException("The gift catalog is too large.");
         U32(24, metadata.Length);
+        U32(28, catalog.Mode == "royal" && catalog.RoyalPerBadge ? 1 : 0);
         metadata.CopyTo(bytes, MetadataOffset);
         for (var index = 0; index < entries.Length; index++)
         {
@@ -59,23 +64,32 @@ internal static class SwShCustomGiftCatalogCodec
             bytes[offset + 18] = checked((byte)entry.Pokemon.GenderRatio);
             bytes[offset + 19] = checked((byte)entry.Pokemon.AbilityMask);
             U32(offset + 20, entry.Weight);
-            SwShCustomGiftCard.Write(entry.Pokemon, entry.ClaimId, entry.OncePerSave).CopyTo(bytes, offset + 32);
+            var selected = moves is null ? [entry.Pokemon.SpecialMoveId] : moves[index];
+            if (moves is not null && (selected is null || selected.Length is < 1 or > 4
+                || selected.Any(move => move is <= 0 or >= ushort.MaxValue) || selected.Distinct().Count() != selected.Length
+                || entry.Pokemon.SpecialMoveId != 0 && (selected.Length != 1 || selected[0] != entry.Pokemon.SpecialMoveId)))
+                throw new InvalidDataException("The gift moves are invalid.");
+            SwShCustomGiftCard.Write(entry.Pokemon, entry.ClaimId, entry.OncePerSave, selected).CopyTo(bytes, offset + 32);
         }
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(32), Digest(bytes));
         return bytes;
     }
 
-    internal static SwShCustomGiftCatalog Read(ReadOnlySpan<byte> bytes, bool sword, bool legacy = false)
+    internal static SwShCustomGiftCatalog Read(ReadOnlySpan<byte> bytes, bool sword, bool legacy, bool current)
     {
         if (bytes.Length != PayloadSize || !bytes[..8].SequenceEqual("KMGIFT01"u8)
-            || BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]) != 1
+            || BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]) != (current ? 2 : 1)
             || BinaryPrimitives.ReadInt32LittleEndian(bytes[12..]) != (sword ? 1 : 2)
             || BinaryPrimitives.ReadUInt64LittleEndian(bytes[32..]) != Digest(bytes))
             throw new InvalidDataException("The custom gift payload is invalid or belongs to another edition.");
         var size = BinaryPrimitives.ReadInt32LittleEndian(bytes[24..]);
         if (size is <= 0 or > PayloadSize - MetadataOffset) throw new InvalidDataException("The custom gift metadata is invalid.");
-        var catalog = Deserialize(new UTF8Encoding(false, true).GetString(bytes.Slice(MetadataOffset, size)));
-        if (!(legacy ? WriteLegacy(catalog, sword) : Write(catalog, sword)).AsSpan().SequenceEqual(bytes))
+        var json = bytes.Slice(MetadataOffset, size);
+        var data = current ? JsonSerializer.Deserialize<ReceiverData>(json, JsonOptions) : null;
+        if (current && (data?.Catalog is null || data.Moves is null))
+            throw new InvalidDataException("The receiver is missing its gift data.");
+        var catalog = data?.Catalog ?? Deserialize(new UTF8Encoding(false, true).GetString(json));
+        if ((!current && catalog.RoyalPerBadge) || !WritePayload(catalog, sword, legacy, data?.Moves).AsSpan().SequenceEqual(bytes))
             throw new InvalidDataException("The custom gift catalog and runtime data disagree.");
         return catalog;
     }

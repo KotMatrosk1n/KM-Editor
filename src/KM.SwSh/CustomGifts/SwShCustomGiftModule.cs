@@ -11,6 +11,8 @@ internal static class SwShCustomGiftModule
     internal const string CatalogPath = "romfs/bin/km-editor/gifts/catalog.json";
     private static readonly Lazy<byte[]> Runtime = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts.nso"));
+    private static readonly Lazy<byte[]> PerBadgeReceiver = new(() =>
+        ReadResource("KM.SwSh.Resources.km-custom-gifts-v6.nso"));
     private static readonly Lazy<byte[]> SurpriseReceiver = new(() =>
         ReadResource("KM.SwSh.Resources.km-custom-gifts-v5.nso"));
     private static readonly Lazy<byte[]> OfflineReceiver = new(() =>
@@ -31,8 +33,8 @@ internal static class SwShCustomGiftModule
         return copy.ToArray();
     }
 
-    internal static byte[] Write(SwShCustomGiftCatalog catalog, ProjectGame game)
-        => WriteModule(Runtime.Value, SwShCustomGiftCatalogCodec.Write(catalog, game == ProjectGame.Sword));
+    internal static byte[] Write(SwShCustomGiftCatalog catalog, ProjectGame game, SwShCustomGiftMoves moves)
+        => WriteModule(Runtime.Value, SwShCustomGiftCatalogCodec.Write(catalog, game == ProjectGame.Sword, moves.Resolve(catalog)));
 
     private static byte[] WriteModule(byte[] template, byte[] payload)
     {
@@ -49,7 +51,8 @@ internal static class SwShCustomGiftModule
         var nso = NsoFile.Parse(bytes);
         foreach (var (template, legacy) in new[]
         {
-            (Runtime.Value, false), (SurpriseReceiver.Value, false), (OfflineReceiver.Value, false), (PreviousRuntime.Value, false),
+            (Runtime.Value, false), (PerBadgeReceiver.Value, false), (SurpriseReceiver.Value, false),
+            (OfflineReceiver.Value, false), (PreviousRuntime.Value, false),
             (InitialReceiver.Value, false), (LegacyRuntime.Value, true),
         })
         {
@@ -57,7 +60,7 @@ internal static class SwShCustomGiftModule
             {
                 var offset = PayloadOffset(NsoFile.Parse(template).Data.DecompressedData);
                 var payload = nso.Data.DecompressedData.AsSpan(offset, SwShCustomGiftCatalogCodec.PayloadSize);
-                var catalog = SwShCustomGiftCatalogCodec.Read(payload, game == ProjectGame.Sword, legacy);
+                var catalog = SwShCustomGiftCatalogCodec.Read(payload, game == ProjectGame.Sword, legacy, template == Runtime.Value);
                 if (WriteModule(template, payload.ToArray()).AsSpan().SequenceEqual(bytes)) return catalog;
             }
             catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException or System.Text.Json.JsonException) { }
@@ -69,7 +72,7 @@ internal static class SwShCustomGiftModule
         .SequenceEqual(NsoFile.Parse(Runtime.Value).Text.DecompressedData);
 
     internal static bool HasKnownHeader(ReadOnlySpan<byte> header) => header[..4].SequenceEqual("NSO0"u8)
-        && (SameBuildId(header, Runtime.Value) || SameBuildId(header, SurpriseReceiver.Value)
+        && (SameBuildId(header, Runtime.Value) || SameBuildId(header, PerBadgeReceiver.Value) || SameBuildId(header, SurpriseReceiver.Value)
             || SameBuildId(header, OfflineReceiver.Value) || SameBuildId(header, PreviousRuntime.Value)
             || SameBuildId(header, InitialReceiver.Value) || SameBuildId(header, LegacyRuntime.Value));
 

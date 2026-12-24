@@ -108,7 +108,13 @@ public sealed partial class SwShRestorationService
             if (catalog.Mode != "none")
             {
                 giftDestination = slots.FreeSlot ?? throw new InvalidDataException(SwShCustomGiftSlots.NoFreeSlot);
-                outputs[giftDestination.Path] = SwShCustomGiftModule.Write(SwShCustomGiftCatalogOdds.WithChances(catalog), game);
+                byte[] GiftSource(string path) => outputs.TryGetValue(path, out var bytes) && bytes is not null
+                    ? bytes : SwShEffectivePokemonCatalog.Read(paths, path, sources: sources);
+                var records = new Lazy<SwShPersonalTable>(() => SwShPersonalTable.Parse(GiftSource(SwShPersonalTable.PersonalDataRelativePath)));
+                var moves = new SwShCustomGiftMoves(
+                    (species, form) => SwShPokemonAbilityOptionResolver.ResolvePersonalRecord(records.Value.Records, species, form),
+                    () => GiftSource(SwShPokemonLearnsetTable.LearnsetDataRelativePath));
+                outputs[giftDestination.Path] = SwShCustomGiftModule.Write(SwShCustomGiftCatalogOdds.WithChances(catalog), game, moves);
             }
         }
         if (!wanted) { outputs[relative] = null; return; }

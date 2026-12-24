@@ -678,7 +678,7 @@ export const workbenchCapabilityRegistry = [
     showInWorkflowDashboard: false, standalone: true
   }),
   workflow({
-    description: 'Create a random Pokemon reward for each badge count, claimed once per save.',
+    description: 'Choose a random Pokemon based on badge count. Allow one gift per save or one per badge count.',
     games: swordShieldGames, icon: Crown, id: 'royalGift', label: 'Royal Gift',
     showInWorkflowDashboard: false, standalone: true
   }),

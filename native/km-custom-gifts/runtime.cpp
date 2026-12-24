@@ -197,6 +197,20 @@ void FreezeCard(const uint8_t* entry) {
         working_card[0x26C + index] = 31;
         --flawless;
     }
+}
+void FinalizeCard() {
+    const auto card = reinterpret_cast<uintptr_t>(working_card);
+    if (Read32(catalog + 16) == 2 && !Read32(catalog + 28)) {
+        // Keep recording the actual tier. For a shared limit, present an existing
+        // receipt to the normal duplicate check, including claims from older builds.
+        auto& id = Field<uint16_t>(card, 8);
+        const auto tier_id = id;
+        for (uint16_t candidate = 2000; candidate <= 2008; ++candidate) {
+            id = candidate;
+            if (Native<bool>(0xFF1A30, uintptr_t{0}, card)) break;
+            id = tier_id;
+        }
+    }
     uint16_t crc = 65535;
     for (size_t index = 0; index < sizeof(working_card); ++index) {
         crc ^= uint16_t(index == 0x2CC || index == 0x2CD ? 0 : working_card[index]) << 8;
@@ -302,6 +316,7 @@ void Receive(uintptr_t state) {
     const auto phase = Field<uint32_t>(state, 0x2AC);
     if (Field<uint8_t>(state, 0x2A8) && phase == 8) {
         const auto card = ChooseEntry(state);
+        if (card) FinalizeCard();
         const int result = card ? Native<int>(0xFF0E00, request, 0, card, uint64_t{720}) : 12;
         Field<uint32_t>(state, 0x3BC) = uint32_t(result);
         if (result == 0) {
@@ -323,7 +338,8 @@ void Receive(uintptr_t state) {
 }
 
 extern "C" void km_runtime_initialize() {
-    if (initialization_anchor != &km_runtime_initialize || Read32(catalog) != 0x49474D4B || Read32(catalog + 4) != 0x31305446 || Read32(catalog + 8) != 1
+    if (initialization_anchor != &km_runtime_initialize || Read32(catalog) != 0x49474D4B || Read32(catalog + 4) != 0x31305446 || Read32(catalog + 8) != 2
+        || Read32(catalog + 28) > 1
         || Read32(catalog + 16) < 1 || Read32(catalog + 16) > 2 || Read32(catalog + 20) > MaximumEntries
         || Field<uint64_t>(reinterpret_cast<uintptr_t>(catalog), 32) != Digest(catalog, PayloadSize, true)) return;
     km::ModuleRange modules[16]{};

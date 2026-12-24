@@ -49,6 +49,7 @@ const diagnosticLocalizationKeys: Readonly<Record<string, string>> = {
   'KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT': 'customGifts.diagnostic.moduleConflict',
   'KM-SWSH-CUSTOM-GIFTS-PRESENTATION-INVALID': 'customGifts.diagnostic.presentation',
   'KM-SWSH-CUSTOM-GIFTS-CATALOG-INVALID': 'customGifts.diagnostic.catalog',
+  'KM-SWSH-CUSTOM-GIFTS-MOVES-INVALID': 'customGifts.diagnostic.moves',
   'KM-SWSH-CUSTOM-GIFTS-CATALOG-RECOVERED': 'customGifts.diagnostic.recovered',
   'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID': 'customGifts.diagnostic.session',
   'KM-SWSH-CUSTOM-GIFTS-PLAN-STALE': 'customGifts.diagnostic.stale',

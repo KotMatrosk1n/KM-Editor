@@ -64,7 +64,7 @@ public sealed partial class ProjectBridgeDispatcher
     private static CustomGiftCatalogDto ToDto(SwShCustomGiftCatalog catalog) => new(catalog.Version, catalog.Mode, catalog.NextClaimId,
         catalog.CodeGifts.Select(gift => new CodeGiftDto(gift.ClaimId, gift.Name, gift.Code, gift.OncePerSave, ToDto(gift.Pokemon))).ToArray(),
         catalog.RoyalPools.Select(pool => new RoyalGiftPoolDto(pool.Badges, pool.Pokemon.Select(ToDto).ToArray(),
-            pool.Chances ?? SwShCustomGiftCatalogOdds.EqualChances(pool.Pokemon.Count))).ToArray());
+            pool.Chances ?? SwShCustomGiftCatalogOdds.EqualChances(pool.Pokemon.Count))).ToArray(), catalog.RoyalPerBadge);
     private static CustomGiftPokemonDto ToDto(SwShCustomGiftPokemon p) => new(p.SpeciesId, p.Form, p.Level, p.IsEgg,
         p.HeldItemId, p.BallItemId, p.Ability, p.Nature, p.Gender, p.ShinyLock, p.DynamaxLevel, p.CanGigantamax,
         p.SpecialMoveId, new(p.Ivs.HP, p.Ivs.Attack, p.Ivs.Defense, p.Ivs.SpecialAttack, p.Ivs.SpecialDefense, p.Ivs.Speed),
@@ -79,7 +79,7 @@ public sealed partial class ProjectBridgeDispatcher
         return new(catalog.Version, catalog.Mode, catalog.NextClaimId,
             catalog.CodeGifts.Select(gift => new SwShCodeGift(gift.ClaimId, gift.Name, gift.Code, gift.OncePerSave, ToCore(gift.Pokemon))).ToArray(),
             catalog.RoyalPools.Select(pool => new SwShRoyalGiftPool(pool.Badges, pool.Pokemon.Select(ToCore).ToArray())
-                { Chances = pool.Chances }).ToArray());
+                { Chances = pool.Chances }).ToArray()) { RoyalPerBadge = catalog.RoyalPerBadge };
     }
     private static SwShCustomGiftPokemon ToCore(CustomGiftPokemonDto p) => new(p.SpeciesId, p.Form, p.Level, p.IsEgg,
         p.HeldItemId, p.BallItemId, p.Ability, p.Nature, p.Gender, p.ShinyLock, p.DynamaxLevel, p.CanGigantamax,

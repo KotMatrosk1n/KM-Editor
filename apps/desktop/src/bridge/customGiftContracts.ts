@@ -40,7 +40,8 @@ export function royalGiftPoolIsValid(pool: z.infer<typeof royalGiftPoolSchema>):
 }
 const customGiftCatalogDataSchema = z.strictObject({
   version: z.literal(1), mode: z.enum(['none', 'mystery', 'royal']), nextClaimId: z.int().min(1800).max(2000),
-  codeGifts: z.array(codeGiftSchema).max(128), royalPools: z.array(royalGiftPoolSchema).length(9)
+  codeGifts: z.array(codeGiftSchema).max(128), royalPools: z.array(royalGiftPoolSchema).length(9),
+  royalPerBadge: z.boolean().default(false)
 }).refine(catalog => new Set(catalog.codeGifts.map(gift => gift.claimId)).size === catalog.codeGifts.length
   && new Set(catalog.codeGifts.map(gift => gift.code)).size === catalog.codeGifts.length
   && catalog.codeGifts.every(gift => gift.claimId < catalog.nextClaimId)

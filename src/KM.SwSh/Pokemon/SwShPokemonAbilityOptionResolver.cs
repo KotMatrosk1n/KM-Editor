@@ -127,6 +127,9 @@ public sealed class SwShPokemonAbilityOptionResolver
     }
 
     public SwShPersonalRecord? ResolvePersonalRecord(int speciesId, int form)
+        => ResolvePersonalRecord(records, speciesId, form);
+
+    internal static SwShPersonalRecord? ResolvePersonalRecord(IReadOnlyList<SwShPersonalRecord> records, int speciesId, int form)
     {
         if (!KM.SwSh.Restoration.SwShRestorationSpecies.IsSpecies(speciesId) || form < 0)
         {
