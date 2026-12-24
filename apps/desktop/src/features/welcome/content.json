@@ -2,6 +2,241 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.8",
+      "summary": {
+        "en": "KM Editor 2.7.8 lets players choose Gym Leaders and Wild Area weather in Sword and Shield. In Legends Z-A, you can set separate requirements for gifts and side missions. The 3D Model Editor brings keyframes, clips, and game events together across all six games.",
+        "de": "In KM Editor 2.7.8 können Spieler in Schwert und Schild die Arenaleiter und das Wetter in der Naturzone wählen. In Legends Z-A lassen sich Bedingungen für Geschenke und Nebenmissionen getrennt festlegen. Der 3D-Modelleditor vereint Schlüsselbilder, Clips und Spielereignisse für alle sechs Spiele.",
+        "es": "KM Editor 2.7.8 permite elegir los líderes de gimnasio y el clima del Área Silvestre en Espada y Escudo. En Legends Z-A puedes separar los requisitos de los regalos y las misiones secundarias. El editor de modelos 3D reúne fotogramas clave, clips y eventos en los seis juegos.",
+        "fr": "KM Editor 2.7.8 permet de choisir les Champions et la météo des Terres Sauvages dans Épée et Bouclier. Dans Legends Z-A, les cadeaux et les missions secondaires ont des conditions distinctes. L’éditeur de modèles 3D regroupe les images clés, les clips et les événements des six jeux.",
+        "ru": "В KM Editor 2.7.8 игроки могут выбирать лидеров залов и погоду в Дикой зоне в Sword и Shield. В Legends Z-A можно отдельно задать условия для подарков и побочных миссий. В редакторе 3D-моделей ключевые кадры, клипы и события всех шести игр собраны на одной шкале.",
+        "uk": "У KM Editor 2.7.8 гравці можуть вибирати лідерів залів і погоду в Дикій зоні в Sword і Shield. У Legends Z-A можна окремо задати умови для подарунків і побічних місій. У редакторі 3D-моделей ключові кадри, кліпи та події всіх шести ігор зібрано на одній шкалі.",
+        "zh": "KM Editor 2.7.8 让玩家在《剑／盾》中选择道馆馆主和旷野地带的天气。在《传说 Z-A》中可以分别设置礼物和支线任务的解锁条件。六款游戏的 3D 模型编辑器现在都能在同一条时间轴上显示关键帧、片段和游戏事件。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Sword and Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑与盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Enable Dynamic Gym Leaders to let players choose Bea or Allister in Stow-on-Side and Gordie or Melony in Circhester. The choice sets both the Gym Mission and the opponent.",
+                "de": "Mit dynamischen Arenaleitern wählen Spieler Saida oder Nio in Passbeck und Mac oder Mel in Circhester. Die Wahl bestimmt die Arena-Mission und den Gegner.",
+                "es": "Activa los líderes dinámicos para que los jugadores elijan entre Judith y Alistair en Pueblo Ladera y entre Morris y Mel en Pueblo Auriga. La elección determina la misión del gimnasio y el rival.",
+                "fr": "Activez les Champions dynamiques pour laisser les joueurs choisir entre Faïza et Alistair à Old Chister, puis entre Chaz et Lona à Ludester. Ce choix détermine la Mission d’Arène et l’adversaire.",
+                "ru": "Включите выбор лидеров залов, чтобы игроки могли выбрать Би или Аллистера в Стоу-он-Сайде и Горди или Мелони в Черчестере. От выбора зависят испытание зала и соперник.",
+                "uk": "Увімкніть вибір лідерів залів, щоб гравці могли обрати Бі або Аллістера в Стоу-он-Сайді та Горді або Мелоні в Черчестері. Вибір визначає випробування залу та суперника.",
+                "zh": "启用动态道馆馆主后，玩家可在溯传镇选择彩豆或欧尼奥，在战竞镇选择玛瓜或美蓉。选择会同时决定道馆任务和对手。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Place the Weatherman in Motostoke, Hammerlocke, or both. Offer nine weather choices for the Wild Area, set the price or make it free, and choose a duration from one minute to 24 hours.",
+                "de": "Platziere den Wettermann in Engine City, Claw City oder beiden Städten. Biete neun Wetterarten für die Naturzone an, lege einen Preis fest oder mache den Wechsel kostenlos und wähle eine Dauer von einer Minute bis 24 Stunden.",
+                "es": "Coloca al meteorólogo en Ciudad Pistón, Ciudad Artejo o ambas. Ofrece nueve climas para el Área Silvestre, fija el precio o déjalo gratis y elige una duración de un minuto a 24 horas.",
+                "fr": "Placez le météorologue à Motorby, à Kickenham ou dans les deux villes. Proposez neuf météos pour les Terres Sauvages, fixez un prix ou rendez le service gratuit et choisissez une durée d’une minute à 24 heures.",
+                "ru": "Добавьте метеоролога в Мотосток, Хаммерлок или оба города. Предложите девять вариантов погоды в Дикой зоне, задайте цену или сделайте услугу бесплатной и выберите срок от минуты до 24 часов.",
+                "uk": "Додайте метеоролога в Мотосток, Гаммерлок або обидва міста. Запропонуйте дев’ять варіантів погоди в Дикій зоні, вкажіть ціну або зробіть послугу безкоштовною та виберіть тривалість від хвилини до 24 годин.",
+                "zh": "可在机擎市、拳关市或两地放置天气管理员。为旷野地带提供九种天气，设置价格或免费提供服务，并指定从 1 分钟到 24 小时的持续时间。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Royal Gift now defaults to one claim per save. You can allow one gift at each badge count instead. With no special move selected, Royal Gift and Mystery Gift use the moves the pokemon would normally know at that level.",
+                "de": "Das königliche Geschenk ist standardmäßig einmal pro Spielstand erhältlich. Du kannst auch ein Geschenk pro Ordenstand erlauben. Ohne Spezialattacke erhalten pokemon aus beiden Geschenkarten die üblichen Attacken ihres Levels.",
+                "es": "Por defecto, el Regalo Real se recibe una vez por partida. Puedes permitir uno por cada cantidad de medallas. Sin movimiento especial, el Regalo Real y el Regalo Misterioso usan los movimientos habituales del nivel del pokemon.",
+                "fr": "Par défaut, le Cadeau Royal se reçoit une fois par sauvegarde. Vous pouvez autoriser un cadeau par nombre de Badges. Sans capacité spéciale, le Cadeau Royal et le Cadeau Mystère utilisent les capacités habituelles du pokemon à son niveau.",
+                "ru": "По умолчанию королевский подарок можно получить один раз за сохранение. Можно разрешить по подарку для каждого количества значков. Если особый приём не выбран, в обоих типах подарков покемон получит обычные приёмы своего уровня.",
+                "uk": "Типово королівський подарунок можна отримати один раз на збереження. Можна дозволити по подарунку для кожної кількості значків. Якщо особливий прийом не вибрано, в обох типах подарунків покемон отримає звичайні прийоми свого рівня.",
+                "zh": "王室礼物默认每个存档只能领取一次，也可改为每种徽章数量各领一次。未指定特殊招式时，王室礼物和神秘礼物中的宝可梦会掌握该等级通常学会的招式。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Use Check Integrity in the gift editor to update an existing mod. The repair keeps your pools, odds, and codes. It leaves pokemon already received unchanged.",
+                "de": "Aktualisiere vorhandene Mods über die Integritätsprüfung im Geschenkeditor. Auswahl, Chancen und Codes bleiben erhalten. Bereits erhaltene pokemon bleiben unverändert.",
+                "es": "Usa la comprobación de integridad del editor de regalos para actualizar tu mod. Se conservan los grupos, las probabilidades y los códigos. Los pokemon recibidos no cambian.",
+                "fr": "Lancez la vérification d’intégrité dans l’éditeur de cadeaux pour mettre à jour un mod existant. Les groupes, les probabilités, les codes et les pokemon déjà reçus restent intacts.",
+                "ru": "Чтобы обновить мод, запустите проверку целостности в редакторе подарков. Наборы, шансы, коды и уже полученные покемоны сохранятся.",
+                "uk": "Щоб оновити мод, запустіть перевірку цілісності в редакторі подарунків. Набори, шанси, коди й уже отримані покемони залишаться без змін.",
+                "zh": "在礼物编辑器中使用完整性检查来更新现有模组。修复会保留奖池、概率和兑换码，也不会改变已领取的宝可梦。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Restoring another pokemon now preserves your edits to existing forms, including changes to the moves they learn.",
+                "de": "Beim Wiederherstellen weiterer pokemon bleiben Änderungen an vorhandenen Formen und ihren erlernbaren Attacken erhalten.",
+                "es": "Al restaurar otro pokemon se conservan los cambios en las formas existentes y los movimientos que aprenden.",
+                "fr": "La restauration d’un autre pokemon préserve vos modifications des formes existantes, y compris les capacités apprises.",
+                "ru": "При восстановлении ещё одного покемона сохраняются правки существующих форм, в том числе изменения изучаемых приёмов.",
+                "uk": "Під час відновлення ще одного покемона зберігаються зміни наявних форм, зокрема прийомів, які вони вивчають.",
+                "zh": "还原其他宝可梦时会保留对已有形态的修改，包括可学会的招式。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Choose when players can claim each gift and when the Diancie and Mewtwo side missions can start. Open without gift skips the claim check. Block new starts leaves missions already in progress alone.",
+                "de": "Lege getrennt fest, wann Geschenke erhältlich sind und wann die Nebenmissionen für Diancie und Mewtu starten können. Ohne Geschenk öffnen überspringt die Geschenkprüfung. Neue Starts sperren lässt laufende Missionen unverändert.",
+                "es": "Elige cuándo se puede recibir cada regalo e iniciar las misiones de Diancie y Mewtwo. Abrir sin regalo omite la comprobación del regalo. Bloquear nuevos inicios respeta las misiones en curso.",
+                "fr": "Choisissez quand retirer chaque cadeau et commencer les missions de Diancie et Mewtwo. Ouvrir sans cadeau ignore la condition de retrait. Bloquer les nouveaux départs préserve les missions en cours.",
+                "ru": "Задайте отдельно условия получения подарков и начала миссий Дианси и Мьюту. «Открыть без подарка» пропускает проверку получения. «Запретить запуск» не влияет на начатые миссии.",
+                "uk": "Задайте окремі умови отримання подарунків і початку місій Діансі та М’юту. «Відкрити без подарунка» пропускає перевірку отримання. «Заборонити запуск» не впливає на розпочаті місії.",
+                "zh": "分别设置领取礼物和开启蒂安希、超梦支线任务的条件。“无需礼物即可开启”会跳过领取检查。“禁止触发”不会影响已经开始的任务。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Delete a gift before its first Apply to free its ID immediately. Advanced ID Management lets you release retired IDs. Saves remember past claims, so use a new ID if previous recipients should get the new gift too.",
+                "de": "Lösche ein Geschenk vor dem ersten Anwenden, um seine ID sofort freizugeben. Die erweiterte ID-Verwaltung gibt stillgelegte IDs frei. Für frühere Empfänger brauchst du eine neue ID, da Spielstände alte Einlösungen speichern.",
+                "es": "Eliminar un regalo antes de aplicarlo libera su ID al instante. La gestión avanzada permite liberar ID retirados. Las partidas recuerdan los canjes, así que usa un ID nuevo para que los antiguos destinatarios también reciban el regalo.",
+                "fr": "Supprimer un cadeau avant de l’appliquer libère son ID. La gestion avancée permet de libérer les ID retirés. Les sauvegardes gardent les retraits en mémoire. Utilisez un nouvel ID pour inclure les anciens bénéficiaires.",
+                "ru": "Удаление подарка до первого применения сразу освобождает ID. В расширенном управлении можно освободить ID удалённых подарков. Сохранения помнят полученные подарки. Чтобы прежние получатели смогли забрать новый, выберите новый ID.",
+                "uk": "Видалення подарунка до першого застосування одразу звільняє ID. Розширене керування дозволяє звільнити вилучені ID. Збереження пам’ятають отримані подарунки. Щоб попередні одержувачі могли забрати новий, виберіть новий ID.",
+                "zh": "首次应用前删除礼物会立即释放 ID。高级 ID 管理可释放已停用的 ID。存档会保留领取记录，如需让原来的领取者也能领取新礼物，请使用新 ID。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Edit the scenes before the Ange battle, in Main Mission 35, and in Side Missions 96, 103, 104, and 111 separately from the battle teams.",
+                "de": "Bearbeite die Szenen vor dem Kampf gegen Ange, in Hauptmission 35 und in den Nebenmissionen 96, 103, 104 und 111 unabhängig von den Kampfteams.",
+                "es": "Edita las escenas previas al combate contra Ange y las de la misión principal 35 y las secundarias 96, 103, 104 y 111 sin cambiar los equipos.",
+                "fr": "Modifiez les scènes avant le combat contre Ange, dans la mission principale 35 et dans les missions secondaires 96, 103, 104 et 111 indépendamment des équipes.",
+                "ru": "Меняйте сцены перед боем с Анжем, в основной миссии 35 и побочных миссиях 96, 103, 104 и 111 отдельно от боевых команд.",
+                "uk": "Змінюйте сцени перед боєм з Анжем, в основній місії 35 і побічних місіях 96, 103, 104 та 111 окремо від бойових команд.",
+                "zh": "可单独编辑与 Ange 对战前的场景、主任务 35 以及支线任务 96、103、104 和 111 的场景，无需更改对战队伍。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Set three attacks for each Rogue Mega supporter group in Boss Actions. Kakuna, Beedrill, and both Binacle groups keep separate moves even if you use the same pokemon twice.",
+                "de": "Lege in den Bossaktionen je drei Attacken für die Helfergruppen fest. Kokuna, Bibor und beide Bithora-Gruppen behalten eigene Attacken, auch wenn du dasselbe pokemon zweimal einsetzt.",
+                "es": "Elige tres ataques por grupo de apoyo en las acciones del jefe. Kakuna, Beedrill y los dos grupos de Binacle conservan movimientos separados aunque uses el mismo pokemon dos veces.",
+                "fr": "Choisissez trois attaques par groupe de renforts dans les actions du boss. Coconfort, Dardargnan et les deux groupes d’Opermine gardent leurs propres capacités même si vous utilisez deux fois le même pokemon.",
+                "ru": "Задайте по три атаки для каждой группы помощников в действиях босса. Какуна, Бидрилл и обе группы Бинакла сохраняют отдельные приёмы даже при выборе одного вида дважды.",
+                "uk": "Задайте по три атаки для кожної групи помічників у діях боса. Какуна, Бідріл і обидві групи Бінакла мають окремі прийоми, навіть якщо вибрати той самий вид двічі.",
+                "zh": "在首领动作中为每组支援宝可梦设置三种攻击。铁壳蛹、大针蜂和两组龟脚脚各自保留独立的招式，即使两个位置选择了相同的宝可梦也是如此。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed overlapping Rogue Megas and an issue that could hide AZ’s temporary Lucario after mission edits.",
+                "de": "Entfesselte Mega-Formen überlappen sich nicht mehr. Änderungen an Missionen konnten das vorübergehend verfügbare Lucario von Azett ausblenden. Das wurde behoben.",
+                "es": "Se corrigieron la superposición de las megaevoluciones descontroladas y la desaparición temporal del Lucario de A.Z. al editar misiones.",
+                "fr": "Correction du chevauchement des Méga-Évolutions sauvages et de la disparition du Lucario temporaire d’A.Z. après la modification de missions.",
+                "ru": "Исправлены наложение боссов друг на друга и исчезновение временного Лукарио AZ после правки миссий.",
+                "uk": "Виправлено накладання босів один на одного та зникнення тимчасового Лукаріо AZ після редагування місій.",
+                "zh": "修复了失控超级进化宝可梦重叠，以及编辑任务后 AZ 的临时路卡利欧可能消失的问题。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "All games",
+            "de": "Alle Spiele",
+            "es": "Todos los juegos",
+            "fr": "Tous les jeux",
+            "ru": "Все игры",
+            "uk": "Усі ігри",
+            "zh": "所有游戏"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Find parts in the searchable Outliner and frame them in the 3D Model Editor. Replace meshes, add bones, and adjust how strongly each bone moves the mesh.",
+                "de": "Suche Teile im Outliner und zentriere sie im 3D-Modelleditor. Ersetze Meshes, füge Knochen hinzu und passe ihren Einfluss auf das Mesh an.",
+                "es": "Busca piezas en el panel de jerarquía y encuádralas en el editor de modelos 3D. Sustituye mallas, añade huesos y ajusta la influencia de cada hueso en la malla.",
+                "fr": "Recherchez des pièces dans la hiérarchie et cadrez-les dans l’éditeur de modèles 3D. Remplacez des maillages, ajoutez des os et réglez leur influence sur le maillage.",
+                "ru": "Находите детали в дереве объектов и фокусируйте на них камеру в редакторе 3D-моделей. Заменяйте сетки, добавляйте кости и меняйте их влияние на сетку.",
+                "uk": "Знаходьте деталі в дереві об’єктів і фокусуйте на них камеру в редакторі 3D-моделей. Замінюйте сітки, додавайте кістки й змінюйте їхній вплив на сітку.",
+                "zh": "在大纲中搜索部件并在 3D 模型编辑器中聚焦显示。可以替换网格、添加骨骼并调整各骨骼对网格的影响。"
+              },
+              "audience": [
+                "all"
+              ]
+            },
+            {
+              "body": {
+                "en": "Blend animation clips and adjust the timing of game events alongside keyframes on the same timeline.",
+                "de": "Überblende Animationsclips und verschiebe Spielereignisse neben den Schlüsselbildern auf derselben Zeitleiste.",
+                "es": "Combina clips de animación y ajusta los eventos del juego junto a los fotogramas clave en la misma línea de tiempo.",
+                "fr": "Combinez des clips d’animation et ajustez les événements du jeu et les images clés sur la même chronologie.",
+                "ru": "Смешивайте анимации и меняйте время игровых событий на одной шкале с ключевыми кадрами.",
+                "uk": "Поєднуйте анімації та змінюйте час ігрових подій на одній шкалі з ключовими кадрами.",
+                "zh": "在同一时间轴上混合动画片段，并参照关键帧调整游戏事件的时间。"
+              },
+              "audience": [
+                "all"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.7...v2.7.8"
+        }
+      ]
+    },
+    {
       "version": "2.7.7",
       "summary": {
         "en": "KM Editor 2.7.7 adds local Mystery Gifts in Legends Z-A, repairs for restored pokemon in Sword and Shield, and new ways to edit moves, models, and animations across all six games.",
@@ -3820,6 +4055,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "diancite-2-7-8",
+      "title": {
+        "en": "Give players Diancite before the mission",
+        "de": "Diancienit vor der Mission verteilen",
+        "es": "Entrega la Diancita antes de la misión",
+        "fr": "Offrir la Diancite avant la mission",
+        "ru": "Как выдать Дианцит до начала миссии",
+        "uk": "Як видати Діанцит до початку місії",
+        "zh": "在任务开始前发放蒂安希进化石"
+      },
+      "body": {
+        "en": "In Legends Z-A, select Diancie in Mystery Gift. Set Available to claim to Main Mission 28 and Side mission available to Main Mission 42. Leave Event access on Original. Players can collect Diancite after mission 28, but they need both the gift and mission 42 to start the side mission.",
+        "de": "Wähle in Legends Z-A bei den Geheimgeschenken Diancie. Setze die Einlösung auf Hauptmission 28 und den Start der Nebenmission auf Hauptmission 42. Lass den Zugang auf Original. Spieler erhalten den Diancienit ab Abschluss von Mission 28. Für die Nebenmission brauchen sie das Geschenk und den Abschluss von Mission 42.",
+        "es": "Elige a Diancie en Regalo Misterioso de Legends Z-A. Permite recibir el regalo tras la misión principal 28 y abrir la misión secundaria tras la 42. Deja el acceso en Original. Los jugadores podrán recoger la Diancita tras la misión 28, pero necesitarán el regalo y completar la misión 42 para iniciar la secundaria.",
+        "fr": "Dans Cadeau Mystère de Legends Z-A, choisissez Diancie. Réglez le retrait sur la mission principale 28 et la mission secondaire sur la 42. Gardez l’accès d’origine. Les joueurs pourront obtenir la Diancite après la mission 28. Pour commencer la mission secondaire, ils devront avoir retiré le cadeau et terminé la mission 42.",
+        "ru": "В разделе таинственных подарков Legends Z-A выберите Дианси. Для получения укажите основную миссию 28, а для начала побочной миссии выберите 42. Оставьте исходный режим доступа. Дианцит можно забрать после миссии 28. Для начала побочной миссии нужно получить подарок и завершить миссию 42.",
+        "uk": "У розділі таємних подарунків Legends Z-A виберіть Діансі. Для отримання вкажіть основну місію 28, а для початку побічної місії виберіть 42. Залиште початковий режим доступу. Діанцит можна забрати після місії 28. Щоб почати побічну місію, потрібно отримати подарунок і завершити місію 42.",
+        "zh": "在《传说 Z-A》的神秘礼物中选择蒂安希。将领取条件设为主任务 28，将支线任务开启条件设为主任务 42，活动访问保持原版。玩家完成任务 28 即可领取蒂安希进化石，领取礼物并完成任务 42 后才能开始支线任务。"
+      },
+      "audience": [
+        "all"
+      ],
+      "published": "2026-12-24",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Mystery Gift guide",
+            "de": "Anleitung zu Geheimgeschenken",
+            "es": "Guía de regalos misteriosos",
+            "fr": "Guide des Cadeaux Mystère",
+            "ru": "Руководство по таинственным подаркам",
+            "uk": "Посібник із таємних подарунків",
+            "zh": "神秘礼物指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Legends-Z-A-Mystery-Gift"
+        }
+      ]
+    },
     {
       "id": "mission-gifts-2-7-7",
       "title": {
