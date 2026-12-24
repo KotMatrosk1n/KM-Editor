@@ -23,7 +23,7 @@ public sealed record RoyalGiftPoolDto([property: JsonRequired] int Badges, [prop
     [property: JsonRequired] IReadOnlyList<decimal> Chances);
 public sealed record CustomGiftCatalogDto([property: JsonRequired] int Version, [property: JsonRequired] string Mode,
     [property: JsonRequired] int NextClaimId, [property: JsonRequired] IReadOnlyList<CodeGiftDto> CodeGifts,
-    [property: JsonRequired] IReadOnlyList<RoyalGiftPoolDto> RoyalPools);
+    [property: JsonRequired] IReadOnlyList<RoyalGiftPoolDto> RoyalPools, bool RoyalPerBadge = false);
 public sealed record LoadCustomGiftsRequest(ProjectPathsDto Paths);
 public sealed record StageCustomGiftsRequest(ProjectPathsDto Paths, CustomGiftCatalogDto? Catalog = null, EditSessionDto? Session = null,
     bool CheckIntegrity = false, System.Text.Json.JsonElement? Za = null);

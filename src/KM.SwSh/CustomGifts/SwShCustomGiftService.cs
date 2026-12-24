@@ -22,6 +22,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     public const string SourceCode = "KM-SWSH-CUSTOM-GIFTS-SOURCE-INVALID";
     public const string ModuleConflictCode = "KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT";
     public const string CatalogCode = "KM-SWSH-CUSTOM-GIFTS-CATALOG-INVALID";
+    public const string MovesCode = "KM-SWSH-CUSTOM-GIFTS-MOVES-INVALID";
     public const string RecoveredCode = "KM-SWSH-CUSTOM-GIFTS-CATALOG-RECOVERED";
     public const string SessionCode = "KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID";
     public const string StaleCode = "KM-SWSH-CUSTOM-GIFTS-PLAN-STALE";
@@ -213,6 +214,8 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
             else if (module is null && catalog.Mode != "none" && metadata.Target.Length != 0)
                 diagnostics.Add(Error(SwShCustomGiftSlots.NoFreeSlot, ModuleConflictCode));
             var giftMetadata = new SwShGiftPokemonWorkflowService().Load(project);
+            var moves = new SwShCustomGiftMoves(giftMetadata.AbilityResolver.ResolvePersonalRecord,
+                () => SwShEffectivePokemonCatalog.Read(paths, SwShPokemonLearnsetTable.LearnsetDataRelativePath));
             if (giftMetadata.EditableFields.Count == 0) throw new InvalidDataException();
             var pokemonCatalog = forBrowsing ? SwShEffectivePokemonCatalog.LoadForBrowsing(paths)
                 : SwShEffectivePokemonCatalog.Load(paths);
@@ -237,8 +240,14 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                 || (installed?.Mode ?? "none") != catalog.Mode
                 || installed is not null && SwShCustomGiftCatalogCodec.Serialize(installed) != SwShCustomGiftCatalogCodec.Serialize(catalog)
                 || installed is not null && metadata.Source is null || presentationRepair;
+            if (!repair && installedModule is not null && catalog.Mode != "none")
+            {
+                // A learnset edit can change the cards without changing catalog.json.
+                try { repair = !Same(installedModule.Source, SwShCustomGiftModule.Write(catalog, game, moves)); }
+                catch (Exception exception) when (SourceError(exception)) { repair = true; }
+            }
             return new(main, module, migrate ? installedModule : null, slots, metadata, catalog, damagedDefinitions,
-                installed?.Mode ?? "none", repair, giftMetadata, pokemonCatalog, dependencies,
+                installed?.Mode ?? "none", repair, giftMetadata, pokemonCatalog, moves, dependencies,
                 project.Health.CanOpenEditableWorkflows && metadata.Target.Length > 0, presentation);
         }
         catch (Exception exception) when (SourceError(exception))
@@ -341,7 +350,8 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     {
         foreach (var source in state.Slots.Sources()) yield return source;
         foreach (var path in new[] { state.Main.Path, "exefs/main.npdm", state.Definitions.Path, SwShPokemonWorkflowService.PersonalDataPath,
-            SwShGiftPokemonWorkflowService.GiftPokemonDataPath, SwShCustomGiftPresentation.MetadataPath }.Concat(state.Dependencies)
+            SwShGiftPokemonWorkflowService.GiftPokemonDataPath, SwShCustomGiftPresentation.MetadataPath,
+            SwShPokemonLearnsetTable.LearnsetDataRelativePath }.Concat(state.Dependencies)
             .Concat(presentation ? SwShCustomGiftPresentation.Paths : []).Distinct(StringComparer.Ordinal))
         {
             var original = SwShHyperTrainingWorkflowService.ResolveBaseSourcePath(paths, path);
@@ -355,7 +365,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
             yield return new(legacy.Path, legacy.Target, legacy.Output, null);
         if (state.Module is { } module)
             yield return new(module.Path, module.Target, module.Output,
-                catalog.Mode == "none" && !module.HasBase ? null : SwShCustomGiftModule.Write(catalog, game));
+                catalog.Mode == "none" && !module.HasBase ? null : SwShCustomGiftModule.Write(catalog, game, state.Moves));
         var definitions = SwShCustomGiftCatalogCodec.Serialize(catalog);
         yield return new(state.Definitions.Path, state.Definitions.Target, state.Definitions.Output,
             !state.DamagedDefinitions && state.Definitions.Source is not null
@@ -369,6 +379,13 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         if (state.Module is null && catalog.Mode != "none")
         {
             diagnostics.Add(Error(SwShCustomGiftSlots.NoFreeSlot, ModuleConflictCode));
+            return false;
+        }
+        try { _ = state.Moves.Resolve(catalog); }
+        catch (Exception exception) when (SourceError(exception))
+        {
+            diagnostics.Add(Error(exception is InvalidDataException ? exception.Message
+                : "Check the gift Pokemon's learnset or choose a special move.", MovesCode));
             return false;
         }
         try { _ = state.Presentation.Prepare(catalog.Mode); return true; }
@@ -400,6 +417,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         {
             SwShCustomGiftPresentation.InvalidCode => SwShCustomGiftPresentation.MetadataPath,
             ModuleConflictCode => "exefs",
+            MovesCode => SwShPokemonLearnsetTable.LearnsetDataRelativePath,
             _ => SwShCustomGiftModule.CatalogPath,
         }, Domain: Domain, Field: "catalog") { Code = code };
     private static bool Same(byte[]? left, byte[]? right) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
@@ -409,6 +427,6 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     private sealed record Output(string Path, string Target, byte[]? Before, byte[]? After);
     private sealed record State(Resource Main, SwShCustomGiftSlots.Slot? Module, SwShCustomGiftSlots.Slot? LegacyModule, SwShCustomGiftSlots Slots,
         Resource Definitions, SwShCustomGiftCatalog Catalog, bool DamagedDefinitions, string InstalledMode, bool NeedsRepair,
-        SwShGiftPokemonWorkflow Metadata, SwShEffectivePokemonCatalog PokemonCatalog,
+        SwShGiftPokemonWorkflow Metadata, SwShEffectivePokemonCatalog PokemonCatalog, SwShCustomGiftMoves Moves,
         IReadOnlyList<string> Dependencies, bool CanEdit, SwShCustomGiftPresentation Presentation);
 }

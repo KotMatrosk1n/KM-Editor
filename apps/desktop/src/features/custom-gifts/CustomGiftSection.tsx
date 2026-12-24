@@ -169,6 +169,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
       <div className="panel-heading"><Icon size={20} aria-hidden="true" /><h2 id={`custom-gifts-${mode}-heading`}>{title}</h2>
         <ContextHelp label={title}>
           <p>{t(mode === 'royal' ? 'customGifts.royalHelp' : 'customGifts.mysteryHelp')}</p>
+          <p>{t('customGifts.moveHelp')}</p>
           <p>{t('customGifts.saveHelp')}</p>
           <p>{t('customGifts.exclusive')}</p>
           {mode === 'royal' ? <p>{t('customGifts.oddsHelp')}</p> : null}
@@ -200,6 +201,11 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
           onChange={event => edit(catalog => ({ ...catalog, mode: event.target.checked ? mode : 'none' }))} />
           <strong>{t('customGifts.install', { editor: title })}</strong>
         </label>
+        {mode === 'royal' ? <label className="custom-gifts-install">
+          <input type="checkbox" checked={desired.royalPerBadge} disabled={!canEdit}
+            onChange={event => edit(catalog => ({ ...catalog, royalPerBadge: event.target.checked }))} />
+          {t('customGifts.perBadge')}
+        </label> : null}
 
         <p role="status">{t('customGifts.current', { editor: t(workflow?.installedMode === 'royal' ? 'customGifts.royalTitle'
           : workflow?.installedMode === 'mystery' ? 'customGifts.mysteryTitle' : 'customGifts.none') })}</p>

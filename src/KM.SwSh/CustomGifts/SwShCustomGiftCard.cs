@@ -8,7 +8,7 @@ internal static class SwShCustomGiftCard
 {
     internal const int Size = 720;
 
-    internal static byte[] Write(SwShCustomGiftPokemon pokemon, int claimId, bool once)
+    internal static byte[] Write(SwShCustomGiftPokemon pokemon, int claimId, bool once, ReadOnlySpan<int> moves)
     {
         Validate(pokemon);
         if (claimId is < 1 or > 2047) throw new InvalidDataException("The gift claim identity is outside its supported range.");
@@ -20,7 +20,7 @@ internal static class SwShCustomGiftCard
         card[17] = 1;
         U16(0x22C, pokemon.BallItemId);
         U16(0x22E, pokemon.HeldItemId);
-        U16(0x230, pokemon.SpecialMoveId);
+        for (var slot = 0; slot < moves.Length; slot++) U16(0x230 + slot * 2, moves[slot]);
         U16(0x240, pokemon.SpeciesId);
         card[0x242] = checked((byte)pokemon.Form);
         card[0x243] = pokemon.Gender switch { 0 => 3, 1 => 0, 2 => 1, _ => throw new InvalidDataException() };
