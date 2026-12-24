@@ -13,8 +13,14 @@ public sealed record ZaGiftVariant(Guid Key, byte[] Card, byte[]? Original = nul
 public sealed record ZaLocalGift(string Key, int Claim, string Name, bool Enabled, bool Listed, string Code,
     int Selected, ZaGiftVariant[] Variants,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AfterMission = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int UnlockEvent = 0);
-public sealed record ZaGiftLibrary(int Version, int[] Access, Dictionary<string, int> Reservations, ZaLocalGift[] Gifts);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int UnlockEvent = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StartAfterMission = null);
+public sealed record ZaGiftLibrary(int Version, int[] Access, Dictionary<string, int> Reservations, ZaLocalGift[] Gifts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? ReleaseIds = null)
+{
+    internal string?[] MissionStarts() => ZaGiftCards.Events.Select(id => Gifts.Single(g => g.Claim == id).StartAfterMission).ToArray();
+}
+
 public sealed record ZaGiftChoices(Dictionary<int, string> Items, Dictionary<int, string> Moves,
     Dictionary<int, string> Species, Dictionary<int, int[]> Forms, Dictionary<uint, string> Fashion, Dictionary<int, string> Titles, IReadOnlyList<string> Natures,
     Dictionary<string, string> Missions);
@@ -108,10 +114,18 @@ internal static class ZaGiftCards
             || library.Reservations.Values.Distinct().Count() != library.Reservations.Count)
             throw Invalid();
 
-        // A reservation survives deletion. This prevents reordering, updates, and new
-        // variants from accidentally reusing a claim that already exists in a save.
+        // Only the applied project owns permanent reservations. Keep even requested
+        // releases reserved in the draft until the output has been written.
         if (before?.Reservations.Any(x => library.Reservations.GetValueOrDefault(x.Key) != x.Value) == true)
-            throw new InvalidDataException("Keep all existing Mystery Gift claim reservations, including retired IDs.");
+            throw new InvalidDataException("Keep existing Mystery Gift IDs. Release retired IDs in Advanced ID Management.");
+        if (library.ReleaseIds is { } release)
+        {
+            if (release.Length is 0 or > 500 || release.Distinct().Count() != release.Length
+                || release.Any(id => !library.Reservations.ContainsValue(id)
+                    || library.Gifts.Any(g => g?.Claim == id)
+                    || before != null && (!before.Reservations.ContainsValue(id) || before.Gifts.Any(g => g.Claim == id))))
+                throw new InvalidDataException("Only retired custom gift IDs from the applied project can be released.");
+        }
 
         var claims = new HashSet<int>();
         var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -130,6 +144,8 @@ internal static class ZaGiftCards
 
             var preset = Events.Contains(gift.Claim);
             if (gift.AfterMission is { } mission && !ZaGiftProgress.Missions.ContainsKey(mission)
+                || gift.StartAfterMission is { } start && (!ZaGiftProgress.Missions.ContainsKey(start)
+                    || gift.Claim is not (2002 or 2003) || start == (gift.Claim == 2002 ? "extra:1" : "extra:2"))
                 || gift.UnlockEvent != 0 && (preset || !Events.Contains(gift.UnlockEvent)))
                 throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-REQUIREMENT-INVALID",
                     "Choose a supported mission and event for this gift.", preset ? "builtInEvent" : "customGift");
@@ -159,6 +175,9 @@ internal static class ZaGiftCards
             }
         }
         if (Events.Any(id => !claims.Contains(id))) throw Invalid();
+        if (library.Gifts.Any(g => g.Claim == 2002 && g.StartAfterMission == "extra:2")
+            && library.Gifts.Any(g => g.Claim == 2003 && g.StartAfterMission == "extra:1"))
+            throw new InvalidDataException("The Diancie and Mewtwo missions cannot require each other.");
     }
 
     private static bool Valid(byte[]? card) => card is { Length: Size } && card[17] is >= 1 and <= 6

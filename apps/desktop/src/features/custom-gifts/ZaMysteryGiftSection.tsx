@@ -2,7 +2,7 @@
 import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Copy, Download, Gift, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react';
-import { getPendingZaGifts, missionLimits, type ZaGift, type ZaGiftChange, type ZaGiftLibrary, type ZaGiftWorkflow } from '../../bridge/zaGiftContracts';
+import { canStartAfter, getPendingZaGifts, missionLimits, type ZaGift, type ZaGiftChange, type ZaGiftLibrary, type ZaGiftWorkflow } from '../../bridge/zaGiftContracts';
 import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
 import { ContextHelp } from '../../components/ContextHelp';
 import { EditorRecordTable } from '../../components/EditorRecordTable';
@@ -12,7 +12,10 @@ import { EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, Rec
 import { WorkflowPanelOutputSections } from '../../components/workflowPanels';
 import { useLocalization } from '../../localization';
 import type { CustomGiftSection } from './CustomGiftSection';
-import { appendGift, decodeCard, deliveryInvalid, encodeCard, eventIds, freeClaims, importLibrary, invalidReward, newCard, readName, rewardKinds, type RewardKind } from './zaCards';
+import {
+  appendGift, decodeCard, deliveryInvalid, encodeCard, eventIds, exportLibrary, freeClaims, importLibrary, invalidReward,
+  newCard, readName, removeGift, retiredClaims, rewardKinds, type RewardKind
+} from './zaCards';
 import { rewardSummary, ZaGiftReward } from './ZaGiftReward';
 import './ZaMysteryGiftSection.css';
 
@@ -93,6 +96,29 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
   function change(patch: Partial<ZaGift>) {
     edit({ ...library, gifts: library.gifts.map(g => g === selected ? { ...g, ...patch } : g) });
   }
+  function missionSelector(field: 'afterMission' | 'startAfterMission') {
+    const start = field === 'startAfterMission';
+    const value = selected[field];
+    const [kind, number] = value?.split(':') ?? ['', ''];
+    const disabled = start ? !editable || !!eventIssue : !delivery;
+    const missions = Object.entries(choices.missions)
+      .filter(([key]) => !start || canStartAfter(selected.claim, key, library.gifts));
+    return <>
+      <div className="za-gift-grid">
+        <CatalogOptionInput site={start ? 'za-gift-start-requirement' : 'za-gift-requirement'} showLabel
+          label={t(start ? 'zaGifts.startRequirement' : 'zaGifts.requirement')}
+          value={kind} disabled={disabled} emptyOptionLabel={t(start ? 'zaGifts.originalStory' : 'zaGifts.anytime')}
+          options={Object.entries(requirements).map(([value, label]) => ({ value, label }))}
+          onChange={choice => change({ [field]: missions.find(([key]) => key.startsWith(choice + ':'))?.[0] })} />
+        {value && <CatalogOptionInput site={start ? 'za-gift-start-mission' : 'za-gift-mission'}
+          label={t('zaGifts.completed')} showLabel value={value} disabled={disabled}
+          options={missions.filter(([key]) => key.startsWith(kind + ':'))
+            .map(([key, title]) => ({ value: key, label: key.split(':')[1] + ' · ' + title }))}
+          onChange={choice => change({ [field]: choice })} />}
+      </div>
+      {value && <strong>{requirements[kind as keyof typeof missionLimits]} {number} · {choices.missions[value]}</strong>}
+    </>;
+  }
   function changeCard(value: string) {
     change({ variants: selected.variants.map(v => v === variant ? { ...v, card: value } : v) });
   }
@@ -115,7 +141,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
     setReading(true);
     try {
       if (files.length === 1 && files[0].name.toLowerCase().endsWith('.json') && files[0].size <= 1000000) {
-        const next = importLibrary(await files[0].text(), library);
+        const next = importLibrary(await files[0].text(), data.library);
         edit(next, next.gifts[0].key);
       } else {
         let result = { library, selection };
@@ -171,7 +197,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
           <button type="button" className="secondary-button compact-button" disabled={!delivery} onClick={() => file.current?.click()}>
             <Upload size={16} />{tr('Import')}</button>
           <button type="button" className="secondary-button compact-button" disabled={!workflow?.canEdit}
-            onClick={() => download('MysteryGifts.json', JSON.stringify(library))}><Download size={16} />{tr('Export')} JSON</button>
+            onClick={() => download('MysteryGifts.json', exportLibrary(library))}><Download size={16} />{tr('Export')} JSON</button>
         </div>
         {data.receiverIssue && <p className="field-warning">{data.receiverIssue}</p>}
         {issue && <p className="field-warning" role="alert">{issue}</p>}
@@ -186,6 +212,8 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
         <EditorWorkspaceHeader afterBrowser>
           <div className="editor-record-context">
             <EditorRecordHeading name={selected.name} id={selected.claim} />
+            {event < 0 && !imported && <span>{t(Object.hasOwn(data.library.reservations, selected.key)
+              ? 'zaGifts.reserved' : 'zaGifts.temporary')}</span>}
             <button type="button" className="secondary-button compact-button" onClick={() =>
               download(selected.claim + '.wa9', card.buffer as ArrayBuffer)}><Download size={16} />.wa9</button>
             {variant.original && variant.original !== variant.card && <button type="button" className="secondary-button compact-button"
@@ -195,7 +223,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
               <button type="button" className="secondary-button compact-button" disabled={!delivery || !nextId} onClick={() => add(true)}>
                 <Copy size={16} />{tr('Duplicate')}</button>
               <button type="button" className="danger-button compact-button" disabled={!delivery}
-                onClick={() => edit({ ...library, gifts: library.gifts.filter(g => g !== selected) }, library.gifts.find(g => g !== selected)?.key)}>
+                onClick={() => edit(removeGift(library, selected, data.library), library.gifts.find(g => g !== selected)?.key)}>
                 <Trash2 size={16} />{tr('Remove')}</button>
             </>}
           </div>
@@ -215,7 +243,15 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
                   onChange={choiceValue => edit({ ...library, access: library.access.map((m, i) => i === event ? +choiceValue : m) })} />
                 <p>{t(event === 0 ? 'zaGifts.garchomp' : 'zaGifts.stones')}</p>
               </div>
-              {eventIssue ? <p className="field-warning">{eventIssue}</p> : <p>{t('zaGifts.accessHelp')}</p>}
+              {eventIssue ? <p className="field-warning">{eventIssue}</p> : <>
+                <p>{t('zaGifts.accessHelp')}</p>
+                {event > 0 && <>
+                  <div className="za-gift-start">
+                    {missionSelector('startAfterMission')}
+                    <p>{t('zaGifts.startHelp')}</p>
+                  </div>
+                </>}
+              </>}
             </> : <>
               <div className="za-gift-grid">
                 <label>{t('customGifts.name')}<input disabled={!delivery} maxLength={80} value={selected.name} onChange={e => change({ name: e.target.value })} /></label>
@@ -249,18 +285,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
         </EditorWorkspaceSection>
         <EditorWorkspaceSection id="progress" label={t('zaGifts.progress')}>
           <div className="za-gift-body za-gift-progress">
-            <div className="za-gift-grid">
-              <CatalogOptionInput site="za-gift-requirement" label={t('zaGifts.requirement')} showLabel
-                value={missionKind} disabled={!delivery} emptyOptionLabel={t('zaGifts.anytime')}
-                options={Object.entries(requirements).map(([value, label]) => ({ value, label }))}
-                onChange={choiceValue => change({ afterMission: choiceValue ? choiceValue + ':1' : undefined })} />
-              {selected.afterMission && <CatalogOptionInput site="za-gift-mission" label={t('zaGifts.completed')} showLabel
-                value={selected.afterMission ?? ''} disabled={!delivery}
-                options={Object.entries(choices.missions).filter(([key]) => key.startsWith(missionKind + ':'))
-                  .map(([value, title]) => ({ value, label: value.split(':')[1] + ' · ' + title }))}
-                onChange={choiceValue => change({ afterMission: choiceValue })} />}
-            </div>
-            {selected.afterMission && <strong>{missionLabel} {missionNumber} · {choices.missions[selected.afterMission]}</strong>}
+            {missionSelector('afterMission')}
             <p>{t('zaGifts.requirementHelp')}</p>
             <div className="za-gift-grid za-gift-effect">
               <CatalogOptionInput site="za-gift-effect" label={t('zaGifts.effect')} showLabel
@@ -273,8 +298,55 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
             {!selected.enabled && <p className="field-warning">{t('zaGifts.enableHelp')}</p>}
           </div>
         </EditorWorkspaceSection>
+        <EditorWorkspaceSection id="ids" label={t('zaGifts.manageIds')}>
+          <GiftIds key={data.revision + isEditing} applied={data.library} library={library} available={available.length}
+            disabled={!delivery} onChange={edit} />
+        </EditorWorkspaceSection>
       </RecordEditorWorkspace>
     </section>
     <WorkflowPanelOutputSections output={panelOutput} workflowDiagnostics={workflow?.diagnostics ?? []} />
   </FocusedEditorWorkspace>;
+}
+
+function GiftIds({ applied, library, available, disabled, onChange }: {
+  applied: ZaGiftLibrary; library: ZaGiftLibrary; available: number; disabled: boolean; onChange: (library: ZaGiftLibrary) => void;
+}) {
+  const { t } = useLocalization();
+  const [selected, setSelected] = useState<number>();
+  const [confirmed, setConfirmed] = useState<number>();
+  const retired = retiredClaims(library, applied);
+  const queued = library.releaseIds ?? [];
+  const choices = retired.filter(id => !queued.includes(id));
+  const id = selected && choices.includes(selected) ? selected : choices[0];
+
+  function update(releaseIds: number[]) {
+    setConfirmed(undefined);
+    setSelected(undefined);
+    onChange({ ...library, releaseIds: releaseIds.length ? releaseIds : undefined });
+  }
+  return <div className="za-gift-body">
+    <strong>{t('zaGifts.idCounts', { available, retired: retired.length })}</strong>
+    <p>{t('zaGifts.idHelp')}</p>
+    {id !== undefined && <>
+      <div className="za-gift-grid">
+        <CatalogOptionInput site="za-gift-retired-id" label={t('zaGifts.retiredId')} showLabel value={id} disabled={disabled}
+          options={choices.map(value => ({ value, label: String(value) }))}
+          onChange={value => { setSelected(+value); setConfirmed(undefined); }} />
+        <p className="field-warning">{t('zaGifts.releaseRisk')}</p>
+      </div>
+      <div className="za-gift-grid">
+        <label className="za-gift-switch"><input type="checkbox" disabled={disabled} checked={confirmed === id}
+          onChange={e => setConfirmed(e.target.checked ? id : undefined)} />{t('zaGifts.confirmRelease', { id })}</label>
+        <button type="button" className="danger-button compact-button" disabled={disabled || confirmed !== id}
+          onClick={() => update([...queued, id])}>{t('zaGifts.release', { id })}</button>
+      </div>
+    </>}
+    {queued.length > 0 && <>
+      <p>{t('zaGifts.releasePending')}</p>
+      <div className="za-gift-reward-row">
+        {queued.map(value => <button type="button" key={value} className="secondary-button compact-button" disabled={disabled}
+          onClick={() => update(queued.filter(item => item !== value))}>{t('zaGifts.undoRelease', { id: value })}</button>)}
+      </div>
+    </>}
+  </div>;
 }

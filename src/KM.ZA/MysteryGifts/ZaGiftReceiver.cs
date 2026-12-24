@@ -54,7 +54,15 @@ internal static class ZaGiftReceiver
     private static byte[]? Write(ZaGiftLibrary library, NsoFile template, int offset, bool legacy)
     {
         // Event access is encoded by RomFS alone, even for a project without ExeFS.
-        var project = library with { Access = [0, 0, 0] };
+        var project = library with
+        {
+            Access = [0, 0, 0],
+            Gifts = library.Gifts.Select(g => g with { StartAfterMission = null }).ToArray(),
+            Reservations = library.ReleaseIds is { } release
+                ? library.Reservations.Where(pair => !release.Contains(pair.Value)).ToDictionary()
+                : library.Reservations,
+            ReleaseIds = null,
+        };
         var json = JsonSerializer.SerializeToUtf8Bytes(project, ZaGiftCards.Json);
         if (json.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(ZaGiftCards.Empty(), ZaGiftCards.Json))) return null;
         using var compressed = new MemoryStream();

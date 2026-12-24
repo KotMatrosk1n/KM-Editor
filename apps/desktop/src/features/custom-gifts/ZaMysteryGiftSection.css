@@ -27,11 +27,17 @@
 .za-gift-body summary { cursor: pointer; margin-bottom: 10px; }
 
 .za-gift-progress { align-content: start; }
-.za-gift-progress .za-gift-grid { align-items: end; }
+.za-gift-start {
+  display: grid;
+  gap: 12px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--color-border);
+}
+.za-gift-progress .za-gift-grid, .za-gift-start .za-gift-grid { align-items: end; }
 .za-gift-progress .za-gift-effect {
   align-items: center;
   padding-block-start: 14px;
   border-block-start: 1px solid var(--color-border);
 }
-.za-gift-progress .searchable-option-input > input { text-overflow: ellipsis; }
+.za-gift-body .searchable-option-input > input { text-overflow: ellipsis; }
 .za-gift-gate { color: var(--color-gold); }

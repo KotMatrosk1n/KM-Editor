@@ -89,14 +89,19 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         var tables = new List<Table>();
         var eventIssues = new string?[3];
         int[] access = [0, 0, 0];
+        var starts = new string?[3];
         foreach (var path in new[] { ZaGiftEvents.Distortion, ZaGiftEvents.Missions })
         {
             var original = files.ReadBase(project, path);
             var current = files.Read(project, path);
             try
             {
-                var modes = ZaGiftEvents.Identify(path, original.Bytes, current.Bytes);
-                for (int i = 0; i < 3; ++i) access[i] += modes[i];
+                var settings = ZaGiftEvents.Identify(path, original.Bytes, current.Bytes);
+                for (int i = 0; i < 3; ++i)
+                {
+                    access[i] += settings.Access[i];
+                    starts[i] ??= settings.Starts[i];
+                }
             }
             catch (InvalidDataException ex)
             {
@@ -124,9 +129,14 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         Bind(module);
         Bind(metadata);
         Bind(required);
+        var gifts = library.Gifts.Select(g =>
+        {
+            int index = Array.IndexOf(ZaGiftCards.Events, g.Claim);
+            return index > 0 ? g with { StartAfterMission = starts[index] } : g;
+        }).ToArray();
         var workflow = new ZaMysteryGiftWorkflow(Convert.ToHexString(revision.GetHashAndReset()),
             CreateSummary(project).Availability == ZaWorkflowAvailability.Available,
-            library with { Access = access }, Choices(project), issue, eventIssues, []);
+            library with { Access = access, Gifts = gifts }, Choices(project), issue, eventIssues, []);
         return new(workflow, tables.ToArray(), module, metadata, required);
     }
 
@@ -140,15 +150,29 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             var source = Read(workspace.Open(paths));
             failure = InvalidLibrary;
             var library = ZaGiftCards.Parse(value);
-            if (active.PendingEdits.FirstOrDefault(x => x.Domain == Domain)?.NewValue is { } prior)
-                ZaGiftCards.Validate(library, ZaGiftCards.Parse(prior));
+            var serialized = JsonSerializer.Serialize(library, ZaGiftCards.Json);
+            // Removing the last draft gift can undo the entire staged change.
+            if (active.PendingEdits is [{ Domain: Domain, Field: "library", RecordId: Record } prior]
+                && revision == source.Workflow.Revision && prior.Owner == revision && prior.Sources.SequenceEqual(source.References)
+                && serialized == JsonSerializer.Serialize(source.Workflow.Library, ZaGiftCards.Json))
+                return new(active with { PendingEdits = [] }, []);
             var enabled = library.Gifts.Count(x => x.Enabled);
             string[] modes = ["original", "open", "blocked"];
-            var changes = ZaGiftCards.Events.Select((id, i) => library.Access[i] == source.Workflow.Library.Access[i] ? null
-                : $"{source.Workflow.Library.Gifts.Single(g => g.Claim == id).Name} {modes[library.Access[i]]}");
-            var details = string.Join(", ", changes.OfType<string>().Append($"{enabled} enabled"));
+            var changes = new List<string>();
+            for (int i = 0; i < ZaGiftCards.Events.Length; ++i)
+            {
+                var gift = library.Gifts.Single(g => g.Claim == ZaGiftCards.Events[i]);
+                var original = source.Workflow.Library.Gifts.Single(g => g.Claim == gift.Claim);
+                if (library.Access[i] != source.Workflow.Library.Access[i]) changes.Add($"{original.Name} {modes[library.Access[i]]}");
+                if (gift.StartAfterMission != original.StartAfterMission)
+                    changes.Add(gift.StartAfterMission is { } key
+                        ? $"{original.Name} starts after {source.Workflow.Choices.Missions[key]}"
+                        : $"{original.Name} uses its original story requirement");
+            }
+            if (library.ReleaseIds is { } release) changes.Add($"Release IDs {string.Join(", ", release)}");
+            var details = string.Join(", ", changes.Append($"{enabled} enabled"));
             var edit = new PendingEdit(Domain, $"Mystery Gift ({details})", source.References, Record, "library",
-                JsonSerializer.Serialize(library, ZaGiftCards.Json), revision);
+                serialized, revision);
             var next = ZaEditSessionSupport.ReplacePendingEdit(active, edit);
             var result = Validate(paths, next);
             return new(result.IsValid ? next : active, result.Diagnostics);
@@ -184,13 +208,15 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             var writes = new List<ZaWorkflowFileWrite>();
             var deletes = new List<string>();
             var mutations = new List<ZaStandaloneOutputMutation>();
+            var starts = library.MissionStarts();
+            var previousStarts = previous.MissionStarts();
             for (int i = 0; i < library.Access.Length; ++i)
-                if (library.Access[i] != previous.Access[i] && source.Workflow.EventIssues[i] is { } conflict)
+                if ((library.Access[i] != previous.Access[i] || starts[i] != previousStarts[i]) && source.Workflow.EventIssues[i] is { } conflict)
                     throw DiagnosticFailure.Invalid(TableConflict, conflict);
             foreach (var table in source.Tables)
             {
                 if (source.Workflow.EventIssues[table.Path == ZaGiftEvents.Distortion ? 0 : 1] != null) continue;
-                var bytes = ZaGiftEvents.Apply(table.Path, table.Base, library.Access);
+                var bytes = ZaGiftEvents.Apply(table.Path, table.Base, library.Access, starts);
                 if (bytes.AsSpan().SequenceEqual(table.Current)) continue;
                 var path = ZaWorkflowFileSource.ResolveOutputPath(paths, table.Path, mode);
                 if (File.Exists(path) && (new FileInfo(path).Length != table.Current.Length ||
