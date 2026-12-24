@@ -106,9 +106,27 @@ export function appendGift(library: ZaGiftLibrary, name: string, input: string, 
   return { library: zaGiftLibrarySchema.parse({ ...library, gifts, reservations }), selection: key };
 }
 
-export function importLibrary(text: string, current: ZaGiftLibrary) {
+export function removeGift(library: ZaGiftLibrary, selected: ZaGift, applied: ZaGiftLibrary): ZaGiftLibrary {
+  if (eventIds.includes(selected.claim)) throw Error();
+  const reservations = { ...library.reservations };
+  if (!Object.hasOwn(applied.reservations, selected.key)) delete reservations[selected.key];
+  return { ...library, gifts: library.gifts.filter(g => g.key !== selected.key), reservations };
+}
+
+export function retiredClaims(library: ZaGiftLibrary, applied: ZaGiftLibrary) {
+  const used = new Set([...applied.gifts, ...library.gifts].map(g => g.claim));
+  return Object.values(applied.reservations).filter(id => !used.has(id)).sort((a, b) => a - b);
+}
+
+export function exportLibrary(library: ZaGiftLibrary) {
+  // A release is an explicit action for this project, never part of a portable library.
+  return JSON.stringify({ ...library, releaseIds: undefined });
+}
+
+export function importLibrary(text: string, applied: ZaGiftLibrary) {
   const library = zaGiftLibrarySchema.parse(JSON.parse(text));
-  for (const [key, id] of Object.entries(current.reservations)) {
+  if (library.releaseIds) throw Error();
+  for (const [key, id] of Object.entries(applied.reservations)) {
     if (library.reservations[key] !== undefined && library.reservations[key] !== id) throw Error();
     library.reservations[key] = id;
   }
@@ -120,7 +138,7 @@ export function importLibrary(text: string, current: ZaGiftLibrary) {
     const event = eventIds.includes(gift.claim);
     const imported = known.has(gift.claim);
     if (event ? gift.key !== 'event-' + gift.claim || gift.variants.length !== 1 ||
-        gift.variants[0].card !== current.gifts.find(g => g.claim === gift.claim)?.variants[0].card
+        gift.variants[0].card !== applied.gifts.find(g => g.claim === gift.claim)?.variants[0].card
         : imported ? gift.key !== 'import-' + gift.claim : library.reservations[gift.key] !== gift.claim) throw Error();
     for (const v of gift.variants) {
       const card = decodeCard(v.card);

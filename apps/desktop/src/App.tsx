@@ -502,7 +502,7 @@ import { RaidDensSection } from './features/raid-dens/RaidDensSection';
 import { PokeJobsSection } from './features/poke-jobs/PokeJobsSection';
 import { YCommSection } from './features/y-comm/YCommSection';
 import { ZaMysteryGiftSection } from './features/custom-gifts/ZaMysteryGiftSection';
-import { getPendingZaGifts, type ZaGiftChange } from './bridge/zaGiftContracts';
+import { matchesZaGiftStage, type ZaGiftChange } from './bridge/zaGiftContracts';
 import { CustomGiftSection, type CustomGiftFieldRenderProps } from './features/custom-gifts/CustomGiftSection';
 import { customGiftFieldValue } from './features/custom-gifts/customGiftFields';
 import { getCustomGiftPendingCatalog, customGiftCatalogMatches, type CustomGiftCatalog, type CustomGiftWorkflow } from './bridge/customGiftContracts';
@@ -10927,7 +10927,7 @@ export function App({
         const response = await bridge.stageCustomGifts(za ? { ...request, za } : catalog ? { ...request, catalog } : { ...request, checkIntegrity: true });
         const acknowledged = getCustomGiftPendingCatalog(response.session);
         const matches = response.workflow.canEdit && response.session.sessionId === activeSession.sessionId
-          && (!za || JSON.stringify(getPendingZaGifts(response.session)) === JSON.stringify(za.library))
+          && (!za || matchesZaGiftStage(za, activeSession, response.session, response.workflow.za))
           && (!catalog || acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog));
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))

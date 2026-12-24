@@ -7,12 +7,12 @@ namespace KM.ZA.MysteryGifts;
 
 internal static class ZaGiftProgress
 {
-    internal static readonly IReadOnlyDictionary<string, (ZaMissionDescriptor Mission, ulong Work)> Missions = Build();
+    internal static readonly IReadOnlyDictionary<string, (ZaMissionDescriptor Mission, ulong Work, string WorkName)> Missions = Build();
 
     internal static Dictionary<string, string> Titles(ZaTextLabelLookup names) =>
         Missions.ToDictionary(pair => pair.Key, pair => names.MissionTitle(pair.Value.Mission));
 
-    private static Dictionary<string, (ZaMissionDescriptor, ulong)> Build()
+    private static Dictionary<string, (ZaMissionDescriptor, ulong, string)> Build()
     {
         // Work names from the 2.0.2 quest tables, indexed by displayed mission number.
         // The table order differs from the mission order, especially in chapter 7.
@@ -30,7 +30,7 @@ internal static class ZaGiftProgress
             "01_01", "02_00", "02_01", "03_01", "03_01_2", "03_02", "04_01",
             "04_02", "05_01", "05_02", "06_01", "07_01", "07_02", "07_03",
         ];
-        var result = new Dictionary<string, (ZaMissionDescriptor, ulong)>(StringComparer.Ordinal);
+        var result = new Dictionary<string, (ZaMissionDescriptor, ulong, string)>(StringComparer.Ordinal);
         foreach (var mission in ZaMissionCatalog.MainMissions)
             Add(mission, "main", $"SYS_WORK_MAINQUEST_{main[mission.Number - 1]}");
         foreach (var mission in ZaMissionCatalog.HyperspaceMissions)
@@ -41,6 +41,6 @@ internal static class ZaGiftProgress
         return result;
 
         void Add(ZaMissionDescriptor mission, string kind, string work) =>
-            result.Add($"{kind}:{mission.Number}", (mission, ZaTrinityPathHasher.HashPath(work)));
+            result.Add($"{kind}:{mission.Number}", (mission, ZaTrinityPathHasher.HashPath(work), work));
     }
 }
