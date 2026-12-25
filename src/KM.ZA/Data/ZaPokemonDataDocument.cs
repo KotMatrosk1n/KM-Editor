@@ -125,7 +125,7 @@ internal class ZaPokemonDataEntry
     public int TalentVNum { get; set; }
     public float OyabunProbability { get; set; }
     public int OyabunAdditionalLevel { get; set; }
-    public IReadOnlyList<ZaPokemonDataActivationConditionRecord> ActivationConditions { get; init; } =
+    public IReadOnlyList<ZaPokemonDataActivationConditionRecord> ActivationConditions { get; set; } =
         Array.Empty<ZaPokemonDataActivationConditionRecord>();
     public ZaPokemonDataStatsRecord? TalentValue { get; set; }
     public ZaPokemonDataMovesRecord? WazaList { get; set; }

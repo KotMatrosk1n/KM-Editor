@@ -1310,7 +1310,7 @@ internal sealed class ZaEncountersEditSessionService
                 }
                 else
                 {
-                    ApplyEdit(workflow, encounterDocument!, edit, diagnostics);
+                    ApplyEdit(workflow, encounterDocument!, normalizationState.BaseEncounterDocument, edit, diagnostics);
                 }
             }
 
@@ -4860,6 +4860,7 @@ internal sealed class ZaEncountersEditSessionService
     private static void ApplyEdit(
         ZaEncountersWorkflow workflow,
         ZaEncounterDataDocument document,
+        ZaEncounterDataDocument baseDocument,
         PendingEdit edit,
         ICollection<ValidationDiagnostic> diagnostics)
     {
@@ -4890,6 +4891,28 @@ internal sealed class ZaEncountersEditSessionService
         }
 
         ApplyField(row, edit.Field, value);
+        UpdateCityAlphaCondition(row, baseDocument, edit.Field);
+    }
+
+    // The game skips random Alpha rolls without an activation condition.
+    // Ordinary city encounters with a native chance all use this story gate.
+    private static readonly IReadOnlyList<ZaPokemonDataActivationConditionRecord> CityAlphaCondition =
+        [new([new([new("phase_condition", 5, ["30900"])])])];
+
+    private static void UpdateCityAlphaCondition(
+        ZaEncounterDataEntry row, ZaEncounterDataDocument baseDocument, string? field)
+    {
+        if (row.Id?.StartsWith("ect_outzone_", StringComparison.Ordinal) != true)
+            return;
+
+        bool enable = row.OyabunProbability is > 0 and < 100 && row.ActivationConditions.Count == 0;
+        bool reset = field == ZaEncountersWorkflowService.AlphaChancePercentField
+            && row.OyabunProbability == 0 && ActivationConditionsEqual(row.ActivationConditions, CityAlphaCondition);
+        if (!enable && !reset) return;
+
+        var original = baseDocument.Entries.FirstOrDefault(entry => entry.SourceIndex == row.SourceIndex);
+        if (original is { OyabunProbability: 0, ActivationConditions.Count: 0 } && original.Id == row.Id)
+            row.ActivationConditions = enable ? CityAlphaCondition : [];
     }
 
     private static void ApplyPlayerPartnerEdit(

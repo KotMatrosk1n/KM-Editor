@@ -34,6 +34,7 @@ internal sealed class ZaFollowerActions
     };
 
     public static bool IsSelector(int id) => id is 22312 or 22313 || Selectors.ContainsKey(id) || Selectors.ContainsValue(id);
+    public static bool IsFirstBinacleSelector(int id) => id is 22254 or 22255 or 22256;
 
     private readonly ZaAiTableReader reader;
     private readonly FlatBufferBuilder builder;
@@ -301,6 +302,40 @@ internal sealed class ZaFollowerActions
             Split(19137, 22256);
         }
         return installed ? bytes : doc.Finish(changes, additions);
+    }
+
+    // Only the second wave gets the heat trigger that normally reaches the
+    // third move. Extend the first wave's regular pool after splitting the
+    // controllers so its opening attack and the second wave stay unchanged.
+    internal static byte[] EnableFirstBinacleThirdMove(byte[] bytes)
+    {
+        const int id = 19008;
+        var doc = new ZaFollowerActions(bytes, 10);
+        doc.Rewire(19137, false, [22256], true);
+        var data = doc.Children(doc.Row(id), 11, 12);
+        if (data.Length != 1) throw Invalid(id);
+        var choices = doc.Children(data[0], 2, 7);
+        var reader = doc.reader;
+        bool Matches(int choice, int weight, int action, string target) =>
+            reader.Int(reader.Field(choice, 0, 3)) == weight
+            && reader.Int(reader.Field(choice, 1, 3)) == action
+            && reader.String(reader.Field(choice, 2, 3)) == target;
+
+        if (choices.Length != 6 || choices.Skip(3).Any(choice => !Matches(choice, 0, 0, "")))
+            throw Invalid(id);
+        if (Matches(choices[0], 33, 19135, "敵") && Matches(choices[1], 33, 19136, "敵")
+            && Matches(choices[2], 34, 19137, "敵"))
+            return bytes;
+        if (!Matches(choices[0], 50, 19135, "敵") || !Matches(choices[1], 50, 19136, "敵")
+            || !Matches(choices[2], 0, 0, ""))
+            throw Invalid(id);
+
+        var updated = choices.Select(doc.Existing).ToArray();
+        updated[0] = doc.Copy(choices[0], 3, [2], -1, (0, 33));
+        updated[1] = doc.Copy(choices[1], 3, [2], -1, (0, 33));
+        updated[2] = doc.Copy(choices[0], 3, [2], -1, (0, 34), (1, 19137));
+        int row = doc.Copy(data[0], 7, [0, 1, 2, 3, 4, 5, 6], -1, (2, doc.Vector(updated)));
+        return doc.Finish(new() { [doc.Row(id)] = doc.Template(id, (11, doc.Vector([row]))) }, []);
     }
 
     internal static byte[] TagSpawners(byte[] bytes)
