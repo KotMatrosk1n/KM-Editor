@@ -17,12 +17,18 @@ internal sealed record ZaFollowerPlan(string Path, ZaWorkflowFile Source, byte[]
     {
         var followers = current.Tables.Where(table =>
             table.ScriptedMoveOwnership?.SelectorActionIds.Any(ZaFollowerActions.IsSelector) == true).ToArray();
-        if (!session.PendingEdits.Any(edit =>
-                (ZaScriptedBossActionCatalog.TryParseEditField(edit.Field, out var id) && ZaFollowerActions.IsSelector(id))
+        bool HasEdits(Func<int, bool> matches)
+        {
+            var targets = followers.Where(table => table.ScriptedMoveOwnership!.SelectorActionIds.Any(matches)).ToArray();
+            return session.PendingEdits.Any(edit =>
+                (ZaScriptedBossActionCatalog.TryParseEditField(edit.Field, out var id) && matches(id))
                 || (ZaEncountersWorkflowService.TryParsePokemonDataRecordId(edit.RecordId, out var index)
-                    && followers.Any(table => table.Slots.Any(slot => slot.PokemonDataSourceIndex == index)))
+                    && targets.Any(table => table.Slots.Any(slot => slot.PokemonDataSourceIndex == index)))
                 || (ZaEncountersWorkflowService.TryParseSlotRecordId(edit.RecordId, out var tableId, out _)
-                    && followers.Any(table => table.TableId == tableId))))
+                    && targets.Any(table => table.TableId == tableId)));
+        }
+
+        if (!HasEdits(ZaFollowerActions.IsSelector))
         {
             return [];
         }
@@ -37,6 +43,14 @@ internal sealed record ZaFollowerPlan(string Path, ZaWorkflowFile Source, byte[]
         {
             throw new InvalidDataException(
                 "The Rogue Mega supporter scripts, move selectors and spawners do not match. Check for conflicting or incomplete mods.");
+        }
+
+        if (HasEdits(ZaFollowerActions.IsFirstBinacleSelector))
+        {
+            var output = ZaFollowerActions.EnableFirstBinacleThirdMove(actions.Output);
+            if (ZaFollowerActions.EnableFirstBinacleThirdMove(output) != output)
+                throw new InvalidDataException("Could not verify the first Binacle group's third move.");
+            actions = actions with { Output = output };
         }
 
         var result = new List<ZaFollowerPlan> { triggers, actions };
