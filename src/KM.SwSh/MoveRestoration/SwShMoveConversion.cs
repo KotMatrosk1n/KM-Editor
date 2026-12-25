@@ -3,6 +3,7 @@ using KM.Formats.SwSh;
 using KM.Core.Projects;
 using KM.Formats.PLA;
 using KM.SwSh.Restoration;
+using static KM.SwSh.MoveRestoration.SwShMoveRestorationFailure;
 
 namespace KM.SwSh.MoveRestoration;
 
@@ -17,11 +18,14 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
     {
         if (!HasSource(id, donor))
             throw new InvalidDataException($"Move {id} has no mapped presentation in {donor}.");
-        var timeline = SwShMoveTimeline.Read(id, donor, readDonor);
-        layout ??= SwShBseqFile.Parse(readBase(SwShMoveRestoration.SequencePath(1)));
-        sounds ??= new(root, donor, readBase("romfs/bin/sound/NX64/wwise/bank/ew001.bnk"));
-        var bank = sounds.Convert(id, timeline.SelectMany(part => part.Audio).ToArray());
-        return SwShMovePresentation.Convert(id, timeline, readDonor, layout, bank);
+        var timeline = During("timeline", id, () => SwShMoveTimeline.Read(id, donor, readDonor));
+        layout ??= During("animationTemplate", id, () => SwShBseqFile.Parse(readBase(SwShMoveRestoration.SequencePath(1))));
+        var bank = During("sound", id, () =>
+        {
+            sounds ??= new(root, donor, readBase("romfs/bin/sound/NX64/wwise/bank/ew001.bnk"));
+            return sounds.Convert(id, timeline.SelectMany(part => part.Audio).ToArray());
+        });
+        return During("effects", id, () => SwShMovePresentation.Convert(id, timeline, readDonor, layout, bank));
     }
 
     public Dictionary<int, string> Stage(ProjectPaths paths, IReadOnlyCollection<int> ids)
@@ -29,7 +33,8 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
         var source = new SwShMoveDonor((_, path) => readDonor(path));
         var names = ids.Where(id => id > SwShMoveRestoration.LastOriginalId)
             .ToDictionary(id => id, _ => new Dictionary<string, string>());
-        var version = names.Count == 0 ? 0 : SwShMoveRestoration.ParseMove(1, readBase(SwShMoveRestoration.MovePath(1))).Record.Version;
+        var version = names.Count == 0 ? 0 : During("moveTemplate", 0, () =>
+            SwShMoveRestoration.ParseMove(1, readBase(SwShMoveRestoration.MovePath(1))).Record.Version, donor);
         var descriptions = ids.ToDictionary(id => id, _ => new Dictionary<string, string>());
         foreach (var language in SwShGameTextLanguage.SupportedMessageLanguages)
         {
@@ -45,7 +50,8 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
                 var text = new PlaMessageFile(readDonor(prefix + ".dat"), readDonor(prefix + ".tbl"));
                 foreach (var id in missing)
                 {
-                    if (id >= text.Lines.Count) throw new InvalidDataException("Incomplete Legends Arceus move text.");
+                    if (id >= text.Lines.Count)
+                        throw Invalid("sourceText", "missingMoveText", id, "Incomplete Legends Arceus move text.");
                     descriptions[id][language] = text.Lines[id].Text;
                 }
             }
@@ -57,10 +63,10 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
                     descriptions[id][language] = description;
             }
         }
-        return ids.ToDictionary(id => id, id =>
+        return ids.ToDictionary(id => id, id => During("storePackage", id, () =>
             SwShMovePackage.Store(paths, id, PreparePresentation(id), descriptions[id],
-                names.ContainsKey(id) ? SwShMoveDataFile.Write(source.ConvertMove(id, version)) : null,
-                names.GetValueOrDefault(id)));
+                names.ContainsKey(id) ? During("mechanics", id, () => SwShMoveDataFile.Write(source.ConvertMove(id, version))) : null,
+                names.GetValueOrDefault(id))));
     }
 
     public static bool HasSource(int id, SwShRestorationDonor source) => source switch

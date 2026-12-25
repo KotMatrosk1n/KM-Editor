@@ -22,14 +22,20 @@ public static class SwShMoveRestorationPreparationService
                 SwShRestorationDonor.LegendsZA => legendsZA,
                 _ => throw new InvalidDataException("Unsupported move donor.")
             };
-            if (string.IsNullOrWhiteSpace(root))
-                throw new InvalidDataException($"Select the {SwShMoveRestoration.SourceLabel(group.First())} RomFS folder.");
-            using var session = new SwShRestorationDonorSession(donor, root, support);
+            var moves = group.ToArray();
+            var single = moves.Length == 1 ? moves[0] : 0;
+            using var session = SwShMoveRestorationFailure.During("source", single, () =>
+            {
+                if (string.IsNullOrWhiteSpace(root))
+                    throw new InvalidDataException($"Select the {SwShMoveRestoration.SourceLabel(moves[0])} RomFS folder.");
+                return new SwShRestorationDonorSession(donor, root, support);
+            }, donor);
             var converter = new SwShMoveConversion(donor, session.Root, path => session.Read(path),
                 path => File.ReadAllBytes(Path.Combine(paths.BaseRomFsPath!, path["romfs/".Length..])));
-            foreach (var (id, hash) in converter.Stage(paths, group.ToArray()))
+            var packages = SwShMoveRestorationFailure.During("sourceText", single, () => converter.Stage(paths, moves), donor);
+            foreach (var (id, hash) in packages)
                 result.Add(id, hash);
-            session.VerifySource();
+            SwShMoveRestorationFailure.During("verifySource", single, session.VerifySource, donor);
         }
         return result;
     }

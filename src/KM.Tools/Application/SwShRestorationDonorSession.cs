@@ -148,7 +148,7 @@ public sealed class SwShRestorationDonorSession : IDisposable
     private static string Stamp(string path)
     {
         var info = new FileInfo(path);
-        if (!info.Exists) throw new FileNotFoundException("A required donor file is missing.");
+        if (!info.Exists) throw new FileNotFoundException("A required donor file is missing.", info.Name);
         return $"{info.FullName.ToUpperInvariant()}:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
     }
     public void Dispose() { if (disposed) return; disposed = true; archive.Dispose(); files.Clear(); order.Clear(); retained = 0; }

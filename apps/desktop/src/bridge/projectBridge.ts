@@ -948,7 +948,7 @@ export type ProjectBridge = {
   stageMarnieBoosts: (request: StageMarnieBoostsRequest) => Promise<StageMarnieBoostsResponse>;
   stageDynamicGymLeaders: (request: StageDynamicGymLeadersRequest) => Promise<StageDynamicGymLeadersResponse>;
   stageWeatherman: (request: StageWeathermanRequest) => Promise<StageWeathermanResponse>;
-  stageMoveRestoration: (request: StageMoveRestorationRequest) => Promise<StageMoveRestorationResponse>;
+  stageMoveRestoration: (request: StageMoveRestorationRequest, installedIds?: number[]) => Promise<StageMoveRestorationResponse>;
   stageShakingTrees: (request: StageShakingTreesRequest) => Promise<StageShakingTreesResponse>;
   stageHeldItemChance: (request: StageHeldItemChanceRequest) => Promise<StageHeldItemChanceResponse>;
   stageGameOptions: (request: StageGameOptionsRequest) => Promise<StageGameOptionsResponse>;
@@ -1884,8 +1884,8 @@ export function createProjectBridge(
       stageDynamicGymLeadersRequestSchema.parse(request), stageDynamicGymLeadersResponseSchema),
     stageWeatherman: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageWeatherman,
       stageWeathermanRequestSchema.parse(request), stageWeathermanResponseSchema),
-    stageMoveRestoration: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageMoveRestoration,
-      stageMoveRestorationRequestSchema.parse(request), stageMoveRestorationResponseSchema),
+    stageMoveRestoration: (request, installedIds) => sendProjectBridgeRequest(transport, kmCommandNames.stageMoveRestoration,
+      stageMoveRestorationRequestSchema.parse(request), stageMoveRestorationResponseSchema, { ...request, installedIds }),
     stageShakingTrees: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageShakingTrees,
       stageShakingTreesRequestSchema.parse(request), stageShakingTreesResponseSchema),
     stageHeldItemChance: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageHeldItemChance,

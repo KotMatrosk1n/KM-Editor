@@ -77,8 +77,9 @@ public sealed partial class ProjectBridgeDispatcher
         if (command == KmCommandNames.InspectRestorationDonor)
         {
             var request = DeserializeRequest<InspectRestorationDonorRequest>(requestJson);
-            return SerializeSuccess(restorationJobs.InspectDonor(request.Payload.Donor, request.Payload.DonorRomFsPath,
-                request.Payload.CompressionSupportFolderPath), request.RequestId);
+            return PreparationResponse(request.RequestId, SwShRestorationService.SourceCode, () =>
+                restorationJobs.InspectDonor(request.Payload.Donor, request.Payload.DonorRomFsPath,
+                    request.Payload.CompressionSupportFolderPath));
         }
         if (command == KmCommandNames.LoadRestoration)
         {
@@ -89,21 +90,16 @@ public sealed partial class ProjectBridgeDispatcher
         if (command == KmCommandNames.PrepareRestoration)
         {
             var request = DeserializeRequest<PrepareRestorationRequest>(requestJson);
-            return SerializeSuccess(new RestorationPreparationResponse(restorationJobs.Start(ProjectBridgeMapper.ToCore(request.Payload.Paths),
-                request.Payload.DefinitionId, request.Payload.DonorRomFsPath, request.Payload.CompressionSupportFolderPath)), request.RequestId);
+            return PreparationResponse(request.RequestId, SwShRestorationService.SessionCode, () =>
+                new RestorationPreparationResponse(restorationJobs.Start(ProjectBridgeMapper.ToCore(request.Payload.Paths),
+                    request.Payload.DefinitionId, request.Payload.DonorRomFsPath, request.Payload.CompressionSupportFolderPath)));
         }
         if (command is KmCommandNames.GetRestorationPreparation or KmCommandNames.CancelRestorationPreparation)
         {
             var request = DeserializeRequest<RestorationPreparationRequest>(requestJson);
-            try
-            {
-                return SerializeSuccess(new RestorationPreparationResponse(restorationJobs.Get(ProjectBridgeMapper.ToCore(request.Payload.Paths),
-                    request.Payload.PreparationId, command == KmCommandNames.CancelRestorationPreparation)), request.RequestId);
-            }
-            catch (InvalidDataException exception)
-            {
-                return SerializeFailure(SwShRestorationService.SessionCode, exception.Message, request.RequestId);
-            }
+            return PreparationResponse(request.RequestId, SwShRestorationService.SessionCode, () =>
+                new RestorationPreparationResponse(restorationJobs.Get(ProjectBridgeMapper.ToCore(request.Payload.Paths),
+                    request.Payload.PreparationId, command == KmCommandNames.CancelRestorationPreparation)));
         }
         var stage = DeserializeRequest<StageRestorationRequest>(requestJson);
         var paths = ProjectBridgeMapper.ToCore(stage.Payload.Paths);
@@ -151,6 +147,19 @@ public sealed partial class ProjectBridgeDispatcher
         reportProgress?.Invoke(new("refreshing"));
         return SerializeSuccess(new StageRestorationResponse(LoadRestoration(paths, result.Session), EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), stage.RequestId);
+    }
+
+    private static string PreparationResponse<T>(string? requestId, string fallback, Func<T> read)
+    {
+        T result;
+        try { result = read(); }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException
+            or ArgumentException or JsonException or OverflowException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            var diagnostic = SwShRestorationPreparationJobs.Error(error, fallback);
+            return SerializeFailure(diagnostic.Code ?? fallback, diagnostic.Message, requestId, [diagnostic]);
+        }
+        return SerializeSuccess(result, requestId);
     }
 
     private IReadOnlyList<ValidationDiagnostic> CleanupRemovedRestoration(ProjectPaths paths)

@@ -143,6 +143,8 @@ export const projectBridgeErrorCodes = {
   dynamicGymLeadersApplyFailed: "KM-SWSH-DYNAMIC-GYM-APPLY-FAILED",
   weathermanApplyFailed: "KM-SWSH-WEATHERMAN-APPLY-FAILED",
   restorationSourceUnavailable: "KM-SWSH-RESTORATION-SOURCE-UNAVAILABLE",
+  restorationBehaviorUnavailable: "KM-SWSH-RESTORATION-BEHAVIOR-UNAVAILABLE",
+  restorationSoundBankTooLarge: "KM-SWSH-RESTORATION-SOUND-BANK-TOO-LARGE",
   restorationConflict: "KM-SWSH-RESTORATION-CONFLICT",
   restorationFormConflict: "KM-SWSH-RESTORATION-FORM-CONFLICT",
   restorationSessionInvalid: "KM-SWSH-RESTORATION-SESSION-INVALID",

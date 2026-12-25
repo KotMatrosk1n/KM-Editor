@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, RefreshCw, Save, Trash2, TriangleAlert, X } from 'lucide-react';
-import type { EditSession, ProjectPaths } from '../../bridge/contracts';
+import type { ApiDiagnostic, EditSession, ProjectPaths } from '../../bridge/contracts';
 import type { RestorationProjectBridgeApi } from '../../bridge/restorationProjectBridge';
 import type { RestorationPreparation, RestorationSelection, RestorationWorkflow } from '../../bridge/restorationContracts';
 import { ContextHelp } from '../../components/ContextHelp';
@@ -9,7 +9,7 @@ import { EditorDetailGroup } from '../../components/EditorRecordDetails';
 import { EditorRecordTable } from '../../components/EditorRecordTable';
 import { EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, RecordEditorWorkspace } from '../../components/SectionedEditorWorkspace';
 import { EditorSessionBar, EditorSessionBarActions } from '../../components/EditorSessionBar';
-import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
+import { usePublishCommonEditorDiagnostics } from '../../components/CommonEditorDiagnostics';
 import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../components/workflowPanels';
 import { useLocalization } from '../../localization';
 import './RestoreMissingPokemonSection.css';
@@ -50,7 +50,7 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
   const [preparedHashes, setPreparedHashes] = useState(() => preparedByProject.get(projectKey) ?? {});
   const [drafts, setDrafts] = useState<Record<string, RestorationDraft>>({});
   const [preparation, setPreparation] = useState<RestorationPreparation | null>(() => preparationByProject.get(projectKey) ?? null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | ApiDiagnostic | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [pollRetry, setPollRetry] = useState(0);
@@ -84,12 +84,13 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
       : entry.installation !== 'External')));
   useEffect(() => { onDirtyStateChange(dirty); }, [dirty, onDirtyStateChange]);
   useEffect(() => { active.current = true; return () => { active.current = false; onDirtyStateChange(false); }; }, [onDirtyStateChange]);
-  usePublishCommonEditorError({ domain: 'workflow.restoreMissingPokemon', field: 'draft', message: error });
+  usePublishCommonEditorDiagnostics(error === null ? [] : typeof error === 'string'
+    ? [{ domain: 'workflow.restoreMissingPokemon', field: 'draft', message: error, severity: 'error' }] : [error]);
   const remember = (value: RestorationPreparation) => {
     if (preparationByProject.size >= 4 && !preparationByProject.has(projectKey)) preparationByProject.delete(preparationByProject.keys().next().value!);
     preparationByProject.set(projectKey, value); setPreparation(value);
     if (value.status !== 'preparing') {
-      setError(value.status === 'failed' ? value.diagnostics[0]?.message ?? t('restoration.failed') : null);
+      setError(value.status === 'failed' ? value.diagnostics[0] ?? t('restoration.failed') : null);
       const intent = preparationIntents.current.get(value.id); preparationIntents.current.delete(value.id);
       if (value.status === 'prepared' && value.preparedHash && intent && editingSession.current === intent.sessionId
         && (selectionVersions.current[value.definitionId] ?? 0) === intent.version)
@@ -114,7 +115,7 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
       } catch (failure) {
         if (canceled) return;
         if (failure instanceof ProjectBridgeError && failure.semanticCode === projectBridgeErrorCodes.restorationSessionInvalid) {
-          remember({ ...preparation, status: 'failed' }); setError(failure.message);
+          remember({ ...preparation, status: 'failed', diagnostics: failure.apiError.diagnostics });
         } else { setError(t('restoration.progress.retrying')); setPollRetry(value => value + 1); }
       }
     }, 1000);
@@ -143,7 +144,10 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
         if (editingSession.current === intent.sessionId) preparationIntents.current.set(response.preparation.id, intent);
         remember(response.preparation);
       }
-    } catch { if (active.current) setError(t('restoration.failed')); }
+    } catch (failure) {
+      const diagnostic = failure instanceof ProjectBridgeError ? failure.apiError.diagnostics[0] : undefined;
+      if (active.current) setError(diagnostic ?? t('restoration.failed'));
+    }
     finally { if (active.current) setIsPreparing(false); }
   };
   const canStage = canEdit && (dirty || workflow?.canRepairPokedex === true) && valid && !isStaging && removing === null;

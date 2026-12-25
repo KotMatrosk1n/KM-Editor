@@ -4,11 +4,17 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { kmCommandNameValues, type KmCommandName } from './bridge/contracts';
 import { supportDiagnosticSnapshotSchema } from './bridge/supportDiagnosticContracts';
 import { approvedCode, inspectOperation, requestContext } from './supportOperations';
+import { moveRestorationChanges } from './supportMoveRestoration';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import { collectSupportInventory, observeInventoryScope } from './supportInventory';
 
 type Observation = { id: number; requestId: string; command: KmCommandName; context: ReturnType<typeof requestContext>; started: number; elapsedMs: number | null; outcome: 'pending' | 'success' | 'failure' | 'unknown'; detail?: ReturnType<typeof inspectOperation> };
 const requests: Observation[] = [];
+function lastMoveFailure() {
+  return requests.slice().reverse().find(entry => entry.outcome === 'failure'
+    && (entry.command === 'moveRestoration.stage'
+      || (entry.context.moveRestorationTargets?.length && entry.detail?.moveRestorationFailures?.length)));
+}
 const attempts: ReturnType<typeof supportDiagnosticSnapshotSchema.parse>['attempts'] = [];
 let nextId = 0;
 let omittedRequests = 0;
@@ -25,20 +31,32 @@ export function observeBridgeStart(command: KmCommandName, requestId: string, pa
   if (!kmCommandNameValues.includes(command)) return id;
   observeInventoryScope(payload);
   if (requests.length === 64) {
-    const completed = requests.findIndex((entry) => entry.outcome !== 'pending');
+    // A retry can produce more than 64 successful polls. Retain the most recent
+    // failed restoration alongside the retry without increasing the report limit.
+    const lastFailure = requests.slice().reverse().find(entry => entry.outcome === 'failure'
+      && (entry.command === 'restoreMissingPokemon.prepare' || entry.command === 'restoreMissingPokemon.preparation.get'
+        || entry.command === 'restoreMissingPokemon.stage'));
+    const moveFailure = lastMoveFailure();
+    const moveLoad = requests.slice().reverse().find(entry => entry.outcome === 'failure' && entry.command === 'moveRestoration.load');
+    const completed = requests.findIndex((entry) => entry.outcome !== 'pending'
+      && entry !== lastFailure && entry !== moveFailure && entry !== moveLoad);
     if (completed < 0) { omittedRequests++; return id; }
     requests.splice(completed, 1);
     omittedRequests++;
   }
-  requests.push({ id, requestId, command, context: requestContext(payload), started: performance.now(), elapsedMs: null, outcome: 'pending' });
+  requests.push({ id, requestId, command, context: requestContext(payload, command), started: performance.now(), elapsedMs: null, outcome: 'pending' });
   return id;
 }
 
 export function observeBridgeFinish(id: number, failed: boolean, value: unknown): void {
-  const detail = inspectOperation(value, failed);
-  detail.codes.forEach(observeDiagnosticCode);
   const observation = requests.find((entry) => entry.id === id);
+  const detail = inspectOperation(value, failed, observation?.command, observation?.context.game);
+  detail.codes.forEach(observeDiagnosticCode);
   if (observation && observation.outcome === 'pending') {
+    const context = observation.context;
+    if (observation.command === 'moveRestoration.stage' && context.moveRestorationTargets) {
+      context.moveRestorationTargets = moveRestorationChanges(context.moveRestorationTargets, value, context.game);
+    }
     const counts = sessionCommands.get(observation.command) ?? { success: 0, failure: 0, unknown: 0 };
     observation.outcome = failed || detail.operationOutcome === 'failure' ? 'failure'
       : detail.operationOutcome === 'unknown' ? 'unknown' : 'success';
@@ -135,6 +153,11 @@ export async function createBugReport(selected: readonly unknown[] = []): Promis
     return { code, command, request: matches.length === 1 ? matches[0]!.id : null };
   });
   const combined = [...new Set([...requested, ...codes])];
+  // A stage request can contain the entire catalog. Keep every selection in the latest
+  // failed batch and bound the history to stay within the native report size limit.
+  const failedBatch = requests.slice().reverse().find(entry => entry.command === 'restoreMissingPokemon.stage'
+    && entry.outcome === 'failure' && entry.context.restorationTargets?.length);
+  const failedMoves = lastMoveFailure();
   const report = {
     schemaVersion: 2, privacy: 'allowlisted-session-data',
     frontend: { version: tauriConfig.version, commit: __KM_BUILD_COMMIT__, modified: __KM_BUILD_MODIFIED__ },
@@ -147,7 +170,17 @@ export async function createBugReport(selected: readonly unknown[] = []): Promis
     inventory, omittedRequests,
     sessionCommands: [...sessionCommands].sort(([a], [b]) => a.localeCompare(b)).map(([command, counts]) => ({ command, ...counts })),
     requests: requests.map(({ id, command, context, started, elapsedMs, outcome, detail }) => ({
-      request: id, command, ...context, elapsedMs: elapsedMs ?? Math.max(0, Math.round(performance.now() - started)), outcome, ...(detail ?? { bridgeOutcome: 'pending', operationOutcome: 'unknown', codes: [] })
+      request: id, command, ...context,
+      ...(failedMoves?.id !== id && context.moveRestorationTargets && context.moveRestorationTargets.length > 16 ? {
+        moveRestorationTargets: context.moveRestorationTargets.slice(0, 16),
+        moveSelectionsOmitted: context.moveRestorationTargets.length - 16
+      } : {}),
+      ...(failedBatch?.id !== id && context.restorationTargets && context.restorationTargets.length > 16 ? {
+        restorationTargets: context.restorationTargets.slice(0, 16),
+        restorationSelectionsOmitted: context.restorationTargets.length - 16
+      } : {}),
+      elapsedMs: elapsedMs ?? Math.max(0, Math.round(performance.now() - started)), outcome,
+      ...(detail ?? { bridgeOutcome: 'pending', operationOutcome: 'unknown', codes: [] })
     }))
   };
   return JSON.stringify(report, null, 2);

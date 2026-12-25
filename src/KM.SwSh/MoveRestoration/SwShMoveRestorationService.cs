@@ -14,6 +14,7 @@ using KM.SwSh.Items;
 using KM.SwSh.HyperTraining;
 using KM.SwSh.Workflows;
 using KM.SwSh.YComm;
+using Failure = KM.SwSh.MoveRestoration.SwShMoveRestorationFailure;
 using static KM.SwSh.MoveRestoration.SwShMoveRestoration;
 
 namespace KM.SwSh.MoveRestoration;
@@ -59,7 +60,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
         var current = session ?? EditSession.Start();
         if (enabledIds is null || enabledIds.Count > SwShMoveRestoration.Moves.Length || enabledIds.Distinct().Count() != enabledIds.Count
             || enabledIds.Any(id => !SwShMoveRestoration.Moves.Any(move => move.Id == id)))
-            return new(Load(paths), current, [InvalidSession()]);
+            return new(Load(paths), current, [InvalidSession("invalidSelections")]);
         var requested = SwShMoveRestoration.Moves.ToDictionary(move => move.Id, move => enabledIds.Contains(move.Id));
         var packages = new Dictionary<int, string>();
         var state = Read(paths, requested, confirmRemovalWithoutSave, packages, prepare);
@@ -82,7 +83,8 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
             [new(ProjectFileLayer.Pending, $"pending/moveRestoration/{record}/{value}{suffix}")], record, Field, value);
     }
 
-    private static ValidationDiagnostic InvalidSession() => Error(SessionCode, "Stage the move selection again.");
+    private static ValidationDiagnostic InvalidSession(string reason = "invalidSession", int id = 0) =>
+        Error(SessionCode, "Stage the move selection again.", field: Failure.Field("selection", reason, id));
 
     public SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session)
     {
@@ -108,20 +110,21 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
             {
                 var hash = edit.Sources.FirstOrDefault()?.RelativePath?.Split('/').LastOrDefault();
                 if (hash is not { Length: 64 } || !hash.All(char.IsAsciiHexDigitLower))
-                    return new(session.Id, [], [InvalidSession()]);
+                    return new(session.Id, [], [InvalidSession("invalidArtifact", id)]);
                 packages.Add(id, hash);
             }
             var expected = CreateEdit(id, requested[id], confirmed, packages.GetValueOrDefault(id));
             if (edit.Domain != Domain || edit.Field != Field || edit.RecordId != expected.RecordId || edit.NewValue != expected.NewValue
                 || edit.Summary != expected.Summary || !edit.Sources.SequenceEqual(expected.Sources))
-                return new(session.Id, [], [InvalidSession()]);
+                return new(session.Id, [], [InvalidSession("invalidSession", id)]);
         }
         if (requested.Count == 0) return new(session.Id, [], [InvalidSession()]);
         var state = Read(paths, requested, confirmed, packages, cache: cache);
         var diagnostics = RequireEditable(state);
         if (HasErrors(diagnostics)) return new(session.Id, [], diagnostics);
-        if (state.Workflow.Moves.Any(row => requested.TryGetValue(row.Id, out var enabled) && enabled == row.Installed))
-            return new(session.Id, [], [Error(StaleCode, "The installed moves changed. Refresh and stage again.")]);
+        if (state.Workflow.Moves.FirstOrDefault(row => requested.TryGetValue(row.Id, out var enabled) && enabled == row.Installed) is { } stale)
+            return new(session.Id, [], [Error(StaleCode, "The installed moves changed. Refresh and stage again.",
+                field: Failure.Field("review", "installationChanged", stale.Id))]);
         var writes = new List<PlannedFileWrite>();
         var description = string.Join(" ", session.PendingEdits.Select(edit => edit.Summary));
         foreach (var change in state.Changes)
@@ -150,13 +153,15 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
             var cache = new Dictionary<int, SwShMovePackage>();
             var plan = Plan(paths, session, out _, cache);
             var diagnostics = plan.Diagnostics.ToList();
-            if (!ChangePlanReview.Matches(reviewedPlan, plan)) diagnostics.Add(Error(StaleCode, "The move restoration plan changed. Review it again."));
+            if (!ChangePlanReview.Matches(reviewedPlan, plan)) diagnostics.Add(Error(StaleCode, "The move restoration plan changed. Review it again.",
+                field: Failure.Field("apply", "planChanged")));
             diagnostics.AddRange(SwShChangePlanSourceGuard.Validate(paths, reviewedPlan));
             if (HasErrors(diagnostics)) return Result(plan, [], diagnostics);
             if (!SwShChangePlanSourceGuard.TryAcquireApplyScope(paths, plan, out var scope, out var failures)) return Result(plan, [], failures);
             using var verified = scope!;
             if (!verified.TryPrepareSnapshotPlan(Plan(verified.ApplyPaths, session, out var outputs, cache), out var prepared))
-                return Result(plan, [], [.. prepared.Diagnostics, Error(StaleCode, "Move restoration sources changed. Review again.")]);
+                return Result(plan, [], [.. prepared.Diagnostics, Error(StaleCode, "Move restoration sources changed. Review again.",
+                    field: Failure.Field("apply", "sourceChanged"))]);
             foreach (var (file, bytes) in outputs)
             {
                 var target = file.Target!;
@@ -173,7 +178,8 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
         }
         catch (Exception exception) when (IsFileError(exception))
         {
-            return Result(reviewedPlan, [], [Error(ApplyCode, "Move restoration output could not be applied. Check the sources and output, then review again.")]);
+            return Result(reviewedPlan, [], [Error(ApplyCode, "Move restoration output could not be applied. Check the sources and output, then review again.",
+                field: Failure.Describe(exception, "apply"))]);
         }
         finally { workspace.ClearMemoryCache(); }
     }
@@ -208,6 +214,8 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
         var rows = new List<SwShMoveRestorationRow>();
         var diagnostics = new List<ValidationDiagnostic>();
         string? reading = null;
+        var step = "project";
+        var activeId = 0;
 
         Input FileAt(string path)
         {
@@ -235,20 +243,25 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
         {
             var project = workspace.Open(paths);
             if (!ProjectGameMetadata.IsSwordShield(paths.SelectedGame) || !project.Health.CanOpenReadOnlyWorkflows)
-                return new(new(false, paths.SelectedGame, [], "missing", [Error(SourceCode, "Check the configured Sword or Shield sources.")]), [], []);
+                return new(new(false, paths.SelectedGame, [], "missing", [Error(SourceCode, "Check the configured Sword or Shield sources.",
+                    field: Failure.Field(step, "invalidProject"))]), [], []);
             var game = paths.SelectedGame!.Value;
+            step = "baseText";
             var language = SwShGameTextLanguage.Resolve(paths);
             var names = SwShGameTextFile.Parse(FileAt(SwShGameTextLanguage.CommonMessagePath(language, "wazaname.dat")).Required).Lines;
             var info = FileAt(SwShGameTextLanguage.CommonMessagePath(language, "wazainfo.dat"));
             var originalInfo = SwShGameTextFile.Parse(info.Vanilla ?? throw new InvalidDataException()).Lines;
             var currentInfo = info.Layered ? SwShGameTextFile.Parse(info.Required).Lines : originalInfo;
             var descriptionsForLanguage = SwShMoveDescriptions.For(language);
+            step = "save";
             var save = SwShMoveSaveCheck.Read(paths);
             var installs = new Dictionary<int, Installation>();
             var adding = new HashSet<int>();
             var removing = new HashSet<int>();
             foreach (var (id, _) in SwShMoveRestoration.Moves)
             {
+                activeId = id;
+                step = "metadata";
                 var marker = FileAt(Metadata(id));
                 if (marker.Vanilla is not null) throw new InvalidDataException();
                 var installed = marker.Source is not null;
@@ -264,24 +277,32 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                         || (SourceFor(id) is null ? entry.AssetHashes.Length != 0 : entry.AssetHashes.Length is < 2 or > 513))
                         throw new InvalidDataException();
                     installs.Add(id, entry);
+                    step = "installedAnimation";
                     if (entry.TurnAnimationHash is { } turnHash)
                     {
                         var turn = FileAt(AuxiliaryPath(id));
                         if (!turn.Layered || !TryOriginalTiming(turn.Required, turnHash, out _))
-                            diagnostics.Add(Error(Code + "CONFLICT", $"The additional animation for move {id} has changed. Check its output before continuing.", turn.Path));
+                            diagnostics.Add(Error(Code + "CONFLICT", $"The additional animation for move {id} has changed. Check its output before continuing.",
+                                turn.Path, Failure.Field(step, "additionalAnimationChanged", id)));
                     }
                     var sequence = FileAt(SequencePath(id));
                     if (!sequence.Layered || !TryOriginalTiming(sequence.Required, entry.AnimationHash, out _))
-                        diagnostics.Add(Error(Code + "CONFLICT", $"The animation for move {id} has changed. Check its output before continuing.", sequence.Path));
+                        diagnostics.Add(Error(Code + "CONFLICT", $"The animation for move {id} has changed. Check its output before continuing.",
+                            sequence.Path, Failure.Field(step, "animationChanged", id)));
+                    step = "installedAssets";
                     for (var index = 0; index < entry.AssetHashes.Length; index++)
                     {
                         var asset = FileAt(SwShMovePackage.PathFor(id, index + 1));
                         if (!asset.Layered || Convert.ToHexString(SHA256.HashData(asset.Required)) != entry.AssetHashes[index])
-                            diagnostics.Add(Error(Code + "CONFLICT", $"An effect or sound for move {id} changed. Check its output before continuing.", asset.Path));
+                            diagnostics.Add(Error(Code + "CONFLICT", $"An effect or sound for move {id} changed. Check its output before continuing.",
+                                asset.Path, Failure.Field(step, index == 0 ? "soundChanged" : "effectChanged", id)));
                     }
+                    step = "installedRecord";
                     if (!ParseMove(id, FileAt(MovePath(id)).Required).Record.CanUseMove)
-                        diagnostics.Add(Error(Code + "CONFLICT", $"Restored move {id} was disabled outside this editor.", MovePath(id)));
+                        diagnostics.Add(Error(Code + "CONFLICT", $"Restored move {id} was disabled outside this editor.",
+                            MovePath(id), Failure.Field(step, "disabledExternally", id)));
                 }
+                step = "baseText";
                 var references = save.Counts.GetValueOrDefault(id);
                 if (id > LastOriginalId && !installed)
                     rows.Add(new(id, CatalogName(id, language), descriptionsForLanguage.GetValueOrDefault(id) ?? "", SourceLabel(id), false, references));
@@ -299,11 +320,15 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                 {
                     removing.Add(id);
                     if (references > 0)
-                        diagnostics.Add(Error(Code + "IN-USE", $"Move {id} occurs in the moves or relearn data of {references} saved Pokemon.", MovePath(id)));
+                        diagnostics.Add(Error(Code + "IN-USE", $"Move {id} occurs in the moves or relearn data of {references} saved Pokemon.",
+                            MovePath(id), Failure.Field("save", "saveReference", id)));
                 }
             }
+            activeId = 0;
             if (removing.Count > 0 && (save.Status == "invalid" || (save.Status == "missing" && !confirmed)))
-                diagnostics.Add(Error(Code + "SAVE", "Check a matching save before removal or confirm removal with no save selected."));
+                diagnostics.Add(Error(Code + "SAVE", "Check a matching save before removal or confirm removal with no save selected.",
+                    field: Failure.Field("save", save.Status == "invalid" ? "invalidSave" : "confirmationRequired",
+                        removing.Count == 1 ? removing.Single() : 0)));
 
             State ResultState()
             {
@@ -328,6 +353,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
             var disabling = removing.Where(id => !installs[id].PreviouslyEnabled).ToHashSet();
             if (disabling.Count > 0)
             {
+                step = "references";
                 // A receiver can remain active even if its editable catalog is missing.
                 foreach (var receiver in new CustomGifts.SwShCustomGiftSlots(paths, game).Receivers)
                 {
@@ -335,7 +361,8 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                     // The installed receiver retains level up moves until its next update.
                     foreach (var id in SwShMoveReferences.GiftMoves(receiver.Catalog!).Concat(receiver.Moves.SelectMany(row => row)))
                         if (disabling.Remove(id))
-                            diagnostics.Add(Error(Code + "IN-USE", $"Move {id} is assigned to a custom gift. Remove the assignment first.", receiver.Path));
+                            diagnostics.Add(Error(Code + "IN-USE", $"Move {id} is assigned to a custom gift. Remove the assignment first.",
+                                receiver.Path, Failure.Field(step, "giftReference", id)));
                 }
                 // Ignore dormant references already present in the unmodified game.
                 foreach (var entry in project.FileGraph.Entries.Where(e => e.LayeredFile is not null))
@@ -350,12 +377,14 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                     {
                         if (!disabling.Remove(id)) continue;
                         diagnostics.Add(Error(Code + "IN-USE",
-                            $"Move {id} is assigned in {entry.RelativePath} (row {row}). Remove the assignment first.", entry.RelativePath));
+                            $"Move {id} is assigned in {entry.RelativePath} (row {row}). Remove the assignment first.",
+                            entry.RelativePath, Failure.Field(step, "projectReference", id)));
                     }
                     if (disabling.Count == 0) break;
                 }
                 if (HasErrors(diagnostics)) return ResultState();
             }
+            step = "moveTable";
             var hook = (Expanded: false, IceBall: false);
             var expanded = installs.Keys.Any(RequiresExpansion);
             var expand = adding.Any(RequiresExpansion);
@@ -378,9 +407,12 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                 if (conflict != null)
                 {
                     var edited = removing.FirstOrDefault(id => id > LastOriginalId && MovePath(id) == conflict);
+                    var slot = SwShMoveRestoration.Moves.FirstOrDefault(move => move.Id > LastOriginalId && MovePath(move.Id) == conflict);
                     diagnostics.Add(Error(Code + "CONFLICT", edited != 0
                         ? $"Move {edited} has edits in Moves. Restore its original values before removing it."
-                        : "A move table slot or announcement has been changed outside Restore Missing Moves. Preserve those edits before continuing.", conflict));
+                        : "A move table slot or announcement has been changed outside Restore Missing Moves. Preserve those edits before continuing.",
+                        conflict, Failure.Field(step, edited != 0 ? "editedMove" : conflict == SwShMoveAnnouncementTable.Path
+                            ? "announcementChanged" : "occupiedSlot", slot.Id)));
                     return ResultState();
                 }
             }
@@ -388,6 +420,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
             var imports = adding.Where(id => SourceFor(id) is not null).Order().ToArray();
             if (imports.Length > 0)
             {
+                step = "source";
                 if (packages == null) throw new InvalidDataException();
                 try
                 {
@@ -395,6 +428,8 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                         foreach (var (id, hash) in prepare(imports)) packages.Add(id, hash);
                     foreach (var id in imports)
                     {
+                        activeId = id;
+                        step = "loadPackage";
                         if (!packages.TryGetValue(id, out var hash))
                             throw new InvalidDataException($"Select the {SourceLabel(id)} RomFS folder for move {id}.");
                         if (!cache.ContainsKey(id)) cache.Add(id, SwShMovePackage.Load(paths, id, hash));
@@ -403,7 +438,9 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                             var target = FileAt(SwShMovePackage.PathFor(id, index));
                             if (target.Layered)
                             {
-                                diagnostics.Add(Error(Code + "CONFLICT", $"Move {id} already has a custom effect or sound.", target.Path));
+                                var reason = index switch { 0 => "customAnimation", 1 => "customSound", _ => "customEffect" };
+                                diagnostics.Add(Error(Code + "CONFLICT", $"Move {id} already has a custom effect or sound.",
+                                    target.Path, Failure.Field("overlay", reason, id)));
                                 return ResultState();
                             }
                         }
@@ -412,16 +449,21 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                 catch (Exception ex) when (IsFileError(ex) || ex is InvalidOperationException or FormatException)
                 {
                     diagnostics.Add(Error(Code + "DONOR", ex is InvalidDataException && ex.Message.StartsWith("Select the ", StringComparison.Ordinal)
-                        ? ex.Message : "Check the move source folders and required support files, then stage again."));
+                        ? ex.Message : "Check the move source folders and required support files, then stage again.",
+                        field: Failure.Describe(ex, step, activeId)));
                     return ResultState();
                 }
             }
+            step = "overlay";
             foreach (var id in adding.Where(id => id is 13 or 128))
             {
+                activeId = id;
                 if (FileAt(AuxiliaryPath(id)).Source is null) continue;
-                diagnostics.Add(Error(Code + "CONFLICT", $"Move {id} already has a custom additional animation.", AuxiliaryPath(id)));
+                diagnostics.Add(Error(Code + "CONFLICT", $"Move {id} already has a custom additional animation.",
+                    AuxiliaryPath(id), Failure.Field(step, "customAdditionalAnimation", id)));
                 return ResultState();
             }
+            activeId = 0;
             var overlay = Prepare(game, adding, expand, ReadBase, path => FileAt(path).Source, cache);
             // Use the actual timing of a stock move from the same snapshot. This
             // also covers installing the patch with battle sequences disabled.
@@ -431,7 +473,9 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                 if (path != Main && !path.EndsWith(".dat", StringComparison.Ordinal))
                     Update(path, doubled && path.EndsWith(".bseq", StringComparison.Ordinal) ? AtDoubleRate(bytes) : bytes);
 
+            step = "mergeText";
             var descriptions = MergeMoveText(adding, removing, shrink, installs, overlay, FileAt, ReadBase, Update);
+            step = "moveTable";
             var dropIceBall = removing.Contains(301) && installs[301].AddedHook;
             if (shrink || dropIceBall || overlay.ContainsKey(Main))
             {
@@ -449,8 +493,10 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                 Update(SwShMoveAnnouncementTable.Path, null);
             }
 
+            step = "install";
             foreach (var id in adding.Order())
             {
+                activeId = id;
                 var sequence = FileAt(SequencePath(id));
                 if (sequence.Vanilla is not null) throw new InvalidDataException();
                 var hash = Convert.ToHexString(SHA256.HashData(sequence.Source ?? overlay[sequence.Path]));
@@ -462,8 +508,10 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                     package?.Record is { } record ? Convert.ToHexString(SHA256.HashData(record)) : null, package?.Names,
                     id is 13 or 128 ? Convert.ToHexString(SHA256.HashData(overlay[AuxiliaryPath(id)])) : null)));
             }
+            step = "remove";
             foreach (var id in removing.Order())
             {
+                activeId = id;
                 var entry = installs[id];
                 if (id > LastOriginalId)
                 {
@@ -489,7 +537,8 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
         catch (Exception exception) when (IsFileError(exception))
         {
             return new(new(false, paths.SelectedGame, rows, "invalid",
-                [Error(SourceCode, "A move file is missing, modified or incompatible. Check the listed source and output.", reading)]), [], []);
+                [Error(SourceCode, "A move file is missing, modified or incompatible. Check the listed source and output.",
+                    reading, Failure.Describe(exception, step, activeId))]), [], []);
         }
     }
 
@@ -500,7 +549,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
     {
         var diagnostics = state.Workflow.Diagnostics.ToList();
         if (!state.Workflow.CanEdit && !HasErrors(diagnostics))
-            diagnostics.Add(Error(SourceCode, "Restoring moves requires an editable output."));
+            diagnostics.Add(Error(SourceCode, "Restoring moves requires an editable output.", field: Failure.Field("project", "readOnly")));
         return diagnostics;
     }
 
