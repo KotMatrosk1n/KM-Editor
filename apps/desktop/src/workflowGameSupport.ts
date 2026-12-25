@@ -50,6 +50,7 @@ import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
 import { type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
 import { type WeathermanWorkflow } from './bridge/weathermanContracts';
+import { type MoveRestorationWorkflow } from './bridge/moveRestorationContracts';
 import type { RestorationWorkflow } from './bridge/restorationContracts';
 import { type ShakingTreesWorkflow } from './bridge/shakingTreesContracts';
 import { type HeldItemChanceWorkflow } from './bridge/heldItemChanceContracts';
@@ -168,6 +169,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'marnieBoosts',
       'dynamicGymLeaders',
       'weatherman',
+      'moveRestoration',
       'shakingTrees',
   'restoreMissingPokemon',
       'heldItemChance',
@@ -239,6 +241,7 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'marnieBoosts',
   'dynamicGymLeaders',
   'weatherman',
+  'moveRestoration',
   'shakingTrees',
   'restoreMissingPokemon',
   'heldItemChance',
@@ -292,6 +295,7 @@ export const sharedStagedEditorDomains = new Set([
   'workflow.marnieBoosts',
   'workflow.dynamicGymLeaders',
   'workflow.weatherman',
+  'workflow.moveRestoration',
   'workflow.shakingTrees',
   'workflow.restoreMissingPokemon',
   'workflow.heldItemChance',
@@ -400,6 +404,7 @@ export type LoadedWorkflowStateBySection = {
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
   dynamicGymLeadersWorkflow: DynamicGymLeadersWorkflow | null;
   weathermanWorkflow: WeathermanWorkflow | null;
+  moveRestorationWorkflow: MoveRestorationWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
   restoreMissingPokemonWorkflow: RestorationWorkflow | null;
   heldItemChanceWorkflow: HeldItemChanceWorkflow | null;
@@ -587,6 +592,8 @@ export function getLoadedWorkflowStateForSection(
       return state.dynamicGymLeadersWorkflow !== null;
     case 'weatherman':
       return state.weathermanWorkflow !== null;
+    case 'moveRestoration':
+      return state.moveRestorationWorkflow !== null;
     case 'raidDens':
       return state.raidDensWorkflow !== null;
     case 'pokeJobs':

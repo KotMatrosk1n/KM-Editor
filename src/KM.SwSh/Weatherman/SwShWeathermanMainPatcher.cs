@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using KM.Core.Projects;
 using KM.Formats.Executable;
 using KM.SwSh.ExeFs;
+using KM.SwSh.MoveRestoration;
 
 namespace KM.SwSh.Weatherman;
 
@@ -132,7 +133,8 @@ internal static class SwShWeathermanMainPatcher
         var text = main.Text.DecompressedData;
         var offset = Delta(game!.Value);
         if (text.Length < 0x14CEEB0 + offset || main.Data.DecompressedData.Length != 0x15AF38
-            || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(0x3C)) != 0x34F0C8)
+            || (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(0x3C)) != 0x34F0C8
+                && !SwShMoveTablePatcher.HasVerifiedExpansion(main)))
             throw new InvalidDataException("Unsupported Weatherman memory layout.");
 
         // Validate the complete unmodified image first. For installed timers, only

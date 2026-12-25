@@ -263,11 +263,22 @@ public sealed partial class SwShGfPackFile
     }
 
     public static SwShGfPackFile Create(IReadOnlyList<SwShGfPackNamedFile> files)
+        => Create(files, "");
+
+    public static SwShGfPackFile CreateSingleFile(SwShGfPackNamedFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentException.ThrowIfNullOrWhiteSpace(file.FileName);
+        var folder = file.FileName[..(file.FileName.LastIndexOf('/') + 1)];
+        return Create([file], folder);
+    }
+
+    private static SwShGfPackFile Create(IReadOnlyList<SwShGfPackNamedFile> files, string directory)
     {
         ArgumentNullException.ThrowIfNull(files);
 
         List<FileHashAbsoluteEntry> absoluteHashes = [with(capacity: files.Count)];
-        var folder = new FolderEntry(HashFnv1a64(""), [with(capacity: files.Count)]);
+        var folder = new FolderEntry(HashFnv1a64(directory), [with(capacity: files.Count)]);
         List<FileEntry> entries = [with(capacity: files.Count)];
 
         for (var index = 0; index < files.Count; index++)

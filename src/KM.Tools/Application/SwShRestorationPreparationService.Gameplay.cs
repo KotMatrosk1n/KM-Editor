@@ -70,9 +70,7 @@ public sealed partial class SwShRestorationPreparationService
             var excluded = new HashSet<int>();
             bool MoveAvailable(int move)
             {
-                var path = $"bin/pml/waza/waza{move:0000}.wazabin";
-                if (move is < 1 or > 826 || !System.IO.File.Exists(Path.Combine(target.BaseRomFsPath!, path))
-                    || !SwShMoveDataFile.Parse(Native(path)).Record.CanUseMove)
+                if (!SwShRestorationMoveLookup.IsAvailable(target, move, Native, ReadPhysical))
                 { excluded.Add(move); return false; }
                 return true;
             }

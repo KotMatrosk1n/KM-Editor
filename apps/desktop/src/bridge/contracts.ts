@@ -191,6 +191,7 @@ export const kmCommandNameValues = [
   "marnieBoosts.load",
   "dynamicGymLeaders.load",
   "weatherman.load",
+  "moveRestoration.load",
   "shakingTrees.load",
   "restoreMissingPokemon.load",
   "restoreMissingPokemon.donor.inspect",
@@ -212,6 +213,7 @@ export const kmCommandNameValues = [
   "marnieBoosts.stage",
   "dynamicGymLeaders.stage",
   "weatherman.stage",
+  "moveRestoration.stage",
   "shakingTrees.stage",
   "heldItemChance.stage",
   "gameOptions.stage",
@@ -545,6 +547,7 @@ export const kmCommandNames = {
   loadMarnieBoosts: "marnieBoosts.load",
   loadDynamicGymLeaders: "dynamicGymLeaders.load",
   loadWeatherman: "weatherman.load",
+  loadMoveRestoration: "moveRestoration.load",
   loadShakingTrees: "shakingTrees.load",
   inspectRestorationDonor: "restoreMissingPokemon.donor.inspect",
   loadRestoration: "restoreMissingPokemon.load",
@@ -566,6 +569,7 @@ export const kmCommandNames = {
   stageMarnieBoosts: "marnieBoosts.stage",
   stageDynamicGymLeaders: "dynamicGymLeaders.stage",
   stageWeatherman: "weatherman.stage",
+  stageMoveRestoration: "moveRestoration.stage",
   stageShakingTrees: "shakingTrees.stage",
   stageHeldItemChance: "heldItemChance.stage",
   stageGameOptions: "gameOptions.stage",
@@ -749,6 +753,8 @@ export const dynamaxAdventureEditableFieldNameSchema = z.enum([
 
 const dynamaxAdventureEncounterCount = 273;
 const dynamaxAdventureNormalEncounterCount = 226;
+const maximumSwordShieldMoveId = 920;
+
 const dynamaxAdventureFieldRanges = {
   ability: [0, 2],
   form: [0, 255],
@@ -760,10 +766,10 @@ const dynamaxAdventureFieldRanges = {
   ivSpecialDefense: [-1, 31],
   ivSpeed: [-1, 31],
   level: [1, 100],
-  move0Id: [0, 826],
-  move1Id: [0, 826],
-  move2Id: [0, 826],
-  move3Id: [0, 826],
+  move0Id: [0, maximumSwordShieldMoveId],
+  move1Id: [0, maximumSwordShieldMoveId],
+  move2Id: [0, maximumSwordShieldMoveId],
+  move3Id: [0, maximumSwordShieldMoveId],
   species: [1, 898],
 } as const satisfies Record<
   z.infer<typeof dynamaxAdventureEditableFieldNameSchema>,
@@ -3457,7 +3463,7 @@ export const dynamaxAdventureProvenanceSchema = z.strictObject({
 
 export const dynamaxAdventureMoveSchema = z.strictObject({
   move: z.string().min(1),
-  moveId: z.number().int().min(0).max(826),
+  moveId: z.number().int().min(0).max(maximumSwordShieldMoveId),
   slot: z.number().int().min(1).max(4),
 });
 
@@ -3877,7 +3883,7 @@ function validateDynamaxAdventureDefaultsPreview(
     context,
     ["moveOptions"],
     0,
-    826,
+    maximumSwordShieldMoveId,
   );
   if (
     preview.abilityOptions.length === 0 ||
@@ -3952,7 +3958,7 @@ function validateDynamaxAdventuresWorkflow(
   context: z.RefinementCtx,
 ) {
   const buildIds = {
-    shield: "A16802625E7826BF83B6F9708E475B912A9AB7DF000000000000000000000000",
+    shield: "A16802625E7maximumSwordShieldMoveIdBF83B6F9708E475B912A9AB7DF000000000000000000000000",
     sword: "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471000000000000000000000000",
   } as const;
   if (
@@ -4311,7 +4317,7 @@ function validateDynamaxAdventuresWorkflow(
       context,
       ["encounters", encounterIndex, "moveOptions"],
       0,
-      826,
+      maximumSwordShieldMoveId,
     );
     const expectedSourceLayer =
       encounter.provenance.fileState === "baseOnly" ? "base" : "layered";
@@ -5739,7 +5745,7 @@ const typeChartIdentityByGame = {
     chartOffsetHex: "main.ro+0x0082286C",
   },
   shield: {
-    buildId: "A16802625E7826BF83B6F9708E475B912A9AB7DF",
+    buildId: "A16802625E7maximumSwordShieldMoveIdBF83B6F9708E475B912A9AB7DF",
     chartOffsetHex: "main.ro+0x00743600",
   },
   sword: {

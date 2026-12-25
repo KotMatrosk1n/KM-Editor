@@ -318,14 +318,14 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         return catalog;
     }
 
-    private static SwShCustomGiftCatalog DeserializeDefinitions(byte[] bytes)
+    internal static SwShCustomGiftCatalog DeserializeDefinitions(byte[] bytes)
     {
         ReadOnlySpan<byte> json = bytes;
         if (json.StartsWith("\uFEFF"u8)) json = json[3..];
         return SwShCustomGiftCatalogCodec.Deserialize(new UTF8Encoding(false, true).GetString(json));
     }
 
-    private static void ValidateDefinitions(SwShCustomGiftCatalog catalog) =>
+    internal static void ValidateDefinitions(SwShCustomGiftCatalog catalog) =>
         SwShCustomGiftCatalogCodec.Validate(catalog, legacy: catalog.RoyalPools is not null
             && catalog.RoyalPools.All(pool => pool is not null && pool.Chances is null));
 

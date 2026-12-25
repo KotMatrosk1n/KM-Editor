@@ -591,6 +591,10 @@ export const workbenchCapabilityRegistry = [
     games: swordShieldGames, icon: CloudSun, id: 'weatherman', label: 'Weatherman'
   }),
   workflow({
+    description: 'Restore disabled moves with battle animations and localized descriptions.',
+    games: swordShieldGames, icon: Zap, id: 'moveRestoration', label: 'Restore Missing Moves'
+  }),
+  workflow({
     description: 'Restore missing Pokemon and manage their project assets.',
     games: swordShieldGames, icon: Bird, id: 'restoreMissingPokemon', label: 'Restore Missing Pokemon'
   }),

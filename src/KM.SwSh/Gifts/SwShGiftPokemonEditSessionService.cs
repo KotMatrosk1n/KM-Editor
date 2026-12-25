@@ -7,6 +7,7 @@ using KM.Core.Projects;
 using KM.Formats.SwSh;
 using KM.SwSh.DynamaxAdventures;
 using KM.SwSh.Editing;
+using KM.SwSh.Moves;
 using KM.SwSh.Items;
 using KM.SwSh.Pokemon;
 using KM.SwSh.Workflows;
@@ -300,7 +301,8 @@ public sealed partial class SwShGiftPokemonEditSessionService
 
         return SwShChangePlanSourceGuard.CaptureWithAssignmentSources(
             paths,
-            BindAssignmentSources(new ChangePlan(session.Id, writes, diagnostics), workflow));
+            SwShMoveAvailability.BindAssignments(paths,
+                BindAssignmentSources(new ChangePlan(session.Id, writes, diagnostics), workflow), giftEdits));
     }
 
     public ApplyResult ApplyChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewedPlan)

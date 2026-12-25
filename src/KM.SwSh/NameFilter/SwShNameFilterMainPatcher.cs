@@ -205,7 +205,7 @@ internal static class SwShNameFilterMainPatcher
 
         var currentText = currentNso.Text.DecompressedData.ToArray();
         var baseText = baseNso.Text.DecompressedData;
-        NsoExecutableCompatibility.EnsureCompatibleBaseLayout(baseNso, currentNso, "Profanity Filter restore");
+        SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseNso, currentNso, "Profanity Filter restore");
 
         EnsurePatchRange(currentText, definition);
         EnsurePatchRange(baseText, definition);

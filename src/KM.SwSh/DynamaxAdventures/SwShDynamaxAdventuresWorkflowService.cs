@@ -46,7 +46,7 @@ public sealed class SwShDynamaxAdventuresWorkflowService
     private const string KnownUnsafeRebuiltVanillaTableSha256 = "5DD898C9DB0BE5CB28119779D886496C7467108AA3C4FC810CE5EA3EC5358E73";
     internal const int CanonicalBaseTableLength = 23_296;
     internal const int CanonicalBaseTableRowCount = 273;
-    public const int MaximumSwordShieldMoveId = 826;
+    public const int MaximumSwordShieldMoveId = MoveRestoration.SwShMoveRestoration.LastId;
     private const string CanonicalBaseTableSha256 = "18D7D6546EB2C6A5CA9531EB13A0A3BFFEAAB186EE2F6510EA4B6275B5EA4328";
 
     private static readonly IReadOnlyList<SwShDynamaxAdventureEditableFieldOption> AbilityOptions =
@@ -619,7 +619,7 @@ public sealed class SwShDynamaxAdventuresWorkflowService
             if (entry.Moves.Count != 4
                 || entry.Moves.Any(move => move is < 0 or > MaximumSwordShieldMoveId))
             {
-                return Invalid(entry, Move0Field, "Four move IDs from 0 through 826", out entryIndex, out field, out expected);
+                return Invalid(entry, Move0Field, $"Four move IDs from 0 through {MaximumSwordShieldMoveId}", out entryIndex, out field, out expected);
             }
         }
 

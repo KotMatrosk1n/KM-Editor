@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using KM.Core.Editing;
 using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
@@ -22,6 +23,27 @@ internal sealed record SwShAvailableMoveType(byte Type, ProjectFileReference Sou
 
 internal static class SwShMoveAvailability
 {
+    // The verified Apply snapshot contains only reviewed output files. Include
+    // the assigned move records once, even when a team or learnset spans many rows.
+    internal static ChangePlan BindAssignments(ProjectPaths paths, ChangePlan plan, IEnumerable<PendingEdit> edits)
+        => BindAssignments(paths, plan, edits
+            .Where(edit => edit.Field is "move0Id" or "move1Id" or "move2Id" or "move3Id" or "move4Id"
+                or "specialMoveId" or "relearnMove0" or "relearnMove1" or "relearnMove2" or "relearnMove3")
+            .Select(edit => int.TryParse(edit.NewValue, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0));
+
+    internal static ChangePlan BindAssignments(ProjectPaths paths, ChangePlan plan, IEnumerable<int> moveIds)
+    {
+        if (plan.Writes.Count == 0 || string.IsNullOrEmpty(paths.OutputRootPath)) return plan;
+        var sources = moveIds.Where(id => id is > 0 and <= ushort.MaxValue).Distinct().Order()
+            .Select(id => $"{SwShMoveDataFile.MoveDataRelativeDirectory}/waza{id:D4}.wazabin")
+            .Where(path => File.Exists(Path.Combine(paths.OutputRootPath, path)))
+            .Select(path => new ProjectFileReference(ProjectFileLayer.Layered, path)).ToArray();
+        if (sources.Length == 0) return plan;
+        var writes = plan.Writes.ToArray();
+        writes[0] = writes[0] with { Sources = writes[0].Sources.Concat(sources).Distinct().ToArray() };
+        return plan with { Writes = writes };
+    }
+
     public static IReadOnlySet<int> LoadUsableMoveIds(OpenedProject project)
     {
         return Load(project, File.ReadAllBytes, maximumSourceCount: null).UsableMoveIds;

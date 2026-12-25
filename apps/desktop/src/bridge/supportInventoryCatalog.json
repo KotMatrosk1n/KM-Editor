@@ -17,6 +17,7 @@
     "workflow.dynamaxAdventures.seed",
     "workflow.dynamicGymLeaders",
     "workflow.weatherman",
+    "workflow.moveRestoration",
     "workflow.editSession",
     "workflow.encounters",
     "workflow.exefsPatches",

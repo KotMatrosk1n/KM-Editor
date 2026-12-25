@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using KM.Formats.Executable;
+using KM.SwSh.MoveRestoration;
 
 namespace KM.SwSh.ExeFs;
 
 internal static class SwShExeFsMainComparison
 {
-    internal static void EnsureCompatibleBaseLayout(NsoFile baseline, NsoFile effective, string operation) =>
-        NsoExecutableCompatibility.EnsureCompatibleBaseLayout(baseline, effective, operation);
+    internal static void EnsureCompatibleBaseLayout(NsoFile baseline, NsoFile effective, string operation)
+    {
+        if (!BaseLayoutMatches(baseline.RawHeader, SwShMoveTablePatcher.ComparisonHeader(effective), out var mismatch))
+            throw new InvalidDataException($"{operation} requires a compatible base executable: {mismatch}");
+    }
 
     internal static bool BaseLayoutMatches(byte[] baseHeader, byte[] effectiveHeader, out string mismatch) =>
         NsoExecutableCompatibility.BaseLayoutMatches(baseHeader, effectiveHeader, out mismatch);

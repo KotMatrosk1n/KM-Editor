@@ -198,6 +198,7 @@ public static class KmCommandNames
     public const string LoadMarnieBoosts = "marnieBoosts.load";
     public const string LoadDynamicGymLeaders = "dynamicGymLeaders.load";
     public const string LoadWeatherman = "weatherman.load";
+    public const string LoadMoveRestoration = "moveRestoration.load";
     public const string LoadShakingTrees = "shakingTrees.load";
     public const string InspectRestorationDonor = "restoreMissingPokemon.donor.inspect";
     public const string LoadRestoration = "restoreMissingPokemon.load";
@@ -219,6 +220,7 @@ public static class KmCommandNames
     public const string StageMarnieBoosts = "marnieBoosts.stage";
     public const string StageDynamicGymLeaders = "dynamicGymLeaders.stage";
     public const string StageWeatherman = "weatherman.stage";
+    public const string StageMoveRestoration = "moveRestoration.stage";
     public const string StageShakingTrees = "shakingTrees.stage";
     public const string StageHeldItemChance = "heldItemChance.stage";
     public const string StageGameOptions = "gameOptions.stage";

@@ -79,6 +79,7 @@ internal static class SwShExeFsReservedRegionLedger
         .. KM.SwSh.Obedience.SwShObediencePatcher.CreateReservations(),
         .. KM.SwSh.YComm.SwShYCommMainPatcher.Reservations(),
         .. KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Reservations(),
+        .. KM.SwSh.MoveRestoration.SwShMoveTablePatcher.Reservations(),
         .. KM.SwSh.GameOptions.SwShGameOptionsPatcher.CreateReservations(),
         .. KM.SwSh.RuntimeSettings.SwShCameraControlProfile.CreateReservations(),
         KM.SwSh.RuntimeSettings.SwShBattleItemsProfile.Reservation,
