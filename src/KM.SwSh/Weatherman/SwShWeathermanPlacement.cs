@@ -10,7 +10,9 @@ internal static class SwShWeathermanPlacement
 {
     internal const string Path = "romfs/bin/archive/field/resident/placement.gfpak";
     private const string Area = "a_wr0101.bin";
-    private const int Insert = 352; // Immediately after the 19 zone pointers.
+    private const int ZoneEntries = 276;
+    private const int ZoneCount = 19;
+    private const int Insert = ZoneEntries + 4 * ZoneCount;
     private const int ZoneSize = 116;
     private const int ActorSize = 224;
     private const int NpcField = 68;
@@ -18,7 +20,7 @@ internal static class SwShWeathermanPlacement
 
     private sealed record Gate(int Zone, int Count, string Name, SwShPlacementTransform Position)
     {
-        public int Entry => 276 + 4 * Zone;
+        public int Entry => ZoneEntries + 4 * Zone;
         public int Size => ZoneSize + 4 * (Count + 2) + ActorSize;
         public ulong Hash => SwShGfPackFile.HashFnv1a64(Name);
     }
@@ -45,9 +47,16 @@ internal static class SwShWeathermanPlacement
         var original = baseline.GetFileByName(Area);
         if (Convert.ToHexString(SHA256.HashData(original)) != "D1927D86DD60732690016259651C4BEE861521CA419F7D4B87CEA8B9BB35788F")
             throw new InvalidDataException("Unsupported Wild Area placement layout.");
-        var pack = SwShGfPackFile.Parse(file.Source);
-        var current = pack.GetFileByName(Area);
-        var size = current.Length - original.Length;
+        var pack = file.Source == file.Vanilla ? baseline : SwShGfPackFile.Parse(file.Source);
+        var current = pack == baseline ? original : pack.GetFileByName(Area);
+
+        // Shaking Trees and Placement append tables to the end of this member.
+        // Only our gate blocks shift zone zero, which never gets a replacement vector.
+        if (current.Length < original.Length)
+            throw new InvalidDataException("Truncated Wild Area placement.");
+        var size = checked(Read(current, ZoneEntries) - Read(original, ZoneEntries));
+        if (size < 0 || size > current.Length - original.Length)
+            throw new InvalidDataException("Invalid Wild Area placement displacement.");
         location = size == 0 ? "off" : size == Motostoke.Size ? "motostoke"
             : size == Hammerlocke.Size ? "hammerlocke" : size == Motostoke.Size + Hammerlocke.Size ? "both"
             : throw new InvalidDataException("Incompatible Wild Area placement size.");
@@ -55,40 +64,74 @@ internal static class SwShWeathermanPlacement
         // Strip only our inserted blocks. Verify the reconstructed installation
         // byte for byte, including every pointer that crosses the insertion.
         var off = current;
-        var clean = file.Source;
+        var installed = size == 0 ? null : file.Source;
+        var clean = size == 0 ? file.Source : null;
         if (size != 0)
         {
             off = [.. current.AsSpan(0, Insert), .. current.AsSpan(Insert + size)];
-            foreach (var at in new[] { 204, 216 }.Concat(Enumerable.Range(0, 19).Select(i => 276 + 4 * i)))
-                Put(off, at, Read(original, at));
+            Put(off, 204, Read(original, 204));
+            Put(off, 216, Read(original, 216));
+            original.AsSpan(ZoneEntries, Insert - ZoneEntries).CopyTo(off.AsSpan(ZoneEntries));
             if (!current.AsSpan().SequenceEqual(Add(original, off, Gates(location))))
                 throw new InvalidDataException("The Weatherman placement has been edited.");
 
-            // Remove archive padding only when this was the sole edit.
-            baseline.SetFileByName(Area, current);
-            if (off.AsSpan().SequenceEqual(original) && file.Source.AsSpan().SequenceEqual(baseline.Write()))
-                clean = file.Vanilla;
-            else
+            // GFPAK writes append a new member. Reuse the original archive for a
+            // move or removal only when our installation accounts for every byte.
+            if (requested is not null && requested != location && off.AsSpan().SequenceEqual(original))
             {
+                baseline.SetFileByName(Area, current);
+                if (file.Source.AsSpan().SequenceEqual(baseline.Write()))
+                    pack = baseline;
+            }
+            if (requested == "off")
+            {
+                if (pack == baseline) return new(file, file.Vanilla, installed);
                 pack.SetFileByName(Area, off);
                 clean = pack.Write();
             }
         }
+        else if (Read(current, 204) != Read(original, 204) || Read(current, 216) != Read(original, 216)
+            || !current.AsSpan(ZoneEntries, Insert - ZoneEntries).SequenceEqual(original.AsSpan(ZoneEntries, Insert - ZoneEntries)))
+            throw new InvalidDataException("Wild Area references changed.");
+
         if (requested is null or "off")
-            return new(file, clean, size == 0 ? null : file.Source);
+        {
+            if (size == 0 && current.Length != original.Length)
+                ReadZones(current, original.Length);
+            return new(file, clean, installed);
+        }
 
         var gates = Gates(requested);
-        CheckSpace(off, gates);
-        if (location == requested) return new(file, clean, file.Source);
-        var target = SwShGfPackFile.Parse(clean);
-        target.SetFileByName(Area, Add(original, off, gates));
-        return new(file, clean, size == 0 ? null : file.Source, target.Write());
+        CheckSpace(ReadZones(off, original.Length), gates);
+        if (location == requested) return new(file, clean, installed);
+        pack.SetFileByName(Area, Add(original, off, gates));
+        return new(file, clean, installed, pack.Write());
+    }
+
+    private static IReadOnlyList<SwShPlacementZone> ReadZones(byte[] data, int bodyLength)
+    {
+        var zones = SwShPlacementZoneArchive.Parse(data).Zones;
+        if (zones.Count != ZoneCount)
+            throw new InvalidDataException("Unexpected Wild Area zone count.");
+        if (data.Length > bodyLength)
+        {
+            // A rewritten row can leave older tables unused. The last table must
+            // still be referenced and its declared object size must reach the end.
+            var last = zones.SelectMany(z => z.RawObjects).SelectMany(o => o.Fields)
+                .Select(f => f.TableOffset).DefaultIfEmpty().Max();
+            if (last < bodyLength)
+                throw new InvalidDataException("Unreferenced Wild Area placement data.");
+            var vtable = checked(last - Read(data, last));
+            var length = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(checked(vtable + 2)));
+            if (length != data.Length - last)
+                throw new InvalidDataException("Invalid appended Wild Area placement table.");
+        }
+        return zones;
     }
 
     // Include conditional actors even if they are hidden on the current save.
-    private static void CheckSpace(byte[] off, Gate[] gates)
+    private static void CheckSpace(IReadOnlyList<SwShPlacementZone> zones, Gate[] gates)
     {
-        var zones = SwShPlacementZoneArchive.Parse(off).Zones;
         foreach (var npc in zones.SelectMany(z => z.RawObjects).Where(o => o.ObjectType.StartsWith("NPC", StringComparison.Ordinal)))
         foreach (var gate in gates)
         {
@@ -105,16 +148,10 @@ internal static class SwShWeathermanPlacement
         var output = new byte[off.Length + size];
         off.AsSpan(0, Insert).CopyTo(output);
         off.AsSpan(Insert).CopyTo(output.AsSpan(Insert + size));
-        foreach (var at in new[] { 204, 216 })
-        {
-            if (Read(off, at) != Read(original, at)) throw new InvalidDataException("Wild Area references changed.");
-            Put(output, at, Read(off, at) - size);
-        }
-        for (var at = 276; at < Insert; at += 4)
-        {
-            if (Read(off, at) != Read(original, at)) throw new InvalidDataException("Wild Area zone references changed.");
-            Put(output, at, Read(off, at) + size);
-        }
+        Put(output, 204, Read(original, 204) - size);
+        Put(output, 216, Read(original, 216) - size);
+        for (var at = ZoneEntries; at < Insert; at += 4)
+            Put(output, at, Read(original, at) + size);
 
         // Use the original Camping King interaction template for both gates.
         // All pre-existing actors and other zone vectors stay in their original blocks.
@@ -153,7 +190,7 @@ internal static class SwShWeathermanPlacement
             BinaryPrimitives.WriteSingleLittleEndian(output.AsSpan(actor + 184), gate.Position.RotationY);
             start += gate.Size;
         }
-        var zones = SwShPlacementZoneArchive.Parse(output).Zones;
+        var zones = ReadZones(output, original.Length + size);
         foreach (var gate in gates)
             if (!zones[gate.Zone].RawObjects.Any(item => item.ObjectType == "NPCType2" && item.ObjectIndex == gate.Count
                 && item.ObjectHash == gate.Hash && item.Transform == gate.Position))
