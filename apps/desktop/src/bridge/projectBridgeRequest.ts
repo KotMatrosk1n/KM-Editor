@@ -41,11 +41,12 @@ export async function sendProjectBridgeRequest<TPayloadSchema extends ZodTypeAny
   transport: ProjectBridgeTransport,
   command: KmCommandName,
   payload: unknown,
-  payloadSchema: TPayloadSchema
+  payloadSchema: TPayloadSchema,
+  reportPayload: unknown = payload
 ): Promise<z.infer<TPayloadSchema>> {
   const startedAt = performance.now();
   const requestId = createRequestId(command);
-  const observation = observeBridgeStart(command, requestId, payload);
+  const observation = observeBridgeStart(command, requestId, reportPayload);
   try {
     const response = await sendProjectBridgeRequestInner(transport, command, payload, payloadSchema, requestId);
     observeBridgeFinish(observation, false, response);

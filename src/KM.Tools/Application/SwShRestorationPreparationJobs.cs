@@ -16,13 +16,19 @@ public sealed class SwShRestorationPreparationJobs : IDisposable
     private Job? current;
     private readonly Dictionary<(ProjectPaths Paths, string Definition), (FileStream Lease, string? RemovalId)> preparedLeases = [];
     private bool disposed;
-    private sealed class Job(ProjectPaths paths, string definition, string? removalId) : IProgress<SwShRestorationPreparationProgress>
+    private sealed class Job(ProjectPaths paths, SwShRestorationDefinition definition, string? removalId) : IProgress<SwShRestorationPreparationProgress>
     {
         internal readonly ProjectPaths Paths = paths;
         internal readonly CancellationTokenSource Cancellation = new();
         internal readonly System.Diagnostics.Stopwatch Timer = System.Diagnostics.Stopwatch.StartNew();
-        internal RestorationPreparationDto Status = new(Guid.NewGuid().ToString("N"), definition, "preparing", "sources", 0,
-            SwShRestorationDefinitions.Get(definition).Identities.Count, null, new Dictionary<int, int[]>(), []) { RemovalId = removalId };
+        internal readonly SwShRestorationDonor Donor = definition.Donor;
+        // Keep the requested identities even when opening the donor fails before the first progress event.
+        internal RestorationPreparationDto Status = new(Guid.NewGuid().ToString("N"), definition.Id, "preparing", "sources", 0,
+            definition.Identities.Count, null, new Dictionary<int, int[]>(), [])
+        {
+            RemovalId = removalId, Donor = definition.Donor.ToString(),
+            Targets = definition.Identities.Select(identity => new RestorationTargetDto(identity.Species, identity.Form)).ToArray(),
+        };
         private readonly Dictionary<string, Queue<string>> recentByPhase = new(StringComparer.Ordinal);
         internal FileStream? Lease;
         public void Report(SwShRestorationPreparationProgress value)
@@ -71,7 +77,8 @@ public sealed class SwShRestorationPreparationJobs : IDisposable
                 preparedLeases.Add(key, (lease, completed.Status.RemovalId)); completed.Lease = null;
             }
             current?.Cancellation.Dispose();
-            var job = current = new(paths, definition, SwShRestorationStateStore.Read(paths).State.Selections.SingleOrDefault(s => s.DefinitionId == definition)?.RemovalId);
+            var job = current = new(paths, SwShRestorationDefinitions.Get(definition),
+                SwShRestorationStateStore.Read(paths).State.Selections.SingleOrDefault(s => s.DefinitionId == definition)?.RemovalId);
             _ = Run(job, donor, support);
             return Read(job);
         }
@@ -122,7 +129,7 @@ public sealed class SwShRestorationPreparationJobs : IDisposable
         {
             await BoundedParallel.RunAsync(Policy, token =>
             {
-                using var source = donors.Acquire(SwShRestorationDefinitions.Get(job.Status.DefinitionId).Donor, donor, support);
+                using var source = donors.Acquire(job.Donor, donor, support);
                 lock (job) job.Status = job.Status with { CacheMode = source.Session.Mode };
                 var prepared = new SwShRestorationPreparationService().Prepare(job.Paths, donor, support, job.Status.DefinitionId, job, token, source.Session);
                 token.ThrowIfCancellationRequested();
@@ -140,9 +147,15 @@ public sealed class SwShRestorationPreparationJobs : IDisposable
             var cause = exception is BoundedWorkItemException { InnerException: { } inner } ? inner : exception;
             var canceled = job.Cancellation.IsCancellationRequested || cause is OperationCanceledException;
             lock (job) job.Status = job.Status with { Status = canceled ? "canceled" : "failed",
-                Diagnostics = canceled ? [] : [new(ApiDiagnosticSeverity.Error, cause.Message, Domain: SwShRestorationDefinitions.Domain) { Code = SwShRestorationService.SourceCode }] };
+                Diagnostics = canceled ? [] : [Error(cause, SwShRestorationService.SourceCode)] };
         }
         finally { job.Timer.Stop(); lock (gate) { if (disposed) job.Lease?.Dispose(); } }
+    }
+    internal static ApiDiagnostic Error(Exception cause, string fallback)
+    {
+        var failure = SwShRestorationFailure.Describe(cause, fallback);
+        return new(ApiDiagnosticSeverity.Error, cause.Message, Domain: SwShRestorationDefinitions.Domain, Field: failure.Field)
+            { Code = failure.Code };
     }
     public void Dispose()
     {

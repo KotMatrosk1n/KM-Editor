@@ -10584,7 +10584,7 @@ export function App({
       await runEditSessionMutation(async session => {
         const response = await bridge.stageMoveRestoration({
           paths: createProjectPaths(draftPaths), session, enabledIds, confirmRemovalWithoutSave, ...sources
-        });
+        }, moveRestorationWorkflow?.moves.filter(move => move.installed).map(move => move.id));
         const returned = getMoveRestorationPending(response.session, response.workflow);
         const acknowledged = returned !== null && returned.length === enabledIds.length && returned.every(id => enabledIds.includes(id));
         const matches = response.workflow.canEdit && response.workflow.detectedGame === draftPaths.selectedGame &&

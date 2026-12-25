@@ -161,6 +161,11 @@ public static class SwShMoveRestoration
         {
             if (!selected.Contains(id))
                 continue;
+            SwShMoveRestorationFailure.During("overlay", id, () => AddMove(id, donor));
+        }
+
+        void AddMove(int id, SwShRestorationDonor? donor)
+        {
             if (id <= LastOriginalId)
             {
                 var file = ParseMove(id, Read(MovePath(id)));

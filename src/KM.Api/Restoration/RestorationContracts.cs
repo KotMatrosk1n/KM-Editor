@@ -27,9 +27,12 @@ public sealed record RestorationWorkflowDto(bool CanEdit, string Revision, IRead
     public bool CanRepairPokedex { get; init; }
     public IReadOnlyList<RestorationRepairStatusDto> Repairs { get; init; } = [];
 }
+public sealed record RestorationTargetDto(int Species, int Form);
 public sealed record RestorationPreparationDto(string Id, string DefinitionId, string Status, string Phase, int CompletedSpecies,
     int TotalSpecies, string? PreparedHash, IReadOnlyDictionary<int, int[]> UnavailableSourceMoves, IReadOnlyList<ApiDiagnostic> Diagnostics)
 {
+    public string? Donor { get; init; }
+    public IReadOnlyList<RestorationTargetDto> Targets { get; init; } = [];
     public string Activity { get; init; } = "";
     public int? Species { get; init; }
     public int CompletedUnits { get; init; }

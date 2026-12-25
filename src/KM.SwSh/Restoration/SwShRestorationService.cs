@@ -1116,8 +1116,8 @@ public sealed partial class SwShRestorationService
         or JsonException or OverflowException or KM.Core.Output.OutputCoordinatorException;
     private static ValidationDiagnostic Error(Exception exception, string fallback)
     {
-        var failure = DiagnosticFailure.From(exception);
-        return Error(failure?.Code ?? fallback, exception.Message) with { Field = failure?.Field };
+        var failure = SwShRestorationFailure.Describe(exception, fallback);
+        return Error(failure.Code, exception.Message) with { Field = failure.Field };
     }
     internal static ValidationDiagnostic Error(string code, string message) => new(DiagnosticSeverity.Error, message, Domain: Domain) { Code = code };
     private static ApplyResult Result(ChangePlan plan, IReadOnlyList<ProjectFileReference> written, IReadOnlyList<ValidationDiagnostic> diagnostics)

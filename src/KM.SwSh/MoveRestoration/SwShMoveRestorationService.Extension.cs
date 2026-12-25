@@ -93,7 +93,7 @@ public sealed partial class SwShMoveRestorationService
                         var expected = original.Lines[width + i] with { Text = ImportedLine(name, i, original,
                             firstName, entry.Names![key], entry.Descriptions[key]) };
                         if (offset >= lines.Count || lines[offset] != expected)
-                            throw new InvalidDataException($"Move {id} has edited text in {path}.");
+                            throw SwShMoveRestorationFailure.Invalid("mergeText", "editedText", id, $"Move {id} has edited text in {path}.");
                         lines[offset] = expected with { Text = "-" };
                     }
                 }

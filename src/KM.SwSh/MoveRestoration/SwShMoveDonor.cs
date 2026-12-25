@@ -40,11 +40,11 @@ internal sealed class SwShMoveDonor(Func<SwShRestorationDonor, string, byte[]> r
             foreach (var id in group)
             {
                 if (!indices.TryGetValue(FormattableString.Invariant($"{prefix}{id:D3}"), out var index))
-                    throw new InvalidDataException($"Missing move {id} in {path}.");
+                    throw SwShMoveRestorationFailure.Invalid("sourceText", "missingMoveText", id, $"Missing move {id} in {path}.");
                 var text = lines[index].Text;
                 if (string.IsNullOrWhiteSpace(text) || text.StartsWith("[~", StringComparison.Ordinal) ||
                     text.Replace("\\n", "", StringComparison.Ordinal).All(c => c == '-' || char.IsWhiteSpace(c)))
-                    throw new InvalidDataException($"Empty move {id} in {path}.");
+                    throw SwShMoveRestorationFailure.Invalid("sourceText", "emptyMoveText", id, $"Empty move {id} in {path}.");
                 output.Add(id, text);
             }
         }

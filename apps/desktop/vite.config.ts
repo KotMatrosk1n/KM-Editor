@@ -3,6 +3,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,11 @@ function buildIdentity() {
   } catch { return { commit: null, modified: null }; }
 }
 const identity = buildIdentity();
+
+// Only compiled-in restoration names may appear in exported reports. Numeric identities
+// come from the bridge and remain usable even if a definition has no approved label.
+const definitions = readFileSync(new URL('../../src/KM.SwSh/Restoration/SwShRestorationDefinition.cs', import.meta.url), 'utf8');
+const restorationNames = Array.from(definitions.matchAll(/\bSpecies\("([a-z0-9-]{1,48})",/g), match => match[1]);
 
 export default defineConfig({
   base: './',
@@ -39,6 +45,7 @@ export default defineConfig({
     }
   ],
   define: {
+    __KM_RESTORATION_NAMES__: JSON.stringify(restorationNames),
     __KM_BUILD_COMMIT__: JSON.stringify(identity.commit),
     __KM_BUILD_MODIFIED__: JSON.stringify(identity.modified)
   },
