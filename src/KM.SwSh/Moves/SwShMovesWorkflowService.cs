@@ -397,6 +397,12 @@ public sealed class SwShMovesWorkflowService
                 // IDs live in the header. Read every small header to preserve alternate
                 // filename precedence, but build editor details only for selected records.
                 if (moveIds is not null && !moveIds.Contains((int)moveFile.Record.MoveId)) continue;
+                // The expanded loader needs disabled records even for unassigned slots.
+                var moveId = (int)moveFile.Record.MoveId;
+                if (!moveFile.Record.CanUseMove &&
+                    moveId is > MoveRestoration.SwShMoveRestoration.LastOriginalId and <= MoveRestoration.SwShMoveRestoration.LastId &&
+                    moveId < moveNames.Count && moveNames[moveId] == "-")
+                    continue;
                 moves.Add(ToMoveRecord(
                     moveFile.Record,
                     moveNames,
@@ -642,6 +648,13 @@ public sealed class SwShMovesWorkflowService
         }
 
         return [];
+    }
+
+    internal static ProjectFileReference? LayeredNameSource(OpenedProject project)
+    {
+        var path = ResolveCommonTextPath(project, "wazaname.dat");
+        return ResolveWorkflowFile(project, path)?.GraphEntry.LayeredFile is null
+            ? null : new ProjectFileReference(ProjectFileLayer.Layered, path);
     }
 
     private static string ResolveCommonTextPath(OpenedProject project, string fileName)

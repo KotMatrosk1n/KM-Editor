@@ -26,6 +26,7 @@ using KM.SwSh.IvScreen;
 using KM.SwSh.MarnieBoosts;
 using KM.SwSh.DynamicGymLeaders;
 using KM.SwSh.Weatherman;
+using KM.SwSh.MoveRestoration;
 using KM.SwSh.HeldItemChance;
 using KM.SwSh.GameOptions;
 using KM.SwSh.Obedience;
@@ -78,6 +79,7 @@ public sealed class SwShWorkflowService
     private readonly SwShMarnieBoostsService marnieBoostsService;
     private readonly SwShDynamicGymLeadersService dynamicGymLeadersService;
     private readonly SwShWeathermanService weathermanService;
+    private readonly SwShMoveRestorationService moveRestorationService;
     private readonly SwShHeldItemChanceService heldItemChanceService;
     private readonly SwShGameOptionsService gameOptionsService;
     private readonly SwShObedienceService obedienceService;
@@ -174,6 +176,7 @@ public sealed class SwShWorkflowService
         this.marnieBoostsService = marnieBoostsService ?? new SwShMarnieBoostsService(this.projectWorkspaceService);
         this.dynamicGymLeadersService = new SwShDynamicGymLeadersService(this.projectWorkspaceService);
         this.weathermanService = new SwShWeathermanService(this.projectWorkspaceService);
+        this.moveRestorationService = new SwShMoveRestorationService(this.projectWorkspaceService);
         this.heldItemChanceService = new SwShHeldItemChanceService(this.projectWorkspaceService);
         this.gameOptionsService = new SwShGameOptionsService(this.projectWorkspaceService);
         this.obedienceService = new SwShObedienceService(this.projectWorkspaceService);
@@ -246,6 +249,7 @@ public sealed class SwShWorkflowService
             marnieBoostsService.CreateSummary(project),
             dynamicGymLeadersService.CreateSummary(project),
             weathermanService.CreateSummary(project),
+            moveRestorationService.CreateSummary(project),
             KM.SwSh.ShakingTrees.SwShShakingTreesService.CreateSummary(project),
             new(SwShWorkflowIds.RestoreMissingPokemon, "Restore Missing Pokemon", "Restore supported missing families from local game sources.",
                 !ProjectGameMetadata.IsSwordShield(project.Paths.SelectedGame) || !project.Health.CanOpenReadOnlyWorkflows

@@ -7,6 +7,7 @@ using KM.Core.Output;
 using KM.Core.Projects;
 using KM.Core.Semantics;
 using KM.SwSh.Editing;
+using KM.SwSh.MoveRestoration;
 using KM.SwSh.ExeFs;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -406,6 +407,11 @@ public sealed class SwShFpsPatchService
             mutations.Add(manifestMutation);
         }
 
+        PrepareRestoredMoveTiming(paths, enabledComponents.Contains(SwShFpsPatchAnimationTimingComponents.BattleSequences),
+            mutations, committedFiles, readDependencies, diagnostics);
+        if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+            return CreateApplyResult(paths, writtenFiles, diagnostics);
+
         if (!SwShOutputTransactionWriter.TryApplyFpsPatchBatch(
                 paths,
                 mutations,
@@ -568,6 +574,12 @@ public sealed class SwShFpsPatchService
         {
             mutations.Add(manifestMutation);
         }
+
+        if (restoredComponents.Contains(SwShFpsPatchAnimationTimingComponents.BattleSequences))
+            PrepareRestoredMoveTiming(paths, false,
+                mutations, committedFiles, readDependencies, diagnostics);
+        if (diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+            return CreateApplyResult(paths, writtenFiles, diagnostics);
 
         if (!SwShOutputTransactionWriter.TryApplyFpsPatchBatch(
                 paths,
@@ -2639,6 +2651,52 @@ public sealed class SwShFpsPatchService
         {
             Code = failure?.Code,
         };
+    }
+
+    private static void PrepareRestoredMoveTiming(
+        ProjectPaths paths,
+        bool doubled,
+        List<SwShOutputFileMutation> mutations,
+        List<ProjectFileReference> committed,
+        List<OutputReadDependency> dependencies,
+        List<ValidationDiagnostic> diagnostics)
+    {
+        foreach (var (id, _) in SwShMoveRestoration.Moves)
+        {
+            var marker = SwShMoveRestorationService.Metadata(id);
+            try
+            {
+                var markerPath = ResolveOutputPath(paths.OutputRootPath!, marker);
+                if (!File.Exists(markerPath)) continue;
+                var metadata = File.ReadAllBytes(markerPath);
+                dependencies.Add(new OutputReadDependency(new RelativeOutputPath(marker), ToOutputFileState(metadata)));
+                foreach (var (path, hash) in SwShMoveRestorationService.OwnedSequences(id, metadata))
+                {
+                    var target = ResolveOutputPath(paths.OutputRootPath!, path) ?? throw new InvalidDataException();
+                    var current = File.ReadAllBytes(target);
+                    var adjusted = SwShMoveRestorationService.WithBattleTiming(current, hash, doubled);
+                    var preimage = ToOutputFileState(current);
+                    if (current.AsSpan().SequenceEqual(adjusted))
+                    {
+                        dependencies.Add(new OutputReadDependency(new RelativeOutputPath(path), preimage));
+                        continue;
+                    }
+                    mutations.Add(SwShOutputFileMutation.Write(path, adjusted, preimage));
+                    committed.Add(new ProjectFileReference(ProjectFileLayer.Layered, path));
+                }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
+                or ArgumentException or JsonException or OverflowException)
+            {
+                diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error,
+                    $"Could not verify the animation for restored move {id}. Check Restore Missing Moves before changing battle timing.",
+                    file: marker, expected: "Unmodified restored move animation") with
+                {
+                    Code = "KM-SWSH-FPS-RESTORED-MOVE-CONFLICT"
+                });
+                return;
+            }
+        }
     }
 
     private static OutputFileState ToOutputFileState(ReadOnlySpan<byte> bytes)

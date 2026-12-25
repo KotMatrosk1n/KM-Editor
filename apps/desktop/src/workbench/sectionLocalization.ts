@@ -88,6 +88,7 @@ export const workbenchSectionLocalization = {
   marnieBoosts: { label: 'workbench.section.marnie-boosts.label', description: 'workbench.section.marnie-boosts.description' },
   dynamicGymLeaders: { label: 'workbench.section.dynamic-gym-leaders.label', description: 'workbench.section.dynamic-gym-leaders.description' },
   weatherman: { label: 'workbench.section.weatherman.label', description: 'workbench.section.weatherman.description' },
+  moveRestoration: { label: 'workbench.section.moveRestoration.label', description: 'workbench.section.moveRestoration.description' },
   restoreMissingPokemon: { label: 'workbench.section.restore-missing-pokemon.label', description: 'workbench.section.restore-missing-pokemon.description' },
   shakingTrees: { label: 'workbench.section.shaking-trees.label', description: 'workbench.section.shaking-trees.description' },
   heldItemChance: { label: 'workbench.section.held-item-chance.label', description: 'workbench.section.held-item-chance.description' },

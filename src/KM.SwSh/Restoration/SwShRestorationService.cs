@@ -519,6 +519,7 @@ public sealed partial class SwShRestorationService
             pendingVoices.Clear();
             pendingVoiceKeys.Clear();
         }
+        var verifiedMoves = new HashSet<int>();
         var assetsOnly = edits.All(e => Parse(e).UpdateAssets);
         var hasForms = !assetsOnly && (SwShRestorationForms.EnabledForms(snapshot.State).Any()
             || edits.Any(e => SwShRestorationDefinitions.Get(Parse(e).DefinitionId).Identities.Any(i => i.Form != 0)));
@@ -642,6 +643,8 @@ public sealed partial class SwShRestorationService
                 if (installed is { Enabled: false } && customization is not null)
                     contributions = contributions.Select(SwShRestorationForms.NormalizeRetainedEgg).ToArray();
                 contributions = RetainSharedAbilityText(contributions, shared, owned, Current);
+                if (!intent.UpdateAssets)
+                    VerifyLearnsetMoves(contributions, Current, verifiedMoves);
             }
             var adoption = intent.AdoptExternal
                 ? contributions.Select(c => (c.Path, c.Writer, c.Key)).Except(peerKeys).ToHashSet()
@@ -1044,6 +1047,27 @@ public sealed partial class SwShRestorationService
             throw new InvalidDataException("Staged external asset update is invalid.");
         _ = SwShRestorationDefinitions.Get(intent.DefinitionId); return intent;
     }
+    private static void VerifyLearnsetMoves(IReadOnlyList<SwShRestorationContribution> contributions,
+        Func<string, byte[]?> current, HashSet<int> verified)
+    {
+        foreach (var item in contributions)
+        {
+            IEnumerable<int> moves;
+            if (item.Writer == SwShRestorationWriter.Learnset)
+                moves = SwShPokemonLearnsetTable.Parse(item.After, 1).Records.Single().Moves.Select(m => m.MoveId);
+            else if (item.Writer == SwShRestorationWriter.File && MoveRestoration.SwShMoveReferences.IsEggPath(item.Path))
+                moves = MoveRestoration.SwShMoveReferences.EggMoves(item.After);
+            else continue;
+            foreach (var id in moves)
+            {
+                if (id == 0 || !verified.Add(id)) continue;
+                var path = MoveRestoration.SwShMoveRestoration.MovePath(id);
+                if (current(path) is not { } bytes || !MoveRestoration.SwShMoveRestoration.ParseMove(id, bytes).Record.CanUseMove)
+                    throw new InvalidDataException($"Learnset move {id} is unavailable. Restore the move or prepare the Pokemon again.");
+            }
+        }
+    }
+
     private static void VerifyTargetSources(ProjectPaths paths, SwShPreparedRestoration prepared,
         Dictionary<string, SwShRestorationSourceFingerprint> fingerprints, bool assetsOnly)
     {

@@ -29,8 +29,8 @@ internal sealed class SwShCustomGiftSlots
             var hasOutput = EntryExists(target) || OriginalOutputDirectory(path);
             var hasBase = EntryExists(original) || EntryExists(BasePath(SwShChangePlanSourceGuard.OriginalPaths(paths), path));
             var source = stubbed ? null : ReadModule(hasOutput ? target : original);
-            var receiver = SwShCustomGiftModule.TryRead(source, game);
-            return new Slot(path, target, hasOutput ? source : null, hasBase, source, receiver,
+            var receiver = SwShCustomGiftModule.TryReadReceiver(source, game);
+            return new Slot(path, target, hasOutput ? source : null, hasBase, source, receiver?.Catalog, receiver?.Moves ?? [],
                 receiver is not null && SwShCustomGiftModule.IsCurrent(source!), source is not null && receiver is null,
                 !stubbed && !hasOutput && !hasBase && target.Length != 0);
         }).ToArray();
@@ -87,5 +87,5 @@ internal sealed class SwShCustomGiftSlots
     }
 
     internal sealed record Slot(string Path, string Target, byte[]? Output, bool HasBase,
-        byte[]? Source, SwShCustomGiftCatalog? Catalog, bool Current, bool Unverified, bool IsFree);
+        byte[]? Source, SwShCustomGiftCatalog? Catalog, int[][] Moves, bool Current, bool Unverified, bool IsFree);
 }

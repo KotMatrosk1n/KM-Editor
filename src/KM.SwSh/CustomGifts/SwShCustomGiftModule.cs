@@ -45,7 +45,7 @@ internal static class SwShCustomGiftModule
         return nso.Write(dataDecompressedData: data);
     }
 
-    internal static SwShCustomGiftCatalog Read(byte[] bytes, ProjectGame game)
+    private static SwShCustomGiftCatalogCodec.ReceiverData ReadReceiver(byte[] bytes, ProjectGame game)
     {
         if (bytes.Length > 2 * 1024 * 1024) throw new InvalidDataException("The gift module is too large.");
         var nso = NsoFile.Parse(bytes);
@@ -60,8 +60,8 @@ internal static class SwShCustomGiftModule
             {
                 var offset = PayloadOffset(NsoFile.Parse(template).Data.DecompressedData);
                 var payload = nso.Data.DecompressedData.AsSpan(offset, SwShCustomGiftCatalogCodec.PayloadSize);
-                var catalog = SwShCustomGiftCatalogCodec.Read(payload, game == ProjectGame.Sword, legacy, template == Runtime.Value);
-                if (WriteModule(template, payload.ToArray()).AsSpan().SequenceEqual(bytes)) return catalog;
+                var receiver = SwShCustomGiftCatalogCodec.Read(payload, game == ProjectGame.Sword, legacy, template == Runtime.Value);
+                if (WriteModule(template, payload.ToArray()).AsSpan().SequenceEqual(bytes)) return receiver;
             }
             catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException or System.Text.Json.JsonException) { }
         }
@@ -80,9 +80,12 @@ internal static class SwShCustomGiftModule
         header.Slice(0x40, 0x20).SequenceEqual(template.AsSpan(0x40, 0x20));
 
     internal static SwShCustomGiftCatalog? TryRead(byte[]? bytes, ProjectGame game)
+        => TryReadReceiver(bytes, game)?.Catalog;
+
+    internal static SwShCustomGiftCatalogCodec.ReceiverData? TryReadReceiver(byte[]? bytes, ProjectGame game)
     {
         if (bytes is null) return null;
-        try { return Read(bytes, game); }
+        try { return ReadReceiver(bytes, game); }
         catch (Exception exception) when (exception is InvalidDataException or ArgumentException or OverflowException or System.Text.Json.JsonException)
         { return null; }
     }

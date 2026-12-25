@@ -26,7 +26,7 @@ internal static class SwShCustomGiftCatalogCodec
 
     // Only the installed receiver snapshots level-up moves. Keep the definitions
     // editable and resolve them again when the project's learnsets change.
-    private sealed record ReceiverData(SwShCustomGiftCatalog Catalog, int[][] Moves);
+    internal sealed record ReceiverData(SwShCustomGiftCatalog Catalog, int[][] Moves);
 
     internal static byte[] Write(SwShCustomGiftCatalog catalog, bool sword, int[][] moves)
         => WritePayload(SwShCustomGiftCatalogOdds.WithChances(catalog), sword, legacy: false, moves);
@@ -75,7 +75,7 @@ internal static class SwShCustomGiftCatalogCodec
         return bytes;
     }
 
-    internal static SwShCustomGiftCatalog Read(ReadOnlySpan<byte> bytes, bool sword, bool legacy, bool current)
+    internal static ReceiverData Read(ReadOnlySpan<byte> bytes, bool sword, bool legacy, bool current)
     {
         if (bytes.Length != PayloadSize || !bytes[..8].SequenceEqual("KMGIFT01"u8)
             || BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]) != (current ? 2 : 1)
@@ -91,7 +91,7 @@ internal static class SwShCustomGiftCatalogCodec
         var catalog = data?.Catalog ?? Deserialize(new UTF8Encoding(false, true).GetString(json));
         if ((!current && catalog.RoyalPerBadge) || !WritePayload(catalog, sword, legacy, data?.Moves).AsSpan().SequenceEqual(bytes))
             throw new InvalidDataException("The custom gift catalog and runtime data disagree.");
-        return catalog;
+        return data ?? new ReceiverData(catalog, []);
     }
 
     internal static void Validate(SwShCustomGiftCatalog catalog, bool legacy = false)

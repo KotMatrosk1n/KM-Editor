@@ -194,7 +194,7 @@ public sealed class SwShExeFsPatchWorkflowService
             nso.Version,
             nso.Flags,
             nso.BuildId.ToArray(),
-            nso.RawHeader.ToArray(),
+            KM.SwSh.MoveRestoration.SwShMoveTablePatcher.ComparisonHeader(nso).ToArray(),
             nso.Segments
                 .Select(segment => new ExeFsSegmentLayoutFact(
                     segment.Name,
@@ -297,7 +297,7 @@ public sealed class SwShExeFsPatchWorkflowService
             return false;
         }
 
-        return SwShExeFsMainComparison.BaseLayoutMatches(baseFacts.RawHeader, source.RawHeader, out mismatch);
+        return SwShExeFsMainComparison.BaseLayoutMatches(baseFacts.ComparisonHeader, source.ComparisonHeader, out mismatch);
     }
 
     private static ExeFsPatchPreflight CreatePatchPreflight(
@@ -964,7 +964,7 @@ public sealed class SwShExeFsPatchWorkflowService
         uint Version,
         NsoFlags Flags,
         byte[] BuildId,
-        byte[] RawHeader,
+        byte[] ComparisonHeader,
         IReadOnlyList<ExeFsSegmentLayoutFact> SegmentLayouts,
         ProjectGame? DetectedGame,
         IReadOnlyList<ExeFsSegmentFact> Segments,

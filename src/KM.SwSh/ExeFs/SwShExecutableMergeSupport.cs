@@ -106,6 +106,11 @@ public static class SwShExecutableMergeSupport
         _ => throw new ArgumentException("Not a Hyper Training resource."),
     };
 
+    // Only a complete, verified move expansion can change the BSS length.
+    // All other header fields still go through the normal layout comparison.
+    public static bool HasVerifiedMoveExpansion(NsoFile image) =>
+        KM.SwSh.MoveRestoration.SwShMoveTablePatcher.HasVerifiedExpansion(image);
+
     public static bool IsValid(byte[] original, byte[] merged)
     {
         if (GameForBuild(Convert.ToHexString(NsoFile.Parse(original).BuildId)) is not { } game) return true;
@@ -199,6 +204,18 @@ public static class SwShExecutableMergeSupport
                 .SequenceEqual(afterOptions.Text.DecompressedData.AsSpan(region.StartOffset.Value, region.Length.Value))))
         {
             try { _ = KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Read(merged, game); }
+            catch (InvalidDataException) { return false; }
+        }
+        if (KM.SwSh.MoveRestoration.SwShMoveTablePatcher.Reservations().Any(region =>
+            {
+                var before = region.Area == "main.ro" ? beforeOptions.Ro : beforeOptions.Text;
+                var after = region.Area == "main.ro" ? afterOptions.Ro : afterOptions.Text;
+                var offset = region.StartOffset!.Value;
+                var length = region.Length!.Value;
+                return !before.DecompressedData.AsSpan(offset, length).SequenceEqual(after.DecompressedData.AsSpan(offset, length));
+            }))
+        {
+            try { _ = KM.SwSh.MoveRestoration.SwShMoveTablePatcher.Read(merged, game); }
             catch (InvalidDataException) { return false; }
         }
         var mergedRates = SwShHeldItemChancePatcher.Rates(NsoFile.Parse(merged));

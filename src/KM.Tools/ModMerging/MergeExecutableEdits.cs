@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using KM.Api.ModMerger;
 using KM.Formats.Executable;
+using KM.SwSh.ExeFs;
 
 namespace KM.Tools.ModMerging;
 
@@ -134,12 +135,24 @@ internal static class MergeExecutableEdits
         if (sources.Sum(source => (long)CheckImageSize(source.Bytes)) + CheckImageSize(original) > 512L * 1024 * 1024)
             throw new InvalidDataException("Combined executable images exceed the merge memory limit.");
         var baseline = NsoFile.Parse(original);
+        const int bssOffset = 0x3C;
+        byte[]? expandedBss = null;
         var images = sources.Select(source =>
         {
             CheckImageSize(source.Bytes);
-            if (!NsoRegisteredRegionCompositionVerifier.HasCompatibleLayoutEnvelope(original, source.Bytes, allowTextGrowth: true))
+            var comparable = source.Bytes;
+            if (!original.AsSpan(bssOffset, sizeof(uint)).SequenceEqual(source.Bytes.AsSpan(bssOffset, sizeof(uint)))
+                && SwShExecutableMergeSupport.HasVerifiedMoveExpansion(NsoFile.Inspect(source.Bytes)))
+            {
+                // Compare against the original layout, then carry the verified size
+                // into the output only if the entire move patch survives composition.
+                expandedBss = source.Bytes.AsSpan(bssOffset, sizeof(uint)).ToArray();
+                comparable = source.Bytes.ToArray();
+                original.AsSpan(bssOffset, sizeof(uint)).CopyTo(comparable.AsSpan(bssOffset));
+            }
+            if (!NsoRegisteredRegionCompositionVerifier.HasCompatibleLayoutEnvelope(original, comparable, allowTextGrowth: true))
                 throw new InvalidDataException("Executable builds or layouts differ.");
-            var image = NsoFile.Parse(source.Bytes);
+            var image = NsoFile.Parse(comparable);
             // Restoring only segment data must recover the entire original image, including unknown header and gap data.
             if (!NsoRegisteredRegionCompositionVerifier.SemanticallyMatches(original,
                 image.Write(baseline.Text.DecompressedData, baseline.Ro.DecompressedData, baseline.Data.DecompressedData)))
@@ -212,7 +225,10 @@ internal static class MergeExecutableEdits
             }
         }
         var output = baseline.Write(result[0], result[1], result[2]);
+        expandedBss?.CopyTo(output, bssOffset);
         var verified = NsoFile.Parse(output);
+        if (expandedBss is not null && !SwShExecutableMergeSupport.HasVerifiedMoveExpansion(verified))
+            throw new InvalidDataException("The merged move expansion is incomplete.");
         if (!verified.Segments.Select((segment, index) => segment.DecompressedData.AsSpan().SequenceEqual(result[index])).All(equal => equal))
             throw new InvalidDataException("Reconstructed executable differs from the reviewed regions.");
         if (!KM.SwSh.ExeFs.SwShExecutableMergeSupport.IsValid(original, output))

@@ -7,6 +7,7 @@ using KM.Core.Projects;
 using KM.SwSh.Editing;
 using KM.Formats.SwSh;
 using KM.SwSh.Items;
+using KM.SwSh.MoveRestoration;
 using KM.SwSh.Workflows;
 using System.Globalization;
 
@@ -200,6 +201,12 @@ public sealed class SwShMovesEditSessionService
         foreach (var edit in session.PendingEdits)
         {
             ValidatePendingEdit(workflow, edit, diagnostics);
+            if (edit.Field == SwShMovesWorkflowService.CanUseMoveField && TryParseBooleanValue(edit.NewValue, out var enabled) && enabled == 0
+                && int.TryParse(edit.RecordId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                && SwShMoveRestoration.Moves.Any(move => move.Id == id)
+                && File.Exists(SwShMovesWorkflowService.ResolveOutputPath(project.Paths, SwShMoveRestorationService.Metadata(id))))
+                diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error,
+                    "Use Restore Missing Moves to remove this move so the selected save can be checked.", field: edit.Field));
         }
 
         ValidateUniquePendingMoveEdits(session.PendingEdits, diagnostics);
@@ -250,6 +257,15 @@ public sealed class SwShMovesEditSessionService
         diagnostics.Add(CreateDiagnostic(
             DiagnosticSeverity.Info,
             $"Change plan preview contains {writes.Count} target file{(writes.Count == 1 ? string.Empty : "s")}."));
+
+        // Review summaries are rebuilt from the localized names during Apply.
+        // Keep the same table in the verified snapshot for the entire batch.
+        if (writes.Count > 0 && SwShMovesWorkflowService.LayeredNameSource(project) is { } names)
+        {
+            var withNames = writes.ToArray();
+            withNames[0] = withNames[0] with { Sources = [.. withNames[0].Sources, names] };
+            writes = withNames;
+        }
 
         return SwShChangePlanSourceGuard.CaptureWithAssignmentSources(
             paths,

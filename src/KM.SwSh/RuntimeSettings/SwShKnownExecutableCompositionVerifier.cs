@@ -84,6 +84,11 @@ public static class SwShKnownExecutableCompositionVerifier
         {
             var recognizedTransformation = false;
 
+            if (KM.SwSh.MoveRestoration.SwShMoveTablePatcher.HasInstalledHook(normalized))
+            {
+                normalized = KM.SwSh.MoveRestoration.SwShMoveTablePatcher.Configure(normalized, expectedGame, false, false);
+                recognizedTransformation = true;
+            }
             if (!NormalizeSpecies(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeItemEvolutionLevels(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeBattleHeap(retail, ref normalized, expectedGame, ref recognizedTransformation)

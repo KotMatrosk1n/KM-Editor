@@ -6,6 +6,7 @@ using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
 using KM.SwSh.Editing;
+using KM.SwSh.Moves;
 using KM.SwSh.Items;
 using KM.SwSh.Workflows;
 using System.Globalization;
@@ -886,10 +887,14 @@ public sealed partial class SwShPokemonEditSessionService
             $"Change plan preview contains {writes.Count} target file{(writes.Count == 1 ? string.Empty : "s")}."));
 
         var assignmentSources = workflow.AssignmentSources;
+        var plan = new ChangePlan(session.Id, writes.Select((write, index) => index == 0
+            ? write with { Sources = write.Sources.Concat(assignmentSources).Distinct().ToArray() } : write).ToArray(), diagnostics)
+            { EffectivePendingEdits = pokemonEdits };
+        var assignedMoves = learnsetEdits.Select(edit =>
+            TryParseLearnsetFieldId(edit.Field, out var action, out _) && action == LearnsetUpsertAction
+            && TryParseLearnsetValue(edit.NewValue, out var id, out _) ? id : 0);
         return SwShChangePlanSourceGuard.CaptureWithAssignmentSources(
-            paths,
-            new ChangePlan(session.Id, writes.Select((write, index) => index == 0
-                ? write with { Sources = write.Sources.Concat(assignmentSources).Distinct().ToArray() } : write).ToArray(), diagnostics) { EffectivePendingEdits = pokemonEdits });
+            paths, SwShMoveAvailability.BindAssignments(paths, plan, assignedMoves));
     }
 
     public ApplyResult ApplyChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewedPlan)

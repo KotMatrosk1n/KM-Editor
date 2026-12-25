@@ -107,7 +107,7 @@ internal static class SwShRestorationBattleHeapPatcher
         foreach (var code in layout.Hooks.Concat(layout.Stubs))
             for (var i = 0; i < code.Words.Length; i++)
                 Put(text, code.Offset + i * sizeof(uint), code.Words[i]);
-        var output = Write(current.Main, text);
+        var output = Write(current.Main, text, NsoFile.Parse(baseline));
         if (!IsInstalled(NsoFile.Parse(output), game))
             throw new InvalidDataException("The battle heap repair failed output verification.");
         return output;
@@ -129,11 +129,11 @@ internal static class SwShRestorationBattleHeapPatcher
         return Write(current.Main, text, NsoFile.Parse(baseline));
     }
 
-    private static byte[] Write(NsoFile main, byte[] text, NsoFile? baseline = null)
+    private static byte[] Write(NsoFile main, byte[] text, NsoFile baseline)
     {
         var output = main.Write(textDecompressedData: text);
         var after = NsoFile.Parse(output);
-        SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline ?? main, after, Owner);
+        SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline, after, Owner);
         if (!after.Text.DecompressedData.SequenceEqual(text)
             || !after.Ro.DecompressedData.SequenceEqual(main.Ro.DecompressedData)
             || !after.Data.DecompressedData.SequenceEqual(main.Data.DecompressedData))

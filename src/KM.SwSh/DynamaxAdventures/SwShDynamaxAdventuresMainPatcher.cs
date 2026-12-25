@@ -6,6 +6,7 @@ using KM.Core.Projects;
 using KM.Formats.Executable;
 using KM.Formats.SwSh;
 using KM.SwSh.ExeFs;
+using KM.SwSh.MoveRestoration;
 
 namespace KM.SwSh.DynamaxAdventures;
 
@@ -641,7 +642,11 @@ internal static class SwShDynamaxAdventuresMainPatcher
                 $"{operation} requires matching NSO version, flags, and full 32-byte build identity.");
         }
 
-        var normalizedRightHeader = right.RawHeader.ToArray();
+        // Only a verified move table expansion can account for extra BSS against retail.
+        // Output verification still compares the actual input and output allocation.
+        var normalizedRightHeader = (allowRightTextShrink
+            ? right.RawHeader
+            : SwShMoveTablePatcher.ComparisonHeader(right)).ToArray();
         if (normalizedRightHeader.Length == NsoFile.HeaderSize)
         {
             BinaryPrimitives.WriteInt32LittleEndian(
