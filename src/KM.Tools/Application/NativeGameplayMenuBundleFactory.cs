@@ -192,10 +192,9 @@ public static partial class NativeGameplayMenuBundleFactory
         var composedSourceMain = executableSourceMain.ToArray();
         var composedSourceNpdm = executableSourceMainNpdm.ToArray();
         var sourceLayoutCompatible = sourceMain.AsSpan().SequenceEqual(composedSourceMain)
-            || NsoRegisteredRegionCompositionVerifier.HasCompatibleLayoutEnvelope(
-                sourceMain,
-                composedSourceMain,
-                allowTextGrowth: game is ProjectGame.Sword or ProjectGame.Shield);
+            || (game is ProjectGame.Sword or ProjectGame.Shield
+                ? SwShKnownExecutableCompositionVerifier.HasCompatibleRuntimeLayout(sourceMain, composedSourceMain)
+                : NsoRegisteredRegionCompositionVerifier.HasCompatibleLayoutEnvelope(sourceMain, composedSourceMain));
         if (!sourceLayoutCompatible && game is ProjectGame.Sword or ProjectGame.Shield)
         {
             throw new NativeGameplayMenuSourceLayoutException();

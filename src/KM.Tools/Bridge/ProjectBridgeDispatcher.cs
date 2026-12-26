@@ -4495,6 +4495,11 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         }
 
         var workflow = swShWorkflowService.LoadPlacement(paths);
+        if (request.Payload.ObjectIds is { } objectIds)
+        {
+            var selected = objectIds.ToHashSet(StringComparer.Ordinal);
+            workflow = workflow with { Objects = workflow.Objects.Where(row => selected.Contains(row.ObjectId)).ToArray() };
+        }
         var response = SwShBridgeMapper.ToDto(workflow);
 
         return SerializeSuccess(response, request.RequestId);
@@ -4632,7 +4637,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 request.Payload.ObjectId,
                 request.Payload.Field,
                 request.Payload.Value));
-        var response = SwShBridgeMapper.ToDto(result);
+        var response = SwShBridgeMapper.ToDto(result, request.Payload.ObjectId);
 
         return SerializeSuccess(response, request.RequestId);
     }
