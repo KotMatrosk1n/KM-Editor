@@ -68,6 +68,8 @@ public enum OutputWorkspaceMigrationFailure
     MetadataSizeLimit,
     DestinationExists,
     CopyVerificationFailed,
+    SeparateEditorWorkspaces,
+    SharedWorkspaceChanged,
 }
 
 public sealed class OutputWorkspaceMigrationException : OutputCoordinatorException
@@ -104,6 +106,8 @@ public sealed class OutputWorkspaceMigrationException : OutputCoordinatorExcepti
         OutputWorkspaceMigrationFailure.MetadataSizeLimit => "Output metadata exceeds the migration storage size limit.",
         OutputWorkspaceMigrationFailure.DestinationExists => "The metadata migration destination already exists.",
         OutputWorkspaceMigrationFailure.CopyVerificationFailed => "A metadata copy failed verification during migration.",
+        OutputWorkspaceMigrationFailure.SeparateEditorWorkspaces => "This output has separate editing histories. Both were preserved. They must be reconciled before sharing this workspace.",
+        OutputWorkspaceMigrationFailure.SharedWorkspaceChanged => "This output now uses a different workspace. Reload the project and try again.",
         _ => "A previous migration was blocked without recording the failure reason. Preserved metadata copies require review.",
     };
 }

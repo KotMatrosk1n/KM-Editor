@@ -22,10 +22,12 @@ public sealed class OutputWorkspaceStorage
     private const long MaximumBytes = 16L * 1024 * 1024 * 1024;
     private readonly ProjectPaths projectPaths;
     private readonly string appDataRoot;
+    private readonly string? defaultAppDataRoot;
     private readonly string root;
     private readonly string gameRoot;
     private readonly string legacyRoot;
     private readonly string workspaceKey;
+    private readonly SharedOutputWorkspace? sharedWorkspace;
 
     public OutputWorkspaceStorage(ProjectPaths paths, string? appDataRoot = null)
     {
@@ -38,7 +40,14 @@ public sealed class OutputWorkspaceStorage
         RequireSafe(OutputRoot);
         var normalized = OperatingSystem.IsWindows() ? OutputRoot.ToUpperInvariant() : OutputRoot;
         var rootKey = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
-        appDataRoot ??= KM.Core.Workspace.KmEditorAppData.Resolve();
+        if (appDataRoot is null) defaultAppDataRoot = KM.Core.Workspace.KmEditorAppData.Resolve();
+        if (defaultAppDataRoot is not null && game is (ProjectGame.Sword or ProjectGame.Shield))
+        {
+            sharedWorkspace = new(defaultAppDataRoot, rootKey, game.ToString(), previousRoot: null);
+            if (Overlaps(sharedWorkspace.LockRoot, OutputRoot)) throw new OutputPathSecurityException();
+            appDataRoot = sharedWorkspace.Resolve();
+        }
+        appDataRoot ??= defaultAppDataRoot!;
         if (!Path.IsPathFullyQualified(appDataRoot)) throw new OutputPathSecurityException();
         this.appDataRoot = appDataRoot;
         root = Path.Combine(appDataRoot, "Workspaces", "Output", rootKey);
@@ -104,8 +113,14 @@ public sealed class OutputWorkspaceStorage
         Directory.CreateDirectory(appDataRoot);
         RequireSafe(appDataRoot);
         OutputDiagnosticJournal.Step(OutputDiagnosticStage.CreateWorkspace, OutputDiagnosticObject.WorkspaceDirectory);
-        OutputPathSafety.CreatePrivateStorageDirectory(root);
-        var lockPath = Path.Combine(root, "workspace.lock");
+        if (sharedWorkspace is not null && !Directory.Exists(sharedWorkspace.AppDataRoot))
+        {
+            RequireSafe(sharedWorkspace.AppDataRoot);
+            Directory.CreateDirectory(sharedWorkspace.AppDataRoot);
+        }
+        var lockRoot = sharedWorkspace?.LockRoot ?? root;
+        OutputPathSafety.CreatePrivateStorageDirectory(lockRoot);
+        var lockPath = Path.Combine(lockRoot, "workspace.lock");
         RequireSafe(lockPath);
         var started = Stopwatch.GetTimestamp();
         FileStream gate;
@@ -132,6 +147,7 @@ public sealed class OutputWorkspaceStorage
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.AcquireLegacyLock, OutputDiagnosticObject.LegacyLock);
             legacyGate = OpenLock(Path.Combine(legacyRoot, "output.lock"), FileShare.Delete, legacySafety.HasPortableMetadata);
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.CreateGameWorkspace, OutputDiagnosticObject.GameWorkspaceDirectory);
+            sharedWorkspace?.Confirm(appDataRoot);
             OutputPathSafety.CreatePrivateStorageDirectory(gameRoot);
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.ResumePublication, OutputDiagnosticObject.MetadataStore);
             foreach (var game in Enum.GetValues<ProjectGame>())
@@ -155,13 +171,13 @@ public sealed class OutputWorkspaceStorage
             }
             OutputDiagnosticJournal.Step(OutputDiagnosticStage.CheckOtherGames, OutputDiagnosticObject.MetadataStore);
             foreach (var game in Enum.GetValues<ProjectGame>().Where(game => game != projectPaths.SelectedGame))
+            foreach (var metadata in GetOtherGameMetadataRoots(game).Distinct(PathComparer))
             {
-                var other = new OutputWorkspaceStorage(projectPaths with { SelectedGame = game }, appDataRoot);
-                var transactions = Path.Combine(other.MetadataRoot, "transactions");
+                var transactions = Path.Combine(metadata, "transactions");
                 RequireSafe(transactions);
                 if (Directory.Exists(transactions) && Directory.EnumerateFileSystemEntries(transactions).Any())
                     throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.OtherGameTransactions);
-                var journals = Path.Combine(other.MetadataRoot, "transaction-journals");
+                var journals = Path.Combine(metadata, "transaction-journals");
                 RequireSafe(journals);
                 if (Directory.Exists(journals) && Directory.EnumerateFileSystemEntries(journals).Any())
                     throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.OtherGameTransactions);
@@ -186,6 +202,22 @@ public sealed class OutputWorkspaceStorage
         await using var lease = await AcquireAsync(new OutputTransactionCoordinatorOptions(), cancellationToken).ConfigureAwait(false);
     }
 
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private IEnumerable<string> GetOtherGameMetadataRoots(ProjectGame game)
+    {
+        var other = projectPaths with { SelectedGame = game };
+        yield return new OutputWorkspaceStorage(other, appDataRoot).MetadataRoot;
+        if (defaultAppDataRoot is null) yield break;
+
+        // An output may still have unfinished work under either layout after sharing is enabled.
+        yield return new OutputWorkspaceStorage(other, defaultAppDataRoot).MetadataRoot;
+        if (game is not (ProjectGame.Sword or ProjectGame.Shield)) yield break;
+        var resolved = new OutputWorkspaceStorage(other);
+        yield return resolved.MetadataRoot;
+        yield return new OutputWorkspaceStorage(other, resolved.sharedWorkspace!.AppDataRoot).MetadataRoot;
+    }
+
     private void MigrateLegacy(CancellationToken cancellationToken)
     {
         RequireSafe(legacyRoot);
@@ -202,8 +234,11 @@ public sealed class OutputWorkspaceStorage
         var detectedGame = DetectLegacyGame();
         if (detectedGame is { } game && game != projectPaths.SelectedGame)
         {
-            var destination = new OutputWorkspaceStorage(projectPaths with { SelectedGame = game },
-                appDataRoot);
+            var other = projectPaths with { SelectedGame = game };
+            var destination = new OutputWorkspaceStorage(other, appDataRoot);
+            if (defaultAppDataRoot is not null
+                && !PathComparer.Equals(destination.MetadataRoot, new OutputWorkspaceStorage(other).MetadataRoot))
+                throw new OutputWorkspaceMigrationException(OutputWorkspaceMigrationFailure.IncompatibleGame);
             OutputPathSafety.CreatePrivateStorageDirectory(destination.gameRoot);
             destination.ResumePublication();
             destination.MigrateLegacy(cancellationToken);
