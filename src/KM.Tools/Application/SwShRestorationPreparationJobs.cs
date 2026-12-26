@@ -56,6 +56,11 @@ public sealed class SwShRestorationPreparationJobs : IDisposable
     }
     public RestorationDonorResponse InspectDonor(string donor, string root, string? support)
     {
+        if (donor == "LegendsArceusMoves")
+        {
+            using var source = SwShRestorationDonorSession.ForMoves(SwShRestorationDonor.LegendsArceus, root, support);
+            return new(source.Mode);
+        }
         if (!Enum.TryParse<SwShRestorationDonor>(donor, out var game) || !Enum.IsDefined(game)) throw new InvalidDataException("The donor game is not supported.");
         using var lease = donors.Acquire(game, root, support);
         return new(lease.Session.Mode);

@@ -465,6 +465,10 @@ function localizedDiagnosticCodeMessage(
   diagnostic: ApiDiagnostic,
   translateKey?: DiagnosticKeyTranslator
 ) {
+  if (translateKey && diagnostic.code === 'KM-SWSH-MOVE-RESTORATION-DONOR' &&
+      diagnostic.field?.startsWith('moveRestoration:source:') && diagnostic.field.includes(':legendsArceus:')) {
+    return translateKey('moveRestoration.plaMissing');
+  }
   if (translateKey && isChangePlanReviewDiagnostic(diagnostic)) {
     const key = diagnostic.field === 'changePlanSourceFingerprint'
       ? 'diagnostics.review.sourceFingerprintInvalid'

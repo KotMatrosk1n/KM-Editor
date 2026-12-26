@@ -4,7 +4,7 @@ import { CheckCircle2, RefreshCw, Save, Trash2, TriangleAlert, X } from 'lucide-
 import type { ApiDiagnostic, EditSession, ProjectPaths } from '../../bridge/contracts';
 import type { RestorationProjectBridgeApi } from '../../bridge/restorationProjectBridge';
 import type { RestorationPreparation, RestorationSelection, RestorationWorkflow } from '../../bridge/restorationContracts';
-import { ContextHelp } from '../../components/ContextHelp';
+import { RestorationBrowserControls } from './RestorationBrowserControls';
 import { EditorDetailGroup } from '../../components/EditorRecordDetails';
 import { EditorRecordTable } from '../../components/EditorRecordTable';
 import { EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, RecordEditorWorkspace } from '../../components/SectionedEditorWorkspace';
@@ -12,7 +12,6 @@ import { EditorSessionBar, EditorSessionBarActions } from '../../components/Edit
 import { usePublishCommonEditorDiagnostics } from '../../components/CommonEditorDiagnostics';
 import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../components/workflowPanels';
 import { useLocalization } from '../../localization';
-import './RestoreMissingPokemonSection.css';
 import { readRestorationSources, rememberRestorationSources } from './restorationSourceSettings';
 import { RestorationSourceFolders } from './RestorationSourceFolders';
 import { RestorationPreparationProgress } from './RestorationPreparationProgress';
@@ -265,23 +264,16 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
         </EditorSessionBarActions> : null}
       </>}
       browserControls={<>
-        <div className="editor-record-context restoration-browser-controls">
-          <input className="items-search" type="search" aria-label={searchLabel} placeholder={searchLabel}
-            value={search} onChange={event => setSearch(event.currentTarget.value)} />
-          <div className="editor-record-action-rail">
-            <button className="secondary-button compact-button" type="button" onClick={onRefresh} disabled={isLoading}>
-              <RefreshCw size={16} aria-hidden="true" /> {t('restoration.refresh')}</button>
-            <ContextHelp label={t('restoration.title')}>
-              <p>{t('restoration.subtitle')}</p>
-              <p>{t('restoration.familyHelp')}</p>
-              <p>{t('restoration.removeHelp')}</p>
-              <p>{t('restoration.updateHelp')}</p>
-              <p>{t('restoration.soundMemoryHelp')}</p>
-              {workflow?.canRepairPokedex ? <p>{t('restoration.pokedexRepairHelp')}</p> : null}
-            </ContextHelp>
-          </div>
-          <span className="restoration-browser-count">{t('restoration.pokemon')} {visibleEntries.length} / {entries.length}</span>
-        </div>
+        <RestorationBrowserControls title={t('restoration.title')} label={t('restoration.pokemon')}
+          searchLabel={searchLabel} search={search} onSearch={setSearch} onRefresh={onRefresh}
+          disabled={isLoading} visible={visibleEntries.length} total={entries.length}>
+          <p>{t('restoration.subtitle')}</p>
+          <p>{t('restoration.familyHelp')}</p>
+          <p>{t('restoration.removeHelp')}</p>
+          <p>{t('restoration.updateHelp')}</p>
+          <p>{t('restoration.soundMemoryHelp')}</p>
+          {workflow?.canRepairPokedex ? <p>{t('restoration.pokedexRepairHelp')}</p> : null}
+        </RestorationBrowserControls>
         {preparationVisible ? <RestorationPreparationProgress preparation={preparation}
           name={preparationEntry ? entryName(preparationEntry) : t('restoration.title')}
           onCancel={() => void cancelPreparation()} /> : null}

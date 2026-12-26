@@ -28,7 +28,7 @@ public static class SwShMoveRestorationPreparationService
             {
                 if (string.IsNullOrWhiteSpace(root))
                     throw new InvalidDataException($"Select the {SwShMoveRestoration.SourceLabel(moves[0])} RomFS folder.");
-                return new SwShRestorationDonorSession(donor, root, support);
+                return SwShRestorationDonorSession.ForMoves(donor, root, support);
             }, donor);
             var converter = new SwShMoveConversion(donor, session.Root, path => session.Read(path),
                 path => File.ReadAllBytes(Path.Combine(paths.BaseRomFsPath!, path["romfs/".Length..])));

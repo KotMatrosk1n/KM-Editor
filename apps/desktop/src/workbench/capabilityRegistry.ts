@@ -12,6 +12,7 @@ import {
   BadgeCheck,
   BadgePlus,
   Ban,
+  BookUp,
   Box,
   BrainCircuit,
   Bug,
@@ -592,7 +593,7 @@ export const workbenchCapabilityRegistry = [
   }),
   workflow({
     description: 'Restore disabled moves with battle animations and localized descriptions.',
-    games: swordShieldGames, icon: Zap, id: 'moveRestoration', label: 'Restore Missing Moves'
+    games: swordShieldGames, icon: BookUp, id: 'moveRestoration', label: 'Restore Missing Moves'
   }),
   workflow({
     description: 'Restore missing Pokemon and manage their project assets.',
