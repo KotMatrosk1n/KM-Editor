@@ -86,6 +86,13 @@ export function LoadingProgressSteps({ label, steps, status = 'running' }: {
   );
 }
 
+export function ElapsedTime({ elapsed }: { elapsed: number }) {
+  const { t } = useLocalization();
+  const seconds = Math.floor(Math.max(0, Number.isFinite(elapsed) ? elapsed : 0) / 1000);
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return <span className="km-loading-progress-elapsed">{t('progressFeedback.elapsed', { time })}</span>;
+}
+
 export function LoadingProgress({
   className,
   completed,
@@ -133,8 +140,6 @@ export function LoadingProgress({
     return () => window.clearInterval(timer);
   }, [externalClock, operationKey, running]);
   const elapsed = elapsedMilliseconds ?? localElapsed;
-  const seconds = Math.floor(Math.max(0, Number.isFinite(elapsed) ? elapsed ?? 0 : 0) / 1000);
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const isDeterminate = Number.isFinite(completed) &&
     Number.isFinite(total) &&
     (total ?? 0) > 0;
@@ -176,9 +181,7 @@ export function LoadingProgress({
             ) : null}
           </div>
         </>}
-        {elapsed !== null ? <span className="km-loading-progress-elapsed">
-          {t('progressFeedback.elapsed', { time })}
-        </span> : null}
+        {elapsed !== null ? <ElapsedTime elapsed={elapsed} /> : null}
         {running && onCancel ? <button className="secondary-button" type="button"
           disabled={cancellationRequested} onClick={onCancel}>
           {cancelLabel ?? t('progressFeedback.cancel')}

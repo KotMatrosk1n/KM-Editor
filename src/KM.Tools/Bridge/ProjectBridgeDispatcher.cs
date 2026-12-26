@@ -5738,7 +5738,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var paths = request.Payload.Paths is null
             ? null
             : ProjectBridgeMapper.ToCore(request.Payload.Paths);
-        var response = SwShCacheBridgeMapper.ToDto(swShWorkflowService.GetCacheStatus(paths));
+        var response = SwShCacheBridgeMapper.ToDto(swShWorkflowService.GetCacheStatus(paths, request.Payload.BeginWarmup));
 
         return SerializeSuccess(response, request.RequestId);
     }

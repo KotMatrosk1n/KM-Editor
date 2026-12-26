@@ -54,6 +54,6 @@ export type RestorationWorkflow = z.infer<typeof restorationWorkflowSchema>;
 export type RestorationPreparation = z.infer<typeof restorationPreparationSchema>;
 export type RestorationSelection = { definitionId: string; preparedHash: string; enabled: boolean; removeAssets?: boolean; updateAssets?: boolean; adoptExternal?: boolean };
 
-export const inspectRestorationDonorRequestSchema = z.strictObject({ paths: projectPathsSchema, donor: z.enum(['ScarletViolet', 'LegendsZA']),
+export const inspectRestorationDonorRequestSchema = z.strictObject({ paths: projectPathsSchema, donor: z.enum(['ScarletViolet', 'LegendsZA', 'LegendsArceusMoves']),
   donorRomFsPath: z.string().min(1), compressionSupportFolderPath: z.string().nullable() });
 export const restorationDonorResponseSchema = z.strictObject({ mode: z.enum(['existing', 'temporary']) });

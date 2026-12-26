@@ -25,7 +25,7 @@ public sealed record SwShCacheStatusDto(
     string Message,
     bool IsActiveProjectPreserved);
 
-public sealed record GetSwShCacheStatusRequest(ProjectPathsDto? Paths);
+public sealed record GetSwShCacheStatusRequest(ProjectPathsDto? Paths, bool BeginWarmup = false);
 
 public sealed record UpdateSwShCacheSettingsRequest(
     SwShCacheModeDto Mode,

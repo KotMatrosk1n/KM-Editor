@@ -256,6 +256,10 @@
   color: var(--color-text-muted);
 }
 
+.project-setup-cache .km-loading-progress-elapsed {
+  margin-left: 0;
+}
+
 .project-setup-disclosure > summary svg:last-child {
   margin-inline-start: auto;
 }

@@ -458,7 +458,7 @@ import { CategorySettings } from './features/categories/CategorySettings';
 import { isCustomCategoryId } from './features/categories/categoryLayout';
 import { AppSidebar } from './components/AppSidebar';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
-import { LoadingProgress, LoadingProgressBar, LoadingProgressSteps } from './components/LoadingProgress';
+import { ElapsedTime, LoadingProgress, LoadingProgressBar, LoadingProgressSteps } from './components/LoadingProgress';
 import { EditorOperationProgress, useEditorOperationProgress, type EditorProgressDetails } from './components/EditorOperationProgress';
 import {
   TrainerPartySlotContextMenu,
@@ -883,6 +883,7 @@ export type EditorUiFamily = 'swsh' | 'sv' | 'za';
 type TrinityCacheMode = SvCacheMode | ZaCacheMode | SwShCacheMode | PlaCacheMode;
 type TrinityCacheStatus = SvCacheStatus | ZaCacheStatus | SwShCacheStatus | PlaCacheStatus;
 type ProjectCacheApplyPause = Readonly<{
+  status?: TrinityCacheStatus;
   runId: number;
   scopeKey: string;
 }>;
@@ -2919,6 +2920,12 @@ export function App({
     isCurrentSvCacheScope && hasSvCacheRequestError;
   const currentSvCacheWarmupError =
     isCurrentSvCacheScope && hasSvCacheWarmupError;
+  const cacheTiming = useProjectCacheTiming(
+    isCurrentSvCacheScope && selectedGame && health && hasValidProjectCacheSource(selectedGame, health)
+      ? svCacheScopeKey : null,
+    isSvCacheRefreshing || isSvCacheWarming || (!currentSvCacheRequestError && !currentSvCacheWarmupError &&
+      (!currentSvCacheStatus || currentSvCacheStatus.warmupCompleted < currentSvCacheStatus.warmupTotal))
+  );
   const ordinaryDraftProjectContext = useMemo<OrdinaryDraftProjectContext | null>(
     () =>
       selectedGame && activeProjectId
@@ -8166,7 +8173,7 @@ export function App({
       try {
         initialStatus =
           knownStatus ??
-          (await getProjectCacheStatusForGame(bridge, paths.selectedGame, paths)).status;
+          (await getProjectCacheStatusForGame(bridge, paths.selectedGame, paths, true)).status;
         if (!isCurrentRun()) {
           return;
         }
@@ -8316,7 +8323,8 @@ export function App({
       const runId = svCacheWarmupRunRef.current + 1;
       svCacheWarmupRunRef.current = runId;
       setIsSvCacheWarming(false);
-      return { runId, scopeKey };
+      const status = isSwordShieldGame(paths.selectedGame) ? currentSvCacheStatus ?? undefined : undefined;
+      return { runId, scopeKey, status };
     },
     [currentSvCacheStatus]
   );
@@ -8339,7 +8347,7 @@ export function App({
         return;
       }
 
-      void startSvCacheWarmup(paths, health, pause.scopeKey);
+      void startSvCacheWarmup(paths, health, pause.scopeKey, pause.status);
     },
     [health, startSvCacheWarmup]
   );
@@ -21276,6 +21284,7 @@ export function App({
               pendingEditCount={unassignedPendingEditCount}
               projectStatus={projectStatus}
               selectedGame={selectedGame}
+              cacheTiming={cacheTiming}
               svCacheStatus={currentSvCacheStatus}
               validation={projectSetupValidation}
             />
@@ -23635,6 +23644,7 @@ function HealthSection({
   projectRelocationAction,
   projectStatus,
   selectedGame,
+  cacheTiming,
   svCacheStatus,
   validation
 }: {
@@ -23660,6 +23670,7 @@ function HealthSection({
   projectRelocationAction: ReactNode;
   projectStatus: 'idle' | 'validating' | 'opening' | 'open';
   selectedGame: ProjectGame;
+  cacheTiming: CacheTiming | null;
   svCacheStatus: TrinityCacheStatus | null;
   validation: ProjectSetupValidation | null;
 }) {
@@ -23866,6 +23877,7 @@ function HealthSection({
 
         {canShowSvCacheProgress ? (
           <SvCacheProgressPanel
+            timing={cacheTiming}
             cacheTitle={cacheTitle}
             hasWarmupError={hasSvCacheWarmupError}
             isRetrying={isSvCacheRefreshing}
@@ -23880,7 +23892,35 @@ function HealthSection({
   );
 }
 
+type CacheTiming = { scopeKey: string; startedAt: number; finishedAt?: number };
+
+// Keep the run in App so changing editors does not restart the clock. Only the
+// elapsed label needs to render on each tick, including with the details closed.
+function useProjectCacheTiming(scopeKey: string | null, running: boolean) {
+  const [timing, setTiming] = useState<CacheTiming | null>(null);
+  useEffect(() => {
+    const now = performance.now();
+    setTiming(previous => {
+      if (!scopeKey) return null;
+      if (running) return { scopeKey, startedAt: now };
+      return previous?.scopeKey === scopeKey ? { ...previous, finishedAt: now } : null;
+    });
+  }, [scopeKey, running]);
+  return timing?.scopeKey === scopeKey ? timing : null;
+}
+
+function CacheElapsedTime({ timing }: { timing: CacheTiming }) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (timing.finishedAt !== undefined) return;
+    const timer = window.setInterval(() => setNow(performance.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [timing]);
+  return <ElapsedTime elapsed={(timing.finishedAt ?? now) - timing.startedAt} />;
+}
+
 function SvCacheProgressPanel({
+  timing,
   cacheTitle,
   hasWarmupError,
   isRetrying,
@@ -23890,6 +23930,7 @@ function SvCacheProgressPanel({
   sourceState,
   status
 }: {
+  timing: CacheTiming | null;
   cacheTitle: string;
   hasWarmupError: boolean;
   isRetrying: boolean;
@@ -23988,6 +24029,7 @@ function SvCacheProgressPanel({
           <span className="project-setup-cache-state">{statusLabel}</span>
           {measured ? <span>{percent}%</span> : null}
           {sizeLabel ? <span>{sizeLabel}</span> : null}
+          {timing && (showProgress || isError) ? <CacheElapsedTime timing={timing} /> : null}
           <ChevronDown aria-hidden="true" size={16} />
         </summary>
         <div className="project-setup-cache-detail">
@@ -70326,10 +70368,11 @@ function hasValidProjectCacheSource(game: ProjectGame, health: ProjectHealth) {
 function getProjectCacheStatusForGame(
   bridge: ProjectBridge,
   game: ProjectGame,
-  paths: ReturnType<typeof toProjectPaths> | null
+  paths: ReturnType<typeof toProjectPaths> | null,
+  beginWarmup = false
 ) {
   if (game === 'pla') return bridge.getPlaCacheStatus({ paths });
-  if (isSwordShieldGame(game)) return bridge.getSwShCacheStatus({ paths });
+  if (isSwordShieldGame(game)) return bridge.getSwShCacheStatus(beginWarmup ? { paths, beginWarmup } : { paths });
   if (isPokemonLegendsZAGame(game)) return bridge.getZaCacheStatus({ paths });
   return bridge.getSvCacheStatus({ paths });
 }

@@ -12,10 +12,10 @@ import type { ProjectPaths } from '../../bridge/contracts';
 import type { ApiDiagnostic } from '../../bridge/contracts';
 import type { RestorationSources } from './restorationSourceSettings';
 
-type Props = { sources: RestorationSources; onChange: (sources: RestorationSources) => void; desktop: DesktopServices; paths?: ProjectPaths; bridge?: RestorationProjectBridgeApi };
+type Props = { sources: RestorationSources; onChange: (sources: RestorationSources) => void; desktop: DesktopServices; paths?: ProjectPaths; bridge?: RestorationProjectBridgeApi; onPlaMoveReady?: (path: string | null) => void };
 type Field = keyof RestorationSources;
 
-export function RestorationSourceFolders({ sources, onChange, desktop, paths, bridge }: Props) {
+export function RestorationSourceFolders({ sources, onChange, desktop, paths, bridge, onPlaMoveReady }: Props) {
   const { t } = useLocalization();
   const latest = useRef(sources); latest.current = sources;
   const active = useRef(true);
@@ -81,6 +81,8 @@ export function RestorationSourceFolders({ sources, onChange, desktop, paths, br
             aria-label={t('restoration.browse', { folder: t(`restoration.${field}`) })} title={t('restoration.browse', { folder: t(`restoration.${field}`) })}
             onClick={() => void browse(field, t(`restoration.${field}`))}><FolderOpen size={18} aria-hidden="true" /></button>
         </div>
+        {field === 'donorPla' && onPlaMoveReady && paths && bridge ? <RestorationDonorStatus donor="LegendsArceusMoves"
+          path={sources[field]} support="" paths={paths} bridge={bridge} onPlaMoveReady={onPlaMoveReady} /> : null}
         {(field === 'donor' || field === 'donorZa') && paths && bridge ? <RestorationDonorStatus donor={field === 'donor' ? 'ScarletViolet' : 'LegendsZA'}
           path={sources[field]} support={sources.support} paths={paths} bridge={bridge} /> : null}
         {field === 'support' ? <div className="restoration-source-actions">

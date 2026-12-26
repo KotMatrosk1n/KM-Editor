@@ -120,7 +120,8 @@ public sealed class SwShWorkflowService
     private OpenedProject? cacheWarmupBaseProject;
     private OpenedProject? cacheWarmupTextTargetsProject;
     private SwShCacheMode cacheWarmupTextTargetsMode;
-    private IReadOnlyList<CacheWarmupTarget>? cacheWarmupTextTargets;
+    private IReadOnlyList<Lazy<CacheWarmupTarget>>? cacheWarmupTextTargets;
+    private bool verifyCacheTargetsInBatches;
 
     public SwShWorkflowService(
         ProjectWorkspaceService? projectWorkspaceService = null,
@@ -826,11 +827,26 @@ public sealed class SwShWorkflowService
         string Digest,
         ExceptionDispatchInfo? Error);
 
-    public SwShCacheStatus GetCacheStatus(ProjectPaths? paths = null)
+    public SwShCacheStatus GetCacheStatus(ProjectPaths? paths = null, bool beginWarmup = false)
     {
         var project = paths is null ? null : OpenCacheWarmupProject(paths);
         var activeSource = CapturePlacementCacheSourceIdentity(project);
-        return AddCacheWarmupStatus(cacheManager.GetStatus(activeSource), project, activeSource, refreshPrepared: true);
+        var status = cacheManager.GetStatus(activeSource);
+        if (beginWarmup && project is not null && status.Settings.Mode != SwShCacheMode.Minimal)
+        {
+            // Project Setup needs the work count before hashing any text categories.
+            // A full status query still verifies every artifact before returning.
+            EnsureCacheWarmupProject(project);
+            var targets = CreateCacheWarmupTargets(project, activeSource, status.Settings.Mode);
+            lock (cacheWarmupSyncRoot)
+            {
+                warmedCacheKeys.Clear();
+                preparedWarmupTargetKeys.Clear();
+                verifyCacheTargetsInBatches = targets.Count > 0;
+            }
+            return WithCacheWarmupCounts(status, 0, targets.Count);
+        }
+        return AddCacheWarmupStatus(status, project, activeSource, refreshPrepared: true);
     }
 
     public SwShCacheStatus UpdateCacheSettings(
@@ -878,7 +894,6 @@ public sealed class SwShWorkflowService
         EnsureCacheWarmupProject(project);
         var activeSource = cachePlacementWorkflowService.CaptureCatalogCacheSourceIdentity(project);
         var targets = CreateCacheWarmupTargets(project, activeSource, status.Settings.Mode);
-        RefreshPreparedTargets(targets);
         if (stepIndex < 0 || stepIndex >= targets.Count)
         {
             throw new ArgumentOutOfRangeException(
@@ -887,38 +902,69 @@ public sealed class SwShWorkflowService
                 $"Sword/Shield cache warmup step must be between 0 and {Math.Max(0, targets.Count - 1)}.");
         }
 
-        CacheWarmupTarget[] selectedTargets;
+        bool incremental;
         lock (cacheWarmupSyncRoot)
         {
-            selectedTargets = Enumerable.Range(0, targets.Count)
-                .Select(offset => targets[(stepIndex + offset) % targets.Count])
-                .Where(target => !warmedCacheKeys.Contains(target.Key))
-                .Take(8)
-                .ToArray();
+            incremental = verifyCacheTargetsInBatches;
+        }
+        if (incremental)
+        {
+            // Validation and output writes may have discarded the lazy source identities.
+            // Reconnect the completed prefix to its verified keys before counting this
+            // batch. Unvisited categories still wait for their own step.
+            for (var i = 0; i < stepIndex; i++)
+            {
+                _ = targets[i].Value;
+            }
+        }
+        else
+        {
+            RefreshPreparedTargets(targets.Select(target => target.Value).ToArray());
         }
 
-        // Amortize source verification and status bookkeeping across a small batch,
-        // then yield the bridge to foreground editor work as the other games do.
+        // Include source hashing and disk verification in the batch budget, even on a
+        // fully cached restart. Give the ordered bridge back to foreground work regularly.
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var timeBudget = status.Settings.Mode == SwShCacheMode.Performance ? 250 : 100;
-        foreach (var selectedTarget in selectedTargets)
+        var performance = status.Settings.Mode == SwShCacheMode.Performance;
+        var timeBudget = performance ? 250 : 100;
+        var batchLimit = incremental && !performance ? 2 : 8;
+        var processed = 0;
+        for (var offset = 0; offset < targets.Count; offset++)
         {
-            if (selectedTarget.TextTarget is null)
+            var target = targets[(stepIndex + offset) % targets.Count].Value;
+            lock (cacheWarmupSyncRoot)
+            {
+                if (warmedCacheKeys.Contains(target.Key)) continue;
+            }
+            if (incremental && IsCacheTargetPrepared(target))
+            {
+                MarkCacheTargetWarmed(target.Key);
+            }
+            else if (target.TextTarget is null)
             {
                 cachePlacementWorkflowService.OpenCatalog(project);
-                MarkCacheTargetWarmed(selectedTarget.Key);
+                MarkCacheTargetWarmed(target.Key);
             }
-            else
+            else if (textWorkflowService.WarmupCache(project, target.TextTarget))
             {
-                if (textWorkflowService.WarmupCache(project, selectedTarget.TextTarget))
-                {
-                    MarkCacheTargetWarmed(selectedTarget.Key);
-                }
+                MarkCacheTargetWarmed(target.Key);
             }
-            if (stopwatch.ElapsedMilliseconds >= timeBudget) break;
+
+            if (++processed >= batchLimit || stopwatch.ElapsedMilliseconds >= timeBudget) break;
         }
 
-        return AddCacheWarmupStatus(cacheManager.GetStatus(activeSource), project, activeSource);
+        var updated = cacheManager.GetStatus(activeSource);
+        lock (cacheWarmupSyncRoot)
+        {
+            var completed = targets.Count(target => target.IsValueCreated && warmedCacheKeys.Contains(target.Value.Key));
+            if (completed == targets.Count)
+            {
+                verifyCacheTargetsInBatches = false;
+                preparedWarmupTargetKeys.Clear();
+                preparedWarmupTargetKeys.UnionWith(targets.Select(target => target.Value.Key));
+            }
+            return WithCacheWarmupCounts(updated, completed, targets.Count);
+        }
     }
 
     public SwShPlacementCatalog OpenPlacementCatalog(OpenedProject project)
@@ -980,6 +1026,11 @@ public sealed class SwShWorkflowService
     private OpenedProject OpenCacheWarmupProject(ProjectPaths paths) =>
         CreateCacheWarmupProject(cacheWarmupWorkspaceService.Open(paths with { OutputRootPath = null }));
 
+    private bool IsCacheTargetPrepared(CacheWarmupTarget target) =>
+        target.TextTarget is null
+            ? cachePlacementWorkflowService.IsCachePrepared(target.Source)
+            : textWorkflowService.IsCachePrepared(target.Source, target.TextTarget);
+
     private void RefreshPreparedTargets(IReadOnlyList<CacheWarmupTarget> targets, bool force = false)
     {
         lock (cacheWarmupSyncRoot)
@@ -988,9 +1039,7 @@ public sealed class SwShWorkflowService
         }
         foreach (var target in targets)
         {
-            var ready = target.TextTarget is null
-                ? cachePlacementWorkflowService.IsCachePrepared(target.Source)
-                : textWorkflowService.IsCachePrepared(target.Source, target.TextTarget);
+            var ready = IsCacheTargetPrepared(target);
             lock (cacheWarmupSyncRoot)
             {
                 if (ready) warmedCacheKeys.Add(target.Key);
@@ -1021,7 +1070,8 @@ public sealed class SwShWorkflowService
         }
 
         EnsureCacheWarmupProject(project);
-        var targets = CreateCacheWarmupTargets(project, activeSource, status.Settings.Mode);
+        var targets = CreateCacheWarmupTargets(project, activeSource, status.Settings.Mode)
+            .Select(target => target.Value).ToArray();
         RefreshPreparedTargets(targets, force: refreshPrepared);
         int completed;
         lock (cacheWarmupSyncRoot)
@@ -1030,15 +1080,18 @@ public sealed class SwShWorkflowService
             completed = targets.Count(target => warmedCacheKeys.Contains(target.Key));
         }
 
-        var isWarmed = targets.Count > 0 && completed >= targets.Count;
-        var progressPercent = targets.Count == 0
-            ? 0
-            : (int)Math.Clamp(completed * 100L / targets.Count, 0, 100);
+        return WithCacheWarmupCounts(status, completed, targets.Length);
+    }
+
+    private static SwShCacheStatus WithCacheWarmupCounts(SwShCacheStatus status, int completed, int total)
+    {
+        var isWarmed = total > 0 && completed >= total;
+        var progressPercent = total == 0 ? 0 : (int)Math.Clamp(completed * 100L / total, 0, 100);
 
         return status with
         {
             WarmupCompleted = completed,
-            WarmupTotal = targets.Count,
+            WarmupTotal = total,
             ProgressPercent = progressPercent,
             Phase = isWarmed ? "Cache ready" : "Ready to cache",
             Message = isWarmed
@@ -1047,18 +1100,12 @@ public sealed class SwShWorkflowService
         };
     }
 
-    private IReadOnlyList<CacheWarmupTarget> CreateCacheWarmupTargets(
+    private IReadOnlyList<Lazy<CacheWarmupTarget>> CreateCacheWarmupTargets(
         OpenedProject project,
         SwShCacheSourceIdentity? placementSource,
         SwShCacheMode mode)
     {
-        var targets = new List<CacheWarmupTarget>();
-        if (placementSource is not null)
-        {
-            targets.Add(new CacheWarmupTarget(
-                CreatePlacementWarmupKey(project, placementSource),
-                TextTarget: null, placementSource));
-        }
+        var targets = new List<Lazy<CacheWarmupTarget>>();
 
         lock (cacheWarmupSyncRoot)
         {
@@ -1070,17 +1117,24 @@ public sealed class SwShWorkflowService
             {
                 cacheWarmupTextTargets = textWorkflowService
                     .CreateCacheWarmupTargets(project, mode)
-                    .Select(target =>
+                    .Select(target => new Lazy<CacheWarmupTarget>(() =>
                     {
                         var source = textWorkflowService.GetCacheWarmupSourceIdentity(project, target);
                         return new CacheWarmupTarget(CreateTextWarmupKey(project, target, source), target, source);
-                    })
+                    }, LazyThreadSafetyMode.PublicationOnly))
                     .ToArray();
                 cacheWarmupTextTargetsProject = project;
                 cacheWarmupTextTargetsMode = mode;
             }
 
             targets.AddRange(cacheWarmupTextTargets);
+            if (placementSource is not null)
+            {
+                // Let the smaller categories report progress before the large catalog build.
+                var placement = new CacheWarmupTarget(
+                    CreatePlacementWarmupKey(project, placementSource), TextTarget: null, placementSource);
+                targets.Insert(verifyCacheTargetsInBatches ? targets.Count : 0, new Lazy<CacheWarmupTarget>(placement));
+            }
         }
         return targets;
     }
@@ -1099,6 +1153,7 @@ public sealed class SwShWorkflowService
         {
             warmedCacheKeys.Clear();
             preparedWarmupTargetKeys.Clear();
+            verifyCacheTargetsInBatches = false;
             activeCacheWarmupProjectId = null;
             cacheWarmupTextTargetsProject = null;
             cacheWarmupTextTargets = null;
@@ -1115,6 +1170,8 @@ public sealed class SwShWorkflowService
             }
 
             warmedCacheKeys.Clear();
+            preparedWarmupTargetKeys.Clear();
+            verifyCacheTargetsInBatches = false;
             activeCacheWarmupProjectId = project.Id;
         }
     }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Buffers.Binary;
 using KM.Core.Projects;
 using KM.Formats.Models;
 using KM.Formats.SV;
@@ -20,7 +21,8 @@ public sealed class SwShRestorationDonorSession : IDisposable
     private readonly LinkedList<string> order = new();
     private readonly Func<string, int, byte[]> read;
     private readonly Func<string, byte[]?> cached;
-    private readonly IDisposable archive;
+    private readonly IDisposable? archive;
+    private readonly bool plaMoves;
     private readonly string sourceStamp;
     private readonly string? support;
     private readonly SwShRestorationDonor game;
@@ -32,11 +34,34 @@ public sealed class SwShRestorationDonorSession : IDisposable
     public int ExistingHits { get; private set; }
     public int DecodedFiles { get; private set; }
 
+    internal static SwShRestorationDonorSession ForMoves(SwShRestorationDonor game, string root, string? support) =>
+        new(game, root, support, plaMoves: game == SwShRestorationDonor.LegendsArceus);
+
     public SwShRestorationDonorSession(SwShRestorationDonor game, string root, string? support)
+        : this(game, root, support, plaMoves: false) { }
+
+    private SwShRestorationDonorSession(SwShRestorationDonor game, string root, string? support, bool plaMoves)
     {
-        Root = ResolveRoot(root); this.support = support; this.game = game;
+        this.plaMoves = plaMoves;
+        Root = plaMoves ? ResolvePlaMoveRoot(root) : ResolveRoot(root);
+        this.support = support;
+        this.game = game;
         sourceStamp = SourceStamp(game, Root, support);
-        if (game == SwShRestorationDonor.ScarletViolet)
+        if (plaMoves)
+        {
+            using var bank = File.OpenRead(Path.Combine(Root, PlaMoveBank));
+            Span<byte> header = stackalloc byte[12];
+            bank.ReadExactly(header);
+            if (!header[..4].SequenceEqual("BKHD"u8) || BinaryPrimitives.ReadUInt32LittleEndian(header[8..]) != 135
+                || bank.Length is < 40 or > 64 * 1024 * 1024)
+                throw new InvalidDataException("Invalid PLA move bank.");
+            // PLA move text, timelines and particles are loose files. They never
+            // need a Pokemon model archive, personal table or decompression runtime.
+            read = static (_, _) => throw new FileNotFoundException("A PLA move file is missing.");
+            cached = _ => null;
+            Mode = "temporary";
+        }
+        else if (game == SwShRestorationDonor.ScarletViolet)
         {
             var manager = new SvCacheManager();
             var paths = new ProjectPaths(Root, null, null, null, support, ProjectGame.Scarlet);
@@ -73,7 +98,7 @@ public sealed class SwShRestorationDonorSession : IDisposable
     }
 
     public bool Matches(SwShRestorationDonor donor, string root, string? compression) => !disposed && donor == game
-        && sourceStamp == SourceStamp(donor, ResolveRoot(root), compression);
+        && sourceStamp == SourceStamp(donor, plaMoves ? ResolvePlaMoveRoot(root) : ResolveRoot(root), compression);
 
     public void VerifySource()
     {
@@ -133,8 +158,28 @@ public sealed class SwShRestorationDonorSession : IDisposable
         return !File.Exists(Path.Combine(root, "arc", "data.trpfd")) && File.Exists(Path.Combine(root, "romfs", "arc", "data.trpfd"))
             ? Path.Combine(root, "romfs") : root;
     }
-    private static string SourceStamp(SwShRestorationDonor game, string root, string? support)
+    private const string PlaMoveBank = "bin/sound/NX64/wwise/bank/PM_SKILLS.bnk";
+
+    private static string ResolvePlaMoveRoot(string root)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (Path.GetFileName(path).Equals("bin", StringComparison.OrdinalIgnoreCase))
+            path = Path.GetDirectoryName(path)!;
+        return !File.Exists(Path.Combine(path, PlaMoveBank)) && File.Exists(Path.Combine(path, "romfs", PlaMoveBank))
+            ? Path.Combine(path, "romfs") : path;
+    }
+
+    private string SourceStamp(SwShRestorationDonor game, string root, string? support)
+    {
+        if (plaMoves)
+        {
+            var bank = Stamp(Path.Combine(root, PlaMoveBank));
+            if (!Directory.Exists(Path.Combine(root, "bin/effect/battle/sequence"))
+                || !Directory.Exists(Path.Combine(root, "bin/effect/battle/particle")))
+                throw new DirectoryNotFoundException("The PLA move effects are missing.");
+            return bank;
+        }
         if (game == SwShRestorationDonor.LegendsArceus)
             return string.Join('|', game, Stamp(Path.Combine(root, "bin", "pokemon", "table", "poke_resource_table.trpmcatalog")),
                 Stamp(Path.Combine(root, "bin", "pml", "personal", "personal_data_total.perbin")),
@@ -151,5 +196,5 @@ public sealed class SwShRestorationDonorSession : IDisposable
         if (!info.Exists) throw new FileNotFoundException("A required donor file is missing.", info.Name);
         return $"{info.FullName.ToUpperInvariant()}:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
     }
-    public void Dispose() { if (disposed) return; disposed = true; archive.Dispose(); files.Clear(); order.Clear(); retained = 0; }
+    public void Dispose() { if (disposed) return; disposed = true; archive?.Dispose(); files.Clear(); order.Clear(); retained = 0; }
 }

@@ -31,6 +31,7 @@
 .restoration-sources label { display: grid; gap: 6px; }
 .restoration-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .restoration-donor-status { display: flex; gap: 6px; align-items: center; font-size: .85rem; opacity: .85; min-height: 20px; }
+.restoration-donor-status > span { min-width: 0; overflow-wrap: anywhere; }
 .restoration-donor-status svg { flex: 0 0 auto; }
 .restoration-spin { animation: restoration-spin 1.2s linear infinite; }
 @keyframes restoration-spin { to { transform: rotate(360deg); } }

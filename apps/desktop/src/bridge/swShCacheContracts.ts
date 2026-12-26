@@ -25,6 +25,7 @@ export const swShCacheStatusSchema = z.strictObject({
 export type SwShCacheStatus = z.infer<typeof swShCacheStatusSchema>;
 
 export const getSwShCacheStatusRequestSchema = z.strictObject({
+  beginWarmup: z.boolean().optional(),
   paths: projectPathsSchema.nullable().optional()
 });
 export type GetSwShCacheStatusRequest = z.infer<typeof getSwShCacheStatusRequestSchema>;
