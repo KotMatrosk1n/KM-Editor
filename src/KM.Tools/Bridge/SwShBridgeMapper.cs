@@ -1008,12 +1008,12 @@ public static class SwShBridgeMapper
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
     }
 
-    public static UpdatePlacementObjectFieldResponse ToDto(SwShPlacementEditResult result)
+    public static UpdatePlacementObjectFieldResponse ToDto(SwShPlacementEditResult result, string? editedObjectId = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
         return new UpdatePlacementObjectFieldResponse(
-            ToPlacementWorkflowDto(result.Workflow),
+            ToPlacementWorkflowDto(result.Workflow, editedObjectId),
             EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
     }
@@ -1844,11 +1844,17 @@ public static class SwShBridgeMapper
             workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
     }
 
-    private static PlacementWorkflowDto ToPlacementWorkflowDto(SwShPlacementWorkflow workflow)
+    private static PlacementWorkflowDto ToPlacementWorkflowDto(SwShPlacementWorkflow workflow, string? editedObjectId = null)
     {
+        // A full archive exceeds the bridge limit when every row carries its
+        // detail fields. Use the catalog summary shape for large lists, keeping
+        // details for the edited object and for focused loads.
+        var summarize = workflow.Objects.Count > SwShPlacementWorkflowService.MaximumCatalogQueryLimit;
         return new PlacementWorkflowDto(
             ToDto(workflow.Summary),
-            workflow.Objects.Select(ToDto).ToArray(),
+            workflow.Objects.Select(row => ToDto(summarize && row.ObjectId != editedObjectId
+                ? row with { Fields = [] }
+                : row)).ToArray(),
             workflow.EditableFields.Select(ToDto).ToArray(),
             new PlacementWorkflowStatsDto(
                 workflow.Stats.TotalObjectCount,

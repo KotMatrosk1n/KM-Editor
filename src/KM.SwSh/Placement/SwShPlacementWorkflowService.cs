@@ -26,7 +26,7 @@ public sealed class SwShPlacementWorkflowService
         degreeOfParallelismWhenMemoryUnknown: 4);
 
     private const string CatalogParserSchema = "swsh-placement-catalog-v3";
-    private const int MaximumCatalogQueryLimit = 250;
+    public const int MaximumCatalogQueryLimit = 250;
     private const int PlacementArchiveCacheCapacity = 8;
     private const int PlacementDetailCacheCapacity = 64;
     private const ulong Wr02HoeruoObjectHash = 0x12E3C0CA0F529035;

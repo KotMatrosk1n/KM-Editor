@@ -15,6 +15,7 @@ using KM.SwSh.ShinyRate;
 using KM.SwSh.TypeChart;
 using KM.SwSh.HeldItemChance;
 using KM.SwSh.GameOptions;
+using KM.SwSh.MoveRestoration;
 using KM.SwSh.Obedience;
 using KM.Formats.SwSh;
 using KM.SwSh.DynamaxAdventures;
@@ -35,6 +36,37 @@ public static class SwShKnownExecutableCompositionVerifier
     private static readonly Dictionary<CompositionIdentity, bool> VerifiedCompositions = [];
     private sealed record CompositionIdentity(ProjectGame Game, string Retail, string Candidate,
         string? BaseAdventure, string? CurrentAdventure);
+
+    public static bool HasCompatibleRuntimeLayout(byte[] retailMain, byte[] candidateMain)
+    {
+        const int bssOffset = 0x3C;
+        if (retailMain.Length < NsoFile.HeaderSize || candidateMain.Length < NsoFile.HeaderSize)
+            return false;
+
+        var retailBss = retailMain.AsSpan(bssOffset, sizeof(uint));
+        if (retailBss.SequenceEqual(candidateMain.AsSpan(bssOffset, sizeof(uint))))
+            return NsoRegisteredRegionCompositionVerifier.HasCompatibleLayoutEnvelope(
+                retailMain, candidateMain, allowTextGrowth: true);
+
+        // Bound the segment layout before decoding. Only Missing Moves can
+        // account for a different BSS size. Keep the expanded image for output.
+        var comparable = candidateMain.ToArray();
+        retailBss.CopyTo(comparable.AsSpan(bssOffset));
+        if (!NsoRegisteredRegionCompositionVerifier.HasCompatibleLayoutEnvelope(
+                retailMain, comparable, allowTextGrowth: true))
+            return false;
+
+        try
+        {
+            // ComparisonHeader normalizes only a fully verified move patch.
+            var header = SwShMoveTablePatcher.ComparisonHeader(NsoFile.Inspect(candidateMain));
+            return header.AsSpan().SequenceEqual(comparable.AsSpan(0, NsoFile.HeaderSize));
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidDataException or OverflowException)
+        {
+            return false;
+        }
+    }
 
     public static bool IsCompatibleRegisteredOutput(
         ReadOnlySpan<byte> retailMain,
