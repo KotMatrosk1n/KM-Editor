@@ -1,0 +1,199 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.text-edit-form:has(.text-box-preview) { container-type: inline-size; }
+
+.text-box-preview {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--color-text);
+  background: linear-gradient(115deg, rgb(var(--color-accent-bright-rgb) / .06), transparent 50%),
+              var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-box-heading, .text-box-pages, .text-box-notes, .text-box-meter, .text-box-compare {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--color-text-soft);
+}
+
+.text-box-heading > svg, .text-token-button > svg {
+  flex-shrink: 0;
+  color: var(--color-accent-bright);
+}
+.text-box-heading > strong { color: var(--color-text); }
+.text-box-heading .searchable-option-input { width: 8rem; }
+.text-edit-form .text-box-heading .searchable-option-input > input {
+  padding: 3px 34px 3px 8px;
+  min-height: 30px;
+  font: inherit;
+  font-weight: 650;
+}
+
+.text-box-preview button:where(:not(.searchable-option-toggle)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 4px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 7px;
+  background: var(--color-control);
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.text-box-source { margin-left: auto; }
+.text-box-preview button:disabled { opacity: .5; cursor: default; }
+.text-box-compare { font-size: .82rem; }
+
+.text-box-paper[data-source="false"] {
+  position: relative;
+  min-width: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-left: 3px solid var(--color-accent-bright);
+  background: var(--color-bg);
+  border-radius: 3px 10px 10px 3px;
+}
+
+.text-box-paper[data-source="false"]:focus-within {
+  border-color: var(--color-accent-bright);
+  box-shadow: 0 0 0 3px rgb(var(--color-accent-bright-rgb) / .16);
+}
+
+.text-box-line {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 30px;
+}
+
+.text-box-line svg {
+  display: block;
+  width: 100%;
+  fill: var(--color-text);
+  white-space: pre;
+  font-family: 'Segoe UI', sans-serif;
+  font-weight: 500;
+  font-variant-numeric: normal;
+}
+
+.text-box-paper:focus-within .text-box-line::before,
+.text-box-paper:focus-within .text-box-line[data-caret="true"]::after {
+  content: '';
+  position: absolute;
+  inset: 5% calc(100% - var(--selection-end)) 5% var(--selection-start);
+  background: rgb(var(--color-accent-bright-rgb) / .28);
+}
+
+.text-box-paper:focus-within .text-box-line[data-caret="true"]::after {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-accent-bright);
+}
+
+/* The native field owns focus, input, clipboard and history in both modes.
+   Keep the measured glyphs visible during editing, including IME updates. */
+.text-edit-form .text-box-paper[data-source="false"] textarea.text-box-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  cursor: text;
+  touch-action: none;
+  transition: none;
+}
+.text-edit-form .text-box-paper[data-source="true"] textarea.text-box-input {
+  width: 100%;
+  transition: none;
+}
+
+.text-box-meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 6px 24px;
+}
+
+.text-box-meter { min-width: 0; min-height: 26px; gap: 5px; }
+.text-box-index {
+  font-weight: 750;
+  color: var(--color-accent-bright);
+}
+
+.text-box-track {
+  flex: 1 1 4rem;
+  margin: 0 4px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--color-border-strong);
+}
+.text-box-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent-bright);
+}
+.text-box-count { white-space: nowrap; }
+.text-box-meter[data-over="true"] .text-box-track > span { background: var(--color-danger); }
+.text-box-meter[data-over="true"] .text-box-count { color: var(--color-danger); }
+.text-box-preview .text-box-token {
+  background: rgb(var(--color-accent-bright-rgb) / .09);
+  border-color: rgb(var(--color-accent-bright-rgb) / .32);
+  color: var(--color-accent-bright);
+}
+.text-box-preview button:where(:not(.searchable-option-toggle)):hover:enabled,
+.text-box-preview .text-box-source[aria-pressed="true"],
+.text-box-preview:has(textarea:focus) .text-box-token[data-selected="true"] {
+  border-color: var(--color-accent-bright);
+  background: rgb(var(--color-accent-bright-rgb) / .24);
+}
+
+.text-box-preview:has(textarea:focus) .text-box-token[data-cursor="before"] {
+  box-shadow: inset 2px 0 var(--color-accent-bright);
+}
+.text-box-preview:has(textarea:focus) .text-box-token[data-cursor="after"] {
+  box-shadow: inset -2px 0 var(--color-accent-bright);
+}
+
+.text-box-notes { font-size: .74rem; column-gap: 8px; }
+.text-box-notes button {
+  padding: 4px 7px;
+  color: var(--color-danger);
+  border-color: rgb(var(--color-danger-rgb) / .46);
+  background: rgb(var(--color-danger-rgb) / .09);
+}
+
+@container (min-width: 54rem) {
+  .text-edit-form .path-field:has(> .text-box-preview) {
+    grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr);
+    align-items: start;
+    align-content: start;
+    gap: 10px 16px;
+  }
+  .path-field:has(> .text-box-preview) > span:first-child { grid-column: 1 / -1; }
+  .path-field > .text-box-preview { grid-column: 1; grid-row: 2 / span 5; }
+  .path-field:has(> .text-box-preview) > :is(.text-token-toolbar, .text-control-guide, .text-box-compare, .text-value-length-help) {
+    grid-column: 2;
+  }
+  .path-field:has(> .text-box-preview) > .text-token-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .path-field:has(> .text-box-preview) .text-token-button { justify-content: start; }
+}

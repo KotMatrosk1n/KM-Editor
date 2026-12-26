@@ -122,6 +122,7 @@ import {
   trainerSlotNeedsMaxIvDraft
 } from './features/trainers/trainerBatchUpdates';
 import {
+  type ComponentProps,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -674,6 +675,7 @@ import {
   insertCanonicalTextControl,
   normalizeEditorTextInput
 } from './features/text/textControlPresentation';
+import { TextBoxPreview, textControlIcons } from './features/text/TextBoxPreview';
 import {
   createShopInventoryUpdateValue,
   getNextShopInventoryDraftId,
@@ -891,24 +893,28 @@ type ProjectCacheApplyPause = Readonly<{
 const textControlInserts = [
   {
     display: '\\n',
+    icon: textControlIcons.lineBreak,
     labelKey: 'text.controls.lineBreak.label',
     titleKey: 'text.controls.lineBreak.insertHelp',
     value: '\\n'
   },
   {
     display: '\\t',
+    icon: textControlIcons.tab,
     labelKey: 'text.controls.tab.label',
     titleKey: 'text.controls.tab.insertHelp',
     value: '\\t'
   },
   {
     display: '\\c',
+    icon: textControlIcons.waitClear,
     labelKey: 'text.controls.waitClear.label',
     titleKey: 'text.controls.waitClear.insertHelp',
     value: '\\c'
   },
   {
     display: '\\r',
+    icon: textControlIcons.waitScroll,
     labelKey: 'text.controls.waitScroll.label',
     titleKey: 'text.controls.waitScroll.insertHelp',
     value: '\\r'
@@ -2063,7 +2069,7 @@ function useSelectEditableFieldContents() {
     let pointerFocusTarget: HTMLInputElement | HTMLTextAreaElement | null = null;
     const selectTarget = (target: EventTarget | null) => {
       const field = getSelectableTextField(target);
-      if (field === null || field.value.length === 0) {
+      if (field === null || field.value.length === 0 || field.hasAttribute('data-preserve-selection')) {
         return;
       }
 
@@ -31686,11 +31692,6 @@ function SelectedTextPanel({
   const [textSourceMutationError, setTextSourceMutationError] = useState<string | null>(null);
   const cancelActiveEditSession = useCancelActiveEditSession();
   const textValueTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const textValueSelectionRef = useRef({
-    end: 0,
-    start: 0,
-    textKey: null as string | null
-  });
   const valueField = editableFields.find((field) => field.field === 'value');
   const draftValue = entry ? draftsByTextKey[entry.textKey] ?? entry.value : '';
   const displayDraftValue = canonicalTextToEditorText(draftValue);
@@ -31759,13 +31760,11 @@ function SelectedTextPanel({
     });
   }, [entry, isTextDraftDirty]);
 
-  useEffect(() => {
-    const end = displayDraftValue.length;
-    textValueSelectionRef.current = {
-      end,
-      start: end,
-      textKey: entry?.textKey ?? null
-    };
+  // A toolbar click retains the native selection even after the field loses focus.
+  // Before the first edit, controls append to the entry as before.
+  useLayoutEffect(() => {
+    const field = textValueTextareaRef.current;
+    if (field) field.setSelectionRange(field.value.length, field.value.length);
   }, [entry?.textKey]);
 
   const updateTextDraft = useCallback(
@@ -31800,32 +31799,19 @@ function SelectedTextPanel({
       }
 
       const textarea = textValueTextareaRef.current;
-      const storedSelection = textValueSelectionRef.current;
-      const hasStoredSelection =
-        storedSelection.textKey === entry.textKey &&
-        storedSelection.start >= 0 &&
-        storedSelection.end >= storedSelection.start &&
-        storedSelection.end <= displayDraftValue.length;
-      const selectionStart = hasStoredSelection
-        ? storedSelection.start
-        : displayDraftValue.length;
-      const selectionEnd = hasStoredSelection ? storedSelection.end : displayDraftValue.length;
+      if (!textarea) return;
       const insertion = insertCanonicalTextControl(
         displayDraftValue,
         token,
-        selectionStart,
-        selectionEnd
+        textarea.selectionStart,
+        textarea.selectionEnd
       );
       updateTextDraft(insertion.canonicalValue);
-      textValueSelectionRef.current = {
-        end: insertion.cursorPosition,
-        start: insertion.cursorPosition,
-        textKey: entry.textKey
-      };
-
       window.requestAnimationFrame(() => {
-        textarea?.focus();
-        textarea?.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
+        if (textarea === textValueTextareaRef.current) {
+          textarea.focus();
+          textarea.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
+        }
       });
     },
     [displayDraftValue, entry, isTextInputDisabled, updateTextDraft]
@@ -31843,6 +31829,32 @@ function SelectedTextPanel({
     : draftTargetByTextKeyRef.current[nextTextDraftKey] ?? null;
   const textLengthHelpId = 'selected-text-canonical-length';
   const maximumTextLength = valueField?.maximumLength ?? null;
+  const textInput = {
+    'aria-describedby': maximumTextLength === null ? undefined : textLengthHelpId,
+    'aria-invalid': !draftState.inRange || undefined,
+    'aria-label': valueField?.label ?? 'Text value',
+    disabled: isTextInputDisabled,
+    ref: textValueTextareaRef,
+    value: displayDraftValue,
+    onChange(event) {
+      if (!entry) return;
+      const textarea = event.currentTarget;
+      const normalized = normalizeEditorTextInput(
+        textarea.value,
+        textarea.selectionStart,
+        textarea.selectionEnd
+      );
+      updateTextDraft(normalized.canonicalValue);
+      if (textarea.selectionStart !== normalized.selectionStart ||
+          textarea.selectionEnd !== normalized.selectionEnd) {
+        window.requestAnimationFrame(() => {
+          if (textarea === textValueTextareaRef.current) {
+            textarea.setSelectionRange(normalized.selectionStart, normalized.selectionEnd);
+          }
+        });
+      }
+    }
+  } satisfies ComponentProps<'textarea'>;
 
   return (
     <aside aria-label="Selected text provenance" className="text-inspector">
@@ -31995,8 +32007,11 @@ function SelectedTextPanel({
                       title={t(token.titleKey)}
                       type="button"
                     >
+                      {ordinaryDraftProject && ordinaryDraftProject.game !== 'pla' && (
+                        <token.icon size={15} aria-hidden="true" />
+                      )}
                       <span>{label}</span>
-                      <code>{token.display}</code>
+                      {(!ordinaryDraftProject || ordinaryDraftProject.game === 'pla') && <code>{token.display}</code>}
                     </button>
                   );
                 })}
@@ -32016,41 +32031,18 @@ function SelectedTextPanel({
                   ))}
                 </dl>
               </details>
-              <textarea
-                aria-describedby={maximumTextLength === null ? undefined : textLengthHelpId}
-                aria-invalid={!draftState.inRange || undefined}
-                aria-label={valueField?.label ?? 'Text value'}
-                disabled={isTextInputDisabled}
-                onChange={(event) => {
-                  const normalized = normalizeEditorTextInput(
-                    event.currentTarget.value,
-                    event.currentTarget.selectionStart,
-                    event.currentTarget.selectionEnd
-                  );
-                  textValueSelectionRef.current = {
-                    end: normalized.selectionEnd,
-                    start: normalized.selectionStart,
-                    textKey: entry.textKey
-                  };
-                  updateTextDraft(normalized.canonicalValue);
-                  window.requestAnimationFrame(() => {
-                    textValueTextareaRef.current?.setSelectionRange(
-                      normalized.selectionStart,
-                      normalized.selectionEnd
-                    );
-                  });
-                }}
-                onSelect={(event) => {
-                  textValueSelectionRef.current = {
-                    end: event.currentTarget.selectionEnd,
-                    start: event.currentTarget.selectionStart,
-                    textKey: entry.textKey
-                  };
-                }}
-                ref={textValueTextareaRef}
-                rows={8}
-                value={displayDraftValue}
-              />
+              {ordinaryDraftProject && ordinaryDraftProject.game !== 'pla' ? (
+                <TextBoxPreview
+                  game={ordinaryDraftProject.game}
+                  input={textInput}
+                  key={entry.textKey}
+                  language={entry.language}
+                  originalValue={entry.value}
+                  sourceFile={entry.sourceFile}
+                />
+              ) : (
+                <textarea {...textInput} rows={8} />
+              )}
               {maximumTextLength === null ? null : (
                 <small
                   className={`text-value-length-help ${draftState.inRange ? '' : 'is-invalid'}`}
