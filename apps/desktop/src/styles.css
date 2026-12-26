@@ -12762,14 +12762,6 @@ h2 {
   gap: 10px;
 }
 
-.changes-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  margin-top: 16px;
-}
-
 .changes-output-restriction {
   display: flex;
   gap: 10px;
@@ -13165,11 +13157,7 @@ h2 {
   border-color: rgb(var(--color-danger-rgb) / 42%);
 }
 
-.changes-summary .metric {
-  min-width: 180px;
-}
-
-.changes-progress {
+.spreadsheet-import-progress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
@@ -13178,7 +13166,7 @@ h2 {
   list-style: none;
 }
 
-.changes-progress li {
+.spreadsheet-import-progress li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -13190,7 +13178,7 @@ h2 {
   border-radius: 8px;
 }
 
-.changes-progress li > span {
+.spreadsheet-import-progress li > span {
   display: grid;
   flex: 0 0 auto;
   width: 24px;
@@ -13203,169 +13191,25 @@ h2 {
   font-weight: 900;
 }
 
-.changes-progress li.is-active {
+.spreadsheet-import-progress li.is-active {
   color: var(--color-text);
   border-color: rgb(128 132 255 / 72%);
 }
 
-.changes-progress li.is-active > span {
+.spreadsheet-import-progress li.is-active > span {
   color: #fff;
   background: var(--color-accent);
 }
 
-.changes-progress li.is-complete {
+.spreadsheet-import-progress li.is-complete {
   color: #d7f7dd;
   border-color: rgb(86 173 110 / 42%);
 }
 
-.changes-progress li.is-complete > span {
+.spreadsheet-import-progress li.is-complete > span {
   color: #d7f7dd;
   background: rgb(25 75 45 / 60%);
   border-color: rgb(86 173 110 / 54%);
-}
-
-.pending-edit-groups {
-  display: grid;
-  gap: 12px;
-  max-height: min(720px, 68vh);
-  margin-top: 16px;
-  padding-right: 4px;
-  overflow-y: auto;
-  overscroll-behavior-y: auto;
-  scrollbar-gutter: stable;
-}
-
-.pending-edit-group {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  background: rgb(6 12 28 / 32%);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-}
-
-.pending-edit-group-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.pending-edit-group-heading > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pending-edit-group-heading h3 {
-  min-width: 0;
-  margin: 0;
-  font-size: 0.95rem;
-  overflow-wrap: anywhere;
-}
-
-.pending-edit-group-heading > div > span {
-  min-width: 28px;
-  padding: 2px 8px;
-  color: var(--color-text-soft);
-  background: #172238;
-  border: 1px solid #344563;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 900;
-  text-align: center;
-}
-
-.pending-edit-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pending-edit-list:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 4px;
-}
-
-.pending-edit-list li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  background: var(--color-canvas);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-}
-
-.pending-edit-remove-button {
-  color: #ffd2d2;
-}
-
-.pending-edit-content {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pending-edit-title-row {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  justify-content: space-between;
-  min-width: 0;
-}
-
-.pending-edit-title-row strong,
-.pending-edit-title-row span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.pending-edit-title-row span {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-.pending-edit-meta {
-  display: grid;
-  grid-template-columns:
-    minmax(160px, 1fr)
-    minmax(220px, 1.3fr)
-    minmax(160px, 1fr)
-    minmax(160px, 1fr)
-    minmax(140px, 0.85fr)
-    minmax(140px, 0.85fr)
-    minmax(240px, 1.6fr);
-  gap: 8px;
-}
-
-.pending-edit-meta div {
-  display: grid;
-  gap: 2px;
-}
-
-.pending-edit-meta dt {
-  color: var(--color-text-muted);
-  font-size: 0.6875rem;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.pending-edit-meta dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text);
-  font-size: 0.75rem;
-  font-weight: 800;
 }
 
 .change-plan-status {
@@ -14055,7 +13899,6 @@ input {
 .path-row,
 .diagnostic,
 .workflow-row,
-.pending-edit-list li,
 .change-plan-list li,
 .written-file-list li,
 .spreadsheet-source-panel {
@@ -14087,10 +13930,6 @@ input {
 }
 
 @media (max-width: 1300px) {
-  .pending-edit-meta {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  }
-
   .swsh-pokemon-layout,
   .sv-pokemon-layout,
   .pla-pokemon-layout,
@@ -14464,37 +14303,9 @@ input {
   }
 }
 
-.pending-edit-summary-meta,
-.pending-edit-technical-details .pending-edit-meta {
-  grid-template-columns: repeat(3, minmax(140px, 1fr));
-}
-
-.pending-edit-technical-details {
-  min-width: 0;
-}
-
-.pending-edit-technical-details > summary {
-  width: max-content;
-  max-width: 100%;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 800;
-}
-
-.pending-edit-technical-details[open] > summary {
-  margin-bottom: 8px;
-}
-
 @container workspace (max-width: 760px) {
-  .changes-progress,
-  .pending-edit-summary-meta,
-  .pending-edit-technical-details .pending-edit-meta {
+  .spreadsheet-import-progress {
     grid-template-columns: 1fr;
-  }
-
-  .pending-edit-group-heading {
-    align-items: flex-start;
   }
 }
 
@@ -16929,8 +16740,7 @@ select.km-select-control:dir(rtl) {
     .sv-encounter-browser-summary span,
     .sv-encounter-facet,
     .read-only-slot,
-    .changes-progress li > span,
-    .pending-edit-group-heading > div > span,
+    .spreadsheet-import-progress li > span,
     .workflow-loading-steps li
   ) {
   background: var(--color-surface-muted);
@@ -17043,7 +16853,8 @@ select.km-select-control:dir(rtl) {
     .za-encounter-advanced-data,
     .za-encounter-advanced-heading > span,
     .za-encounter-advanced-grid > div,
-    .changes-progress li:not(.is-active, .is-complete),
+    .spreadsheet-import-progress li:not(.is-active, .is-complete),
+    .changes-file-disclosure,
     .pending-edit-group,
     .workflow-loading-steps li,
     .output-safety-group,
@@ -17122,7 +16933,7 @@ select.km-select-control:dir(rtl) {
     .game-dump-category.is-selected,
     .game-dump-category-filters [aria-pressed='true'],
     .spreadsheet-preview-filters [aria-pressed='true'],
-    .changes-progress li.is-active,
+    .spreadsheet-import-progress li.is-active,
     .trainer-party-card:hover,
     .trainer-party-card[aria-pressed='true'],
     .placement-object-picker-row[aria-selected='true'],
@@ -17557,8 +17368,7 @@ select.km-select-control:dir(rtl) {
     .sv-encounter-browser-summary span,
     .sv-encounter-facet,
     .read-only-slot,
-    .changes-progress li > span,
-    .pending-edit-group-heading > div > span,
+    .spreadsheet-import-progress li > span,
     .workflow-loading-steps li
   ) {
   color: var(--color-text);
@@ -17703,7 +17513,8 @@ select.km-select-control:dir(rtl) {
     .za-encounter-advanced-data,
     .za-encounter-advanced-heading > span,
     .za-encounter-advanced-grid > div,
-    .changes-progress li,
+    .spreadsheet-import-progress li,
+    .changes-file-disclosure,
     .pending-edit-group,
     .workflow-loading-steps li,
     .output-safety-group,
@@ -17829,8 +17640,8 @@ select.km-select-control:dir(rtl) {
     .update-status-restartRequired,
     .update-status-restarting,
     .update-status-upToDate,
-    .changes-progress li.is-complete,
-    .changes-progress li.is-complete > span
+    .spreadsheet-import-progress li.is-complete,
+    .spreadsheet-import-progress li.is-complete > span
   ) {
   color: var(--color-success);
 }

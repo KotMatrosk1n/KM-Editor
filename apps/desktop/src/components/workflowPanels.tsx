@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import { Activity, AlertCircle, AlertTriangle, CheckCircle, ChevronDown, ClipboardCheck } from 'lucide-react';
-import { type ReactNode, useId, useMemo } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { type ApiDiagnostic, type ApplyResult, type ChangePlan } from '../bridge/contracts';
 import { formatDiagnosticSummary, isProjectSetupConfirmation } from '../diagnostics';
 import { useDiagnosticNavigation } from '../diagnosticActions';
@@ -17,6 +17,7 @@ import {
   presentationDiagnosticMessage,
   presentationDiagnosticSeverity
 } from '../features/workbench/analysisPresentationUtils';
+import { ChangeList } from '../features/changes/ChangeList';
 import { ContextHelp } from './ContextHelp';
 import {
   useCommonEditorDiagnostics,
@@ -61,7 +62,7 @@ export function Metric({
   );
 }
 
-export function ApplyResultSection({ applyResult }: { applyResult: ApplyResult }) {
+export function ApplyResultSection({ applyResult, compact = false }: { applyResult: ApplyResult; compact?: boolean }) {
   const { formatLocale, t, translateLiteral } = useLocalization();
   const outputTransaction = applyResult.outputTransaction;
   const hasErrors =
@@ -86,7 +87,7 @@ export function ApplyResultSection({ applyResult }: { applyResult: ApplyResult }
   return (
     <section
       aria-labelledby="apply-result-heading"
-      className={`panel wide-panel apply-result-panel apply-result-${hasErrors ? 'error' : hasWarnings ? 'warning' : 'success'}`}
+      className={`panel wide-panel apply-result-panel ${compact ? 'changes-files ' : ''}apply-result-${hasErrors ? 'error' : hasWarnings ? 'warning' : 'success'}`}
     >
       <div className="panel-heading">
         <ResultIcon aria-hidden="true" size={18} />
@@ -143,17 +144,26 @@ export function ApplyResultSection({ applyResult }: { applyResult: ApplyResult }
       ) : null}
 
       {applyResult.writtenFiles.length > 0 ? (
-        <ul className="written-file-list">
-          {applyResult.writtenFiles.map((writtenFile) => (
-            <li data-localization-ignore="true" key={writtenFile}>
-              {writtenFile}
-            </li>
-          ))}
-        </ul>
+        compact ? (
+          <FileDisclosure path={applyResult.writtenFiles.length === 1 ? applyResult.writtenFiles[0] : undefined}
+            label={<span>{translateLiteral('Written files')} <b>{applyResult.writtenFiles.length.toLocaleString(formatLocale)}</b></span>}>
+            <ChangeList items={applyResult.writtenFiles} searchText={path => path} searchLabel={t('changes.files.search')}>
+              {files => <WrittenFiles files={files} />}
+            </ChangeList>
+          </FileDisclosure>
+        ) : <WrittenFiles files={applyResult.writtenFiles} />
       ) : (
         <p className="empty-copy">{translateLiteral('No files were written.')}</p>
       )}
     </section>
+  );
+}
+
+function WrittenFiles({ files }: { files: readonly string[] }) {
+  return (
+    <ul className="written-file-list">
+      {files.map(path => <li data-localization-ignore="true" key={path}>{path}</li>)}
+    </ul>
   );
 }
 
@@ -185,11 +195,88 @@ export function WorkflowPanelOutputSections({
   );
 }
 
-export function ChangePlanSection({ changePlan }: { changePlan: ChangePlan }) {
+function FileDisclosure({ label, path, children }: { label: ReactNode; path?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return <div className="changes-file-disclosure">
+    <button type="button" className="changes-file-toggle" aria-expanded={open} aria-controls={id}
+      onClick={() => setOpen(!open)}>
+      <ChevronDown aria-hidden="true" size={16} />{label}
+      {path && <span className="changes-file-path" data-localization-ignore="true" title={path}>{path}</span>}
+    </button>
+    <div id={id} hidden={!open}>{open && children}</div>
+  </div>;
+}
+
+type PlanWrite = ChangePlan['writes'][number];
+
+function outputAction(write: PlanWrite) {
+  return write.deletesOutput ? 'delete' : write.replacesExistingOutput ? 'replace' : 'create';
+}
+
+function outputState(write: PlanWrite) {
+  switch (outputAction(write)) {
+    case 'delete': return 'Deletes output file';
+    case 'replace': return 'Replaces output file';
+    case 'create': return 'Creates output file';
+  }
+}
+
+function PlanSources({ write }: { write: PlanWrite }) {
+  const { translateLiteral } = useLocalization();
+  return <div>
+    <dt>{translateLiteral('Sources')}</dt>
+    <dd data-localization-ignore="true">{write.sources.map(source =>
+      `${translateLiteral(formatProjectFileLayer(source.layer))} ${source.relativePath}`).join(', ')}</dd>
+  </div>;
+}
+
+const actions = ['create', 'replace', 'delete'] as const;
+
+function CompactPlan({ writes }: { writes: PlanWrite[] }) {
+  const { t, translateLiteral, formatLocale } = useLocalization();
+  const counts = useMemo(() => {
+    const totals = { create: 0, replace: 0, delete: 0 };
+    for (const write of writes) totals[outputAction(write)]++;
+    return totals;
+  }, [writes]);
+  const summary = actions.map(action => counts[action] > 0 && (
+    <span key={action} className={action === 'delete' ? 'is-delete' : undefined}>
+      {t(`changes.files.${action}`, { count: counts[action].toLocaleString(formatLocale) })}
+    </span>
+  ));
+  return (
+    <FileDisclosure label={summary} path={writes.length === 1 ? writes[0]?.targetRelativePath : undefined}>
+      <ChangeList items={writes} searchLabel={t('changes.files.search')}
+        searchText={write => [write.targetRelativePath, translateLiteral(outputState(write)), translateLiteral(write.reason),
+          ...write.sources.map(source => source.relativePath)].join('\n')}>
+        {visible => <ul className="change-plan-list">
+          {visible.map(write => (
+            <li key={write.targetRelativePath}>
+              <details>
+                <summary>
+                  <ChevronDown aria-hidden="true" size={15} />
+                  <strong data-localization-ignore="true">{write.targetRelativePath}</strong>
+                  <span className={write.deletesOutput ? 'is-delete' : ''}>{translateLiteral(outputState(write))}</span>
+                </summary>
+                <div className="change-plan-description">
+                  <p>{translateLiteral(write.reason)}</p>
+                  <dl><PlanSources write={write} /></dl>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>}
+      </ChangeList>
+    </FileDisclosure>
+  );
+}
+
+export function ChangePlanSection({ changePlan, compact = false }: { changePlan: ChangePlan; compact?: boolean }) {
   const { t, translateLiteral } = useLocalization();
 
   return (
-    <section aria-labelledby="change-plan-heading" className="panel wide-panel">
+    <section aria-labelledby="change-plan-heading" className={compact ? 'panel wide-panel changes-files' : 'panel wide-panel'}>
       <div className="panel-heading">
         <ClipboardCheck aria-hidden="true" size={18} />
         <h2 id="change-plan-heading">{translateLiteral('Output Plan')}</h2>
@@ -212,6 +299,7 @@ export function ChangePlanSection({ changePlan }: { changePlan: ChangePlan }) {
       </div>
 
       {changePlan.writes.length > 0 ? (
+        compact ? <CompactPlan writes={changePlan.writes} /> :
         <ul className="change-plan-list">
           {changePlan.writes.map((write) => (
             <li key={write.targetRelativePath}>
@@ -222,24 +310,9 @@ export function ChangePlanSection({ changePlan }: { changePlan: ChangePlan }) {
               <dl>
                 <div>
                   <dt>{translateLiteral('Output state')}</dt>
-                  <dd>
-                    {translateLiteral(
-                      write.deletesOutput ? 'Deletes output file'
-                        : write.replacesExistingOutput ? 'Replaces output file' : 'Creates output file'
-                    )}
-                  </dd>
+                  <dd>{translateLiteral(outputState(write))}</dd>
                 </div>
-                <div>
-                  <dt>{translateLiteral('Sources')}</dt>
-                  <dd>
-                    {write.sources
-                      .map(
-                        (source) =>
-                          `${translateLiteral(formatProjectFileLayer(source.layer))} ${source.relativePath}`
-                      )
-                      .join(', ')}
-                  </dd>
-                </div>
+                <PlanSources write={write} />
               </dl>
             </li>
           ))}

@@ -759,7 +759,7 @@ import { CompatibilityActions } from './features/pokemon/CompatibilityActions';
 import { ItemEvolutionIntegrity, itemEvolutionField } from './features/pokemon/ItemEvolutionIntegrity';
 import { MegaLearnsetSync } from './features/pokemon/MegaLearnsetSync';
 import { compatibilityEntryEnabled, compatibilityGroupField, compatibilityGroupValue, compatibilityToggleValues, isMoveListCompatibility } from './features/pokemon/compatibilityDrafts';
-import { ShopPendingRemovals } from './features/shops/ShopPendingRemovals';
+import { PendingChanges } from './features/changes/PendingChanges';
 import { OutputHistoryPage, type HistoryChange, type HistoryChangeFormatter } from './features/output-safety/OutputHistoryPage';
 import { createHistoryDisplayContext, loadHistoryDisplayContext } from './features/output-safety/historyDisplayContext';
 import { restorePendingShopInventoryRow } from './features/shops/shopPendingInventory';
@@ -36689,84 +36689,84 @@ function isDexLayoutPendingEdit(edit: PendingEdit) {
   );
 }
 
-function formatPendingEditDomain(domain: string) {
-  const labels: Record<string, string> = {
-    'workflow.angeFight': 'Ange Fight',
-    'workflow.main-mission-20': 'Main Mission 20',
-    'workflow.side-mission-70': 'Side Mission 70',
-    'workflow.main-mission-35': 'Main Mission 35',
-    'workflow.side-mission-96': 'Side Mission 96',
-    'workflow.endgame-scenes': 'Endgame Scenes',
-    'workflow.side-mission-103': 'Side Mission 103',
-    'workflow.side-mission-104': 'Side Mission 104',
-    'workflow.side-mission-111': 'Side Mission 111',
-    'workflow.bagHook': 'Bag Hook',
-    'workflow.battleCafeRewards': 'Battle Cafe Rewards',
-    'workflow.catchCap': 'Catch Cap',
-    'workflow.dynamaxAdventures': 'Dynamax Adventures',
-    'workflow.encounters': 'Wild Encounters',
-    'workflow.outbreaks': 'Outbreaks',
-    'workflow.distortions': 'Space Time Distortions',
-    'workflow.weather': 'Weather',
-    'workflow.gameplayRules': 'Gameplay Rules',
-    [svGameplaySettingsDomain]: 'Gameplay Settings',
-    'workflow.exefs': 'ExeFS Patches',
-    'workflow.exefsPatches': 'ExeFS Patches',
-    'workflow.fairyGymBoosts': 'Fairy Gym Boosts',
-    'workflow.fashionCatalog': 'Fashion Catalog',
-    'workflow.habitatCoordinates': 'Habitat Coordinates',
-    'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
-    'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
-    'workflow.weatherman': 'Weatherman',
-    'workflow.moveRestoration': 'Restore Missing Moves',
-    'workflow.shakingTrees': 'Shaking Trees',
-    'workflow.restoreMissingPokemon': 'Restore Missing Pokemon',
-    'workflow.heldItemChance': 'Held Item Chance',
-    'workflow.gameOptions': 'Game Options',
-    'workflow.obedience': 'Obedience Level',
-    'workflow.raidDens': 'Raid Dens',
-    'workflow.pokeJobs': 'Disable Poke Jobs',
-    'workflow.yComm': 'Disable Y Comm',
-    'workflow.customGifts': 'Custom Gifts',
-    'workflow.trainerWhiteout': 'Trainer Whiteout',
-    'workflow.bbqRewards': 'BBQ Rewards',
-    'workflow.supportBoard': 'Support Board',
-    'workflow.snacksworth': 'Snacksworth',
-    'workflow.starmobiles': 'Starmobiles',
-    'workflow.starBarrage': 'Star Barrage',
-    'workflow.titan-swapper': 'Titan Swapper',
-    'workflow.fashionUnlock': 'Fashion Unlock',
-    'workflow.giftPokemon': 'Gift Pokemon',
-    'workflow.gymUniformRemoval': 'Gym Uniform Removal',
-    'workflow.behavior': 'Behavior',
-    'workflow.hyperTraining': 'Hyper Training',
-    'workflow.hyperspaceBypass': 'Hyperspace Bypass',
-    'workflow.shinyRate': 'Shiny Rate',
-    'workflow.items': 'Items',
-    'workflow.ivScreen': 'IV Screen',
-    'workflow.modelTextures': '3D Model Editor',
-    'workflow.moves': 'Moves',
-    'workflow.placement': 'Placement',
-    'workflow.pokemon': 'Pokemon',
-    'workflow.raidBattles': 'Raid Battles',
-    'workflow.raidBonusRewards': 'Raid Bonus Rewards',
-    'workflow.raidRewards': 'Raid Rewards',
-    'workflow.teraRaids': 'Tera Raids',
-    'workflow.rentalPokemon': 'Rental Pokemon',
-    'workflow.royalCandy': 'Royal Candy',
-    'workflow.shops': 'Shops',
-    'workflow.tmMachineControls': 'TM Machine Controls',
-    'workflow.trainerPools': 'Trainer Pools',
-    'workflow.startingItems': 'Starting Items',
-    'workflow.npcItemGift': 'NPC Item Gift',
-    'workflow.staticEncounters': 'Static Encounters',
-    'workflow.text': 'Text',
-    'workflow.typeChart': 'Type Chart',
-    'workflow.tradePokemon': 'Trade Pokemon',
-    'workflow.trainers': 'Trainers'
-  };
+const pendingEditDomainLabels: Record<string, string> = {
+  'workflow.angeFight': 'Ange Fight',
+  'workflow.main-mission-20': 'Main Mission 20',
+  'workflow.side-mission-70': 'Side Mission 70',
+  'workflow.main-mission-35': 'Main Mission 35',
+  'workflow.side-mission-96': 'Side Mission 96',
+  'workflow.endgame-scenes': 'Endgame Scenes',
+  'workflow.side-mission-103': 'Side Mission 103',
+  'workflow.side-mission-104': 'Side Mission 104',
+  'workflow.side-mission-111': 'Side Mission 111',
+  'workflow.bagHook': 'Bag Hook',
+  'workflow.battleCafeRewards': 'Battle Cafe Rewards',
+  'workflow.catchCap': 'Catch Cap',
+  'workflow.dynamaxAdventures': 'Dynamax Adventures',
+  'workflow.encounters': 'Wild Encounters',
+  'workflow.outbreaks': 'Outbreaks',
+  'workflow.distortions': 'Space Time Distortions',
+  'workflow.weather': 'Weather',
+  'workflow.gameplayRules': 'Gameplay Rules',
+  [svGameplaySettingsDomain]: 'Gameplay Settings',
+  'workflow.exefs': 'ExeFS Patches',
+  'workflow.exefsPatches': 'ExeFS Patches',
+  'workflow.fairyGymBoosts': 'Fairy Gym Boosts',
+  'workflow.fashionCatalog': 'Fashion Catalog',
+  'workflow.habitatCoordinates': 'Habitat Coordinates',
+  'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
+  'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
+  'workflow.weatherman': 'Weatherman',
+  'workflow.moveRestoration': 'Restore Missing Moves',
+  'workflow.shakingTrees': 'Shaking Trees',
+  'workflow.restoreMissingPokemon': 'Restore Missing Pokemon',
+  'workflow.heldItemChance': 'Held Item Chance',
+  'workflow.gameOptions': 'Game Options',
+  'workflow.obedience': 'Obedience Level',
+  'workflow.raidDens': 'Raid Dens',
+  'workflow.pokeJobs': 'Disable Poke Jobs',
+  'workflow.yComm': 'Disable Y Comm',
+  'workflow.customGifts': 'Custom Gifts',
+  'workflow.trainerWhiteout': 'Trainer Whiteout',
+  'workflow.bbqRewards': 'BBQ Rewards',
+  'workflow.supportBoard': 'Support Board',
+  'workflow.snacksworth': 'Snacksworth',
+  'workflow.starmobiles': 'Starmobiles',
+  'workflow.starBarrage': 'Star Barrage',
+  'workflow.titan-swapper': 'Titan Swapper',
+  'workflow.fashionUnlock': 'Fashion Unlock',
+  'workflow.giftPokemon': 'Gift Pokemon',
+  'workflow.gymUniformRemoval': 'Gym Uniform Removal',
+  'workflow.behavior': 'Behavior',
+  'workflow.hyperTraining': 'Hyper Training',
+  'workflow.hyperspaceBypass': 'Hyperspace Bypass',
+  'workflow.shinyRate': 'Shiny Rate',
+  'workflow.items': 'Items',
+  'workflow.ivScreen': 'IV Screen',
+  'workflow.modelTextures': '3D Model Editor',
+  'workflow.moves': 'Moves',
+  'workflow.placement': 'Placement',
+  'workflow.pokemon': 'Pokemon',
+  'workflow.raidBattles': 'Raid Battles',
+  'workflow.raidBonusRewards': 'Raid Bonus Rewards',
+  'workflow.raidRewards': 'Raid Rewards',
+  'workflow.teraRaids': 'Tera Raids',
+  'workflow.rentalPokemon': 'Rental Pokemon',
+  'workflow.royalCandy': 'Royal Candy',
+  'workflow.shops': 'Shops',
+  'workflow.tmMachineControls': 'TM Machine Controls',
+  'workflow.trainerPools': 'Trainer Pools',
+  'workflow.startingItems': 'Starting Items',
+  'workflow.npcItemGift': 'NPC Item Gift',
+  'workflow.staticEncounters': 'Static Encounters',
+  'workflow.text': 'Text',
+  'workflow.typeChart': 'Type Chart',
+  'workflow.tradePokemon': 'Trade Pokemon',
+  'workflow.trainers': 'Trainers'
+};
 
-  return labels[domain] ?? domain;
+function formatPendingEditDomain(domain: string) {
+  return pendingEditDomainLabels[domain] ?? domain;
 }
 
 function getPendingEditEditorLabel(edit: PendingEdit) {
@@ -59484,28 +59484,6 @@ function ChangesSection({
     (edit) => edit.association === null
   );
   const isPendingValidationBusy = isSessionValidating || isChangePlanCreating;
-  const pendingEditGroups: Array<{
-    editorLabel: string;
-    edits: Array<{ details: PendingEditDisplayDetails; edit: PendingEdit; index: number }>;
-    key: string;
-    section: WorkbenchSection | null;
-  }> = [];
-  pendingEdits.forEach((edit, index) => {
-    const details = getPendingEditDisplayDetails(edit, pendingEditContext, translateLiteral);
-    const section = getPendingEditSection(edit);
-    const groupKey = `${edit.domain}:${section ?? 'none'}:${details.editorLabel}`;
-    let group = pendingEditGroups.find((candidate) => candidate.key === groupKey);
-    if (!group) {
-      group = {
-        editorLabel: details.editorLabel,
-        edits: [],
-        key: groupKey,
-        section
-      };
-      pendingEditGroups.push(group);
-    }
-    group.edits.push({ details, edit, index });
-  });
   const hasWriteErrors =
     applyResult?.diagnostics.some((diagnostic) => diagnostic.severity === 'error') ?? false;
   const progressSteps = [
@@ -59547,24 +59525,23 @@ function ChangesSection({
     <>
       {changeSetWorkspace}
       <OutputSafetyPanel controller={outputSafety} />
-      <section aria-labelledby="changes-heading" className="panel wide-panel">
-        <div className="panel-heading">
+      <section aria-labelledby="changes-heading" className="panel wide-panel changes-panel">
+        <div className="panel-heading changes-heading">
           <ClipboardCheck aria-hidden="true" size={18} />
           <h2 id="changes-heading">{translateLiteral('Changes')}</h2>
+          <ol aria-label={translateLiteral('Changes')} className="changes-progress">
+            {progressSteps.map((step, index) => (
+              <li
+                aria-current={index === activeProgressIndex ? 'step' : undefined}
+                className={step.complete ? 'is-complete' : index === activeProgressIndex ? 'is-active' : ''}
+                key={step.label}
+              >
+                <span aria-hidden="true">{index + 1}</span>
+                <strong>{translateLiteral(step.label)}</strong>
+              </li>
+            ))}
+          </ol>
         </div>
-
-        <ol aria-label={translateLiteral('Changes')} className="changes-progress">
-          {progressSteps.map((step, index) => (
-            <li
-              aria-current={index === activeProgressIndex ? 'step' : undefined}
-              className={step.complete ? 'is-complete' : index === activeProgressIndex ? 'is-active' : ''}
-              key={step.label}
-            >
-              <span aria-hidden="true">{index + 1}</span>
-              <strong>{translateLiteral(step.label)}</strong>
-            </li>
-          ))}
-        </ol>
 
         <div className="changes-summary">
           <Metric label="Pending changes" value={pendingEdits.length.toString()} />
@@ -59591,7 +59568,7 @@ function ChangesSection({
             disabled={
               pendingEdits.length === 0 ||
               isEditSessionMutating ||
-              isSessionValidating ||
+              isPendingValidationBusy ||
               isChangePlanApplying
             }
             onClick={onValidateEditSession}
@@ -59729,140 +59706,38 @@ function ChangesSection({
         ) : null}
 
         {pendingEdits.length > 0 ? (
-          <div
-            aria-label={t('changes.pending.regionAria', { count: pendingEdits.length })}
-            className="pending-edit-groups"
-            role="region"
-          >
-            {pendingEditGroups.map((group, groupIndex) => {
-              const headingId = `pending-edit-group-${groupIndex}`;
-              return (
-                <section
-                  aria-labelledby={headingId}
-                  className="pending-edit-group"
-                  key={group.key}
-                >
-                  <div className="pending-edit-group-heading">
-                    <div>
-                      <h3 id={headingId}>{translateLiteral(group.editorLabel)}</h3>
-                      <span>{group.edits.length}</span>
-                    </div>
-                    {group.section ? (
-                      <button
-                        aria-label={`${translateLiteral('Open')} ${translateLiteral(group.editorLabel)}`}
-                        className="secondary-button compact-button"
-                        disabled={
-                          isEditSessionMutating ||
-                          isSessionValidating ||
-                          isChangePlanCreating ||
-                          isChangePlanApplying
-                        }
-                        onClick={() => onOpenEditor(group.section!)}
-                        type="button"
-                      >
-                        <ExternalLink aria-hidden="true" size={15} />
-                        <span>{translateLiteral('Open')}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                  <ul className="pending-edit-list">
-                    {group.edits.map(({ details, edit, index }) => (
-                      <li key={`${edit.domain}-${edit.recordId ?? index}-${edit.field ?? 'field'}`}>
-                        <button
-                          aria-label={t('changes.pending.removeAria', {
-                            index: index + 1,
-                            summary: localizePendingEditSummary(edit, details, t, translateLiteral)
-                          })}
-                          className="danger-button icon-button pending-edit-remove-button"
-                          data-localization-ignore={isPendingPokemonTypeEdit(edit) ? 'true' : undefined}
-                          disabled={
-                            isEditSessionMutating ||
-                            isSessionValidating ||
-                            isChangePlanCreating ||
-                            isChangePlanApplying
-                          }
-                          onClick={() => onRemovePendingEdit(index)}
-                          title={translateLiteral('Remove this pending change')}
-                          type="button"
-                        >
-                          <Trash2 aria-hidden="true" size={16} />
-                        </button>
-                        <div className="pending-edit-content">
-                          <div className="pending-edit-title-row">
-                            <strong data-localization-ignore={isPendingPokemonTypeEdit(edit) ? 'true' : undefined}>
-                              {localizePendingEditSummary(edit, details, t, translateLiteral)}
-                            </strong>
-                          </div>
-                          <dl className="pending-edit-meta pending-edit-summary-meta">
-                            <div>
-                              <dt>{translateLiteral('Record')}</dt>
-                              <dd>
-                                {localizePendingEditRecordLabel(
-                                  edit,
-                                  pendingEditContext,
-                                  details,
-                                  t
-                                )}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>{translateLiteral('Field')}</dt>
-                              <dd>
-                                {localizePendingEditFieldLabel(
-                                  edit,
-                                  pendingEditContext,
-                                  details,
-                                  t,
-                                  translateLiteral
-                                )}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>{translateLiteral('New value')}</dt>
-                              <dd data-localization-ignore={isPendingPokemonTypeEdit(edit) ? 'true' : undefined}>
-                                {localizePendingEditNewValue(edit, details, t, translateLiteral)}
-                              </dd>
-                            </div>
-                          </dl>
-                          <ShopPendingRemovals edit={edit} workflow={pendingEditContext.shopsWorkflow}
-                            disabled={isEditSessionMutating || isSessionValidating || isChangePlanCreating || isChangePlanApplying}
-                            onRemove={(sourceIndex) => onRemovePendingEdit(index, sourceIndex)} />
-                          <details className="pending-edit-technical-details">
-                            <summary>{translateLiteral('Technical details')}</summary>
-                            <dl className="pending-edit-meta">
-                              <div>
-                                <dt>{translateLiteral('Record key')}</dt>
-                                <dd>{details.recordKey}</dd>
-                              </div>
-                              <div>
-                                <dt>{translateLiteral('Field key')}</dt>
-                                <dd>{details.fieldKey}</dd>
-                              </div>
-                              <div>
-                                <dt>{translateLiteral('Source')}</dt>
-                                <dd>{details.sourceLabel}</dd>
-                              </div>
-                            </dl>
-                          </details>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
+          <PendingChanges
+            key={editSession?.sessionId}
+            edits={pendingEdits}
+            editorLabel={getPendingEditEditorLabel}
+            sectionFor={getPendingEditSection}
+            describe={edit => {
+              const details = getPendingEditDisplayDetails(edit, pendingEditContext, translateLiteral);
+              return {
+                summary: localizePendingEditSummary(edit, details, t, translateLiteral),
+                record: localizePendingEditRecordLabel(edit, pendingEditContext, details, t),
+                field: localizePendingEditFieldLabel(edit, pendingEditContext, details, t, translateLiteral),
+                value: localizePendingEditNewValue(edit, details, t, translateLiteral),
+                recordKey: details.recordKey,
+                fieldKey: details.fieldKey,
+                source: details.sourceLabel,
+                localizedType: isPendingPokemonTypeEdit(edit)
+              };
+            }}
+            shops={pendingEditContext.shopsWorkflow}
+            disabled={isEditSessionMutating || isPendingValidationBusy || isChangePlanApplying}
+            onOpen={onOpenEditor}
+            onRemove={onRemovePendingEdit}
+          />
         ) : (
           <p className="empty-copy">{translateLiteral('No pending changes.')}</p>
         )}
       </section>
 
       {changePlan ? (
-        <ChangePlanSection
-          changePlan={changePlan}
-        />
+        <ChangePlanSection key={changePlan.sessionId} changePlan={changePlan} compact />
       ) : null}
-      {applyResult ? <ApplyResultSection applyResult={applyResult} /> : null}
+      {applyResult ? <ApplyResultSection key={applyResult.applyId} applyResult={applyResult} compact /> : null}
       <DiagnosticsSection diagnostics={combinedDiagnostics} />
     </>
   );
