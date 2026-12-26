@@ -19,7 +19,8 @@ using static KM.SwSh.MoveRestoration.SwShMoveRestoration;
 
 namespace KM.SwSh.MoveRestoration;
 
-public sealed record SwShMoveRestorationRow(int Id, string Name, string Description, string Animation, bool Installed, int SaveReferences);
+public sealed record SwShMoveRestorationRow(int Id, string Name, string Description, string Animation, bool Installed,
+    int SaveReferences, bool AnimationUpdate = false);
 public sealed record SwShMoveRestorationWorkflow(bool CanEdit, ProjectGame? DetectedGame, IReadOnlyList<SwShMoveRestorationRow> Moves,
     string SaveStatus, IReadOnlyList<ValidationDiagnostic> Diagnostics)
 {
@@ -68,8 +69,12 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
         if (!HasErrors(diagnostics))
         {
             var edits = state.Workflow.Moves.Where(row => row.Installed != requested[row.Id])
-                .Select(row => CreateEdit(row.Id, requested[row.Id], state.Workflow.SaveStatus == "missing" && confirmRemovalWithoutSave, packages.GetValueOrDefault(row.Id)));
-            current = current with { PendingEdits = [.. current.PendingEdits.Where(edit => edit.Domain != Domain), .. edits] };
+                .Select(row => CreateEdit(row.Id, requested[row.Id], state.Workflow.SaveStatus == "missing" && confirmRemovalWithoutSave,
+                    packages.GetValueOrDefault(row.Id)));
+            // Preserve explicit integrity repairs unless the move is being removed.
+            var retained = current.PendingEdits.Where(edit => edit.Domain != Domain || edit.Field == "animation" &&
+                int.TryParse(edit.RecordId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && requested.GetValueOrDefault(id));
+            current = current with { PendingEdits = [.. retained, .. edits] };
         }
         return new(state.Workflow, current, diagnostics);
     }
@@ -99,30 +104,34 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
     {
         outputs = [];
         var requested = new Dictionary<int, bool>();
+        var updating = new HashSet<int>();
         var packages = new Dictionary<int, string>();
         var confirmed = session.PendingEdits.Any(edit => edit.NewValue == "confirmed");
         foreach (var edit in session.PendingEdits)
         {
+            var update = edit.Field == "animation";
             if (!int.TryParse(edit.RecordId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                || !SwShMoveRestoration.Moves.Any(move => move.Id == id) || !requested.TryAdd(id, edit.NewValue == "true"))
+                || !SwShMoveRestoration.Moves.Any(move => move.Id == id) || !requested.TryAdd(id, update || edit.NewValue == "true"))
                 return new(session.Id, [], [InvalidSession()]);
-            if (requested[id] && SourceFor(id) is not null)
+            if (update) updating.Add(id);
+            else if (requested[id] && SourceFor(id) is not null)
             {
                 var hash = edit.Sources.FirstOrDefault()?.RelativePath?.Split('/').LastOrDefault();
                 if (hash is not { Length: 64 } || !hash.All(char.IsAsciiHexDigitLower))
                     return new(session.Id, [], [InvalidSession("invalidArtifact", id)]);
                 packages.Add(id, hash);
             }
-            var expected = CreateEdit(id, requested[id], confirmed, packages.GetValueOrDefault(id));
-            if (edit.Domain != Domain || edit.Field != Field || edit.RecordId != expected.RecordId || edit.NewValue != expected.NewValue
+            var expected = update ? CreateAnimationEdit(id) : CreateEdit(id, requested[id], confirmed, packages.GetValueOrDefault(id));
+            if (edit.Domain != Domain || edit.Field != expected.Field || edit.RecordId != expected.RecordId || edit.NewValue != expected.NewValue
                 || edit.Summary != expected.Summary || !edit.Sources.SequenceEqual(expected.Sources))
                 return new(session.Id, [], [InvalidSession("invalidSession", id)]);
         }
         if (requested.Count == 0) return new(session.Id, [], [InvalidSession()]);
-        var state = Read(paths, requested, confirmed, packages, cache: cache);
+        var state = Read(paths, requested, confirmed, packages, cache: cache, updating: updating);
         var diagnostics = RequireEditable(state);
         if (HasErrors(diagnostics)) return new(session.Id, [], diagnostics);
-        if (state.Workflow.Moves.FirstOrDefault(row => requested.TryGetValue(row.Id, out var enabled) && enabled == row.Installed) is { } stale)
+        if (state.Workflow.Moves.FirstOrDefault(row => requested.TryGetValue(row.Id, out var enabled) &&
+            (updating.Contains(row.Id) ? !row.Installed || !row.AnimationUpdate : enabled == row.Installed)) is { } stale)
             return new(session.Id, [], [Error(StaleCode, "The installed moves changed. Refresh and stage again.",
                 field: Failure.Field("review", "installationChanged", stale.Id))]);
         var writes = new List<PlannedFileWrite>();
@@ -206,7 +215,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
 
     private State Read(ProjectPaths paths, Dictionary<int, bool>? requested = null, bool confirmed = false,
         Dictionary<int, string>? packages = null, Func<IReadOnlyCollection<int>, Dictionary<int, string>>? prepare = null,
-        Dictionary<int, SwShMovePackage>? cache = null)
+        Dictionary<int, SwShMovePackage>? cache = null, HashSet<int>? updating = null)
     {
         var sources = new List<ProjectFileReference>();
         var files = new Dictionary<string, Input>(StringComparer.OrdinalIgnoreCase);
@@ -265,6 +274,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                 var marker = FileAt(Metadata(id));
                 if (marker.Vanilla is not null) throw new InvalidDataException();
                 var installed = marker.Source is not null;
+                var animationUpdate = false;
                 if (installed)
                 {
                     var entry = JsonSerializer.Deserialize<Installation>(marker.Required, MetadataOptions);
@@ -277,18 +287,14 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                         || (SourceFor(id) is null ? entry.AssetHashes.Length != 0 : entry.AssetHashes.Length is < 2 or > 513))
                         throw new InvalidDataException();
                     installs.Add(id, entry);
+                    step = "installedRecord";
+                    var record = ParseMove(id, FileAt(MovePath(id)).Required).Record;
+                    if (!record.CanUseMove)
+                        diagnostics.Add(Error(Code + "CONFLICT", $"Restored move {id} was disabled outside this editor.",
+                            MovePath(id), Failure.Field(step, "disabledExternally", id)));
                     step = "installedAnimation";
-                    if (entry.TurnAnimationHash is { } turnHash)
-                    {
-                        var turn = FileAt(AuxiliaryPath(id));
-                        if (!turn.Layered || !TryOriginalTiming(turn.Required, turnHash, out _))
-                            diagnostics.Add(Error(Code + "CONFLICT", $"The additional animation for move {id} has changed. Check its output before continuing.",
-                                turn.Path, Failure.Field(step, "additionalAnimationChanged", id)));
-                    }
-                    var sequence = FileAt(SequencePath(id));
-                    if (!sequence.Layered || !TryOriginalTiming(sequence.Required, entry.AnimationHash, out _))
-                        diagnostics.Add(Error(Code + "CONFLICT", $"The animation for move {id} has changed. Check its output before continuing.",
-                            sequence.Path, Failure.Field(step, "animationChanged", id)));
+                    animationUpdate = CheckAnimation(entry, record.Core.Category, FileAt, diagnostics,
+                        updating?.Contains(id) == true ? Update : null);
                     step = "installedAssets";
                     for (var index = 0; index < entry.AssetHashes.Length; index++)
                     {
@@ -297,10 +303,6 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                             diagnostics.Add(Error(Code + "CONFLICT", $"An effect or sound for move {id} changed. Check its output before continuing.",
                                 asset.Path, Failure.Field(step, index == 0 ? "soundChanged" : "effectChanged", id)));
                     }
-                    step = "installedRecord";
-                    if (!ParseMove(id, FileAt(MovePath(id)).Required).Record.CanUseMove)
-                        diagnostics.Add(Error(Code + "CONFLICT", $"Restored move {id} was disabled outside this editor.",
-                            MovePath(id), Failure.Field(step, "disabledExternally", id)));
                 }
                 step = "baseText";
                 var references = save.Counts.GetValueOrDefault(id);
@@ -312,7 +314,7 @@ public sealed partial class SwShMoveRestorationService(ProjectWorkspaceService? 
                         throw new InvalidDataException();
                     var description = installed || currentInfo[id].Text != originalInfo[id].Text
                         ? currentInfo[id].Text : descriptionsForLanguage.GetValueOrDefault(id) ?? "";
-                    rows.Add(new(id, names[id].Text, description, SourceLabel(id), installed, references));
+                    rows.Add(new(id, names[id].Text, description, SourceLabel(id), installed, references, animationUpdate));
                 }
                 if (requested is null || !requested.TryGetValue(id, out var enable) || installed == enable) continue;
                 if (enable) adding.Add(id);

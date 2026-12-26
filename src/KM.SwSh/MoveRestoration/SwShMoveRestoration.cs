@@ -166,33 +166,38 @@ public static class SwShMoveRestoration
 
         void AddMove(int id, SwShRestorationDonor? donor)
         {
+            byte category;
             if (id <= LastOriginalId)
             {
                 var file = ParseMove(id, Read(MovePath(id)));
+                category = file.Record.Core.Category;
                 if (!file.Record.CanUseMove || id == 171)
                     output.Add(MovePath(id), file.WriteEdited(EnableRestoration(file.Record)));
             }
+            else category = ParseMove(id, packages[id].Record!).Record.Core.Category;
 
             if (id == 128)
             {
-                var (initial, turn) = SwShMovePresentation.Clamp(Read);
+                var (initial, turn) = SwShMovePresentation.Clamp(category, Read);
                 AddNew(SequencePath(id), initial);
                 AddNew(ClampTurnPath, turn);
             }
             else if (donor is null)
-                AddNew(SequencePath(id), SwShMovePresentation.Native(id, Read));
+                AddNew(SequencePath(id), SwShMovePresentation.Native(id, category, Read));
             else
             {
                 var assets = packages[id].Assets;
+                var attack = SwShMovePresentation.WithAttackMotion(assets[0], id, category);
                 // Razor Wind loads a separate sequence on the second turn.
-                if (id == 13) AddNew(AuxiliaryPath(id), assets[0]);
-                for (var index = 0; index < assets.Length; index++)
+                if (id == 13) AddNew(AuxiliaryPath(id), attack);
+                AddNew(SequencePath(id), id == 13 ? SwShMovePresentation.RazorWindCharge(attack) : attack);
+                for (var index = 1; index < assets.Length; index++)
                 {
                     var path = SwShMovePackage.PathFor(id, index);
                     if (index == 1 && readBase(path) is { } bank && bank.AsSpan().SequenceEqual(readEffective(path)))
                         output.Add(path, assets[index]);
                     else
-                        AddNew(path, id == 13 && index == 0 ? SwShMovePresentation.RazorWindCharge(assets[0]) : assets[index]);
+                        AddNew(path, assets[index]);
                 }
             }
         }

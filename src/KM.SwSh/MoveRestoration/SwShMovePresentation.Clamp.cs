@@ -9,7 +9,7 @@ internal static partial class SwShMovePresentation
 {
     // Both games retain Clamp's animated shell and separate sound events for
     // use and residual damage. Rebuild the missing BSEQ files from those assets.
-    internal static (byte[] Initial, byte[] Turn) Clamp(Func<string, byte[]> read)
+    internal static (byte[] Initial, byte[] Turn) Clamp(byte category, Func<string, byte[]> read)
     {
         const string root = "bin/battle/waza/model/";
         const string folder = root + "ew128_shell/";
@@ -67,7 +67,7 @@ internal static partial class SwShMovePresentation
             At("Orion3DSoundCreate", 0, 0, 100, Text(cue, 128));
             At("Orion3DSoundFollowPoke", 0, 0, 100, 1, 1, 0, 0, 0, 0, 1, 0);
             At("Orion3DSoundPostEvent", 0, 0, 100, Text(cue, 128));
-            if (!turn) At("PokemonAttackMotion", 1, 1, 0, 0, 33);
+            if (!turn) At("PokemonAttackMotion", 1, 1, 0, 0, AttackMotion(128, category));
             At("ModelCreate", open, end, 50, Text("data:/" + model, 256), 0, 0, 6, 0, 0);
             At("ModelSetAnimationConfig", open, open, 50, Text("data:/" + config, 256));
             At("ModelCahngeAnimationState", open, open, 50, Text("ew128_shell_open", 64));

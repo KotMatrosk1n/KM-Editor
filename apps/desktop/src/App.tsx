@@ -10587,7 +10587,7 @@ export function App({
       () => generation === moveRestorationGenerationRef.current);
   };
 
-  const handleStageMoveRestoration = async ({ enabledIds, confirmRemovalWithoutSave, ...sources }: MoveRestorationSetting) => {
+  const handleStageMoveRestoration = async (setting: MoveRestorationSetting) => {
     const activeSession = getEditSessionForSection('moveRestoration');
     if (!activeSession) return false;
     let accepted = false;
@@ -10597,10 +10597,11 @@ export function App({
     try {
       await runEditSessionMutation(async session => {
         const response = await bridge.stageMoveRestoration({
-          paths: createProjectPaths(draftPaths), session, enabledIds, confirmRemovalWithoutSave, ...sources
+          paths: createProjectPaths(draftPaths), session, ...setting
         }, moveRestorationWorkflow?.moves.filter(move => move.installed).map(move => move.id));
         const returned = getMoveRestorationPending(response.session, response.workflow);
-        const acknowledged = returned !== null && returned.length === enabledIds.length && returned.every(id => enabledIds.includes(id));
+        const expected = 'checkIntegrity' in setting ? getMoveRestorationPending(session, response.workflow) : setting.enabledIds;
+        const acknowledged = returned !== null && expected !== null && returned.length === expected.length && returned.every(id => expected.includes(id));
         const matches = response.workflow.canEdit && response.workflow.detectedGame === draftPaths.selectedGame &&
           response.session.sessionId === activeSession.sessionId && acknowledged;
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
@@ -10610,9 +10611,9 @@ export function App({
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
       }, response => {
         setScopedEditorPanelDiagnostics('moveRestoration', response.diagnostics);
+        if ('checkIntegrity' in setting || response.didSucceed) setMoveRestorationWorkflow(response.workflow);
         if (response.didSucceed) {
           accepted = true;
-          setMoveRestorationWorkflow(response.workflow);
           setEditSessionSection('moveRestoration');
         }
       }, activeSession);
