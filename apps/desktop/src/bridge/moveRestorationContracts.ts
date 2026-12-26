@@ -6,7 +6,7 @@ const moveId = z.number().int().positive();
 const moveRow = z.strictObject({
   id: moveId, name: z.string(), description: z.string(),
   source: z.enum(['base', 'scarletViolet', 'legendsArceus', 'legendsZA']),
-  installed: z.boolean(), saveReferences: z.number().int().nonnegative()
+  installed: z.boolean(), saveReferences: z.number().int().nonnegative(), animationUpdate: z.boolean()
 });
 export const moveRestorationWorkflowSchema = z.strictObject({
   canEdit: z.boolean(), detectedGame: projectGameSchema.nullable(), moves: z.array(moveRow),
@@ -17,11 +17,15 @@ export const moveRestorationWorkflowSchema = z.strictObject({
 }).refine(workflow => !workflow.canEdit || ((workflow.detectedGame === 'sword' || workflow.detectedGame === 'shield')
   && workflow.moves.length > 0 && new Set(workflow.moves.map(move => move.id)).size === workflow.moves.length));
 export const loadMoveRestorationRequestSchema = z.strictObject({ paths: projectPathsSchema });
-export const stageMoveRestorationRequestSchema = z.strictObject({ paths: projectPathsSchema,
+const stageFields = { paths: projectPathsSchema, session: editSessionSchema.nullable() };
+const selectionRequest = z.strictObject({ ...stageFields,
   scarletViolet: z.string(), legendsArceus: z.string(), legendsZA: z.string(), support: z.string().nullable(),
-  enabledIds: z.array(moveId), confirmRemovalWithoutSave: z.boolean(), session: editSessionSchema.nullable()
+  enabledIds: z.array(moveId), confirmRemovalWithoutSave: z.boolean()
 });
-export type MoveRestorationSetting = Omit<StageMoveRestorationRequest, 'paths' | 'session'>;
+export const stageMoveRestorationRequestSchema = z.union([
+  selectionRequest, z.strictObject({ ...stageFields, checkIntegrity: z.literal(true) })
+]);
+export type MoveRestorationSetting = Omit<z.infer<typeof selectionRequest>, 'paths' | 'session'> | { checkIntegrity: true };
 export const loadMoveRestorationResponseSchema = z.strictObject({ workflow: moveRestorationWorkflowSchema });
 export const stageMoveRestorationResponseSchema = z.strictObject({ workflow: moveRestorationWorkflowSchema,
   session: editSessionSchema, diagnostics: z.array(apiDiagnosticSchema) });
@@ -38,15 +42,20 @@ export function getMoveRestorationPending(session: EditSession | null, workflow:
     if (edit.domain !== 'workflow.moveRestoration') continue;
     const id = Number(edit.recordId);
     const restore = edit.newValue === 'true';
-    const imported = restore && workflow.moves.find(move => move.id === id)?.source !== 'base';
+    const update = edit.field === 'animation';
+    const move = workflow.moves.find(row => row.id === id);
+    const imported = restore && move?.source !== 'base';
     const suffix = imported ? edit.sources[0]?.relativePath.slice(-65) : '';
-    if ((imported && !/^\/[a-f0-9]{64}$/.test(suffix)) || !enabled.has(id) || seen.has(id) || String(id) !== edit.recordId || edit.field !== 'enabled'
-      || (!restore && edit.newValue !== 'false' && edit.newValue !== 'confirmed')
-      || edit.summary !== (restore ? 'Restore move ' + id + '.' : 'Remove restored move ' + id + '.')
+    if (!move || seen.has(id) || String(id) !== edit.recordId || (imported && !/^\/[a-f0-9]{64}$/.test(suffix))
       || edit.sources.length !== 1 || edit.sources[0].layer !== 'pending'
       || edit.sources[0].relativePath !== 'pending/moveRestoration/' + id + '/' + edit.newValue + suffix) return null;
+    if (update) {
+      if (!move.installed || !move.animationUpdate || edit.newValue !== 'update'
+        || edit.summary !== 'Update animation for move ' + id + '.') return null;
+    } else if (edit.field !== 'enabled' || (!restore && edit.newValue !== 'false' && edit.newValue !== 'confirmed')
+      || edit.summary !== (restore ? 'Restore move ' + id + '.' : 'Remove restored move ' + id + '.')) return null;
     seen.add(id);
-    enabled.set(id, restore);
+    enabled.set(id, restore || update);
   }
   return workflow.moves.filter(move => enabled.get(move.id)).map(move => move.id);
 }

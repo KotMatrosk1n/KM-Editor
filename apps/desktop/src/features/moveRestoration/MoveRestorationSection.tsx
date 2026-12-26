@@ -47,9 +47,16 @@ export function MoveRestorationSection({ desktopServices, paths, bridge, workflo
   const pending = workflow ? getMoveRestorationPending(session, workflow) : null;
   const [draft, setDraft] = useState<number[] | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [integrityChecked, setIntegrityChecked] = useState(false);
   const [verifiedPlaFolder, setVerifiedPlaFolder] = useState<string | null>(null);
   const selected = draft ?? pending ?? [];
   const dirty = moves.some(move => selected.includes(move.id) !== !!pending?.includes(move.id));
+  const stagedAnimations = new Set(session?.pendingEdits.filter(edit =>
+    edit.domain === 'workflow.moveRestoration' && edit.field === 'animation').map(edit => Number(edit.recordId)));
+  const repairs = moves.filter(move => move.animationUpdate && pending?.includes(move.id));
+  const available = repairs.filter(move => !stagedAnimations.has(move.id)).length;
+  const repairState = !workflow?.canEdit || pending === null ? 'Blocked' : available ? 'Available'
+    : repairs.length ? 'Staged' : moves.some(move => move.installed && pending.includes(move.id)) ? 'Installed' : 'NotApplicable';
   const removing = moves.filter(move => move.installed && !selected.includes(move.id));
   const blocked = removing.some(move => move.saveReferences > 0 || workflow?.saveStatus === 'invalid');
   const needsConfirmation = removing.length > 0 && workflow?.saveStatus === 'missing';
@@ -68,6 +75,7 @@ export function MoveRestorationSection({ desktopServices, paths, bridge, workflo
     setConfirmed(false);
   };
   useEffect(() => { onDirtyStateChange(dirty); }, [dirty, onDirtyStateChange]);
+  useEffect(() => { setIntegrityChecked(false); }, [isEditing, projectKey]);
   useEffect(() => () => onDirtyStateChange(false), [onDirtyStateChange]);
   usePublishCommonEditorError({ domain: 'workflow.moveRestoration', field: 'enabled',
     message: workflow && pending === null ? t('moveRestoration.failed') : null });
@@ -79,6 +87,11 @@ export function MoveRestorationSection({ desktopServices, paths, bridge, workflo
       enabledIds: selected, confirmRemovalWithoutSave: needsConfirmation && confirmed,
       ...folders, support: sources.support.trim() || null
     })) change(null);
+  };
+  const checkIntegrity = async () => {
+    if (!canEdit) return;
+    setIntegrityChecked(false);
+    if (await onStage({ checkIntegrity: true })) setIntegrityChecked(true);
   };
 
   const enabled = focused && selected.includes(focused.id);
@@ -102,12 +115,18 @@ export function MoveRestorationSection({ desktopServices, paths, bridge, workflo
             aria-busy={isStaging || undefined} onClick={() => void stage()}>
             <Save size={16} aria-hidden="true" /><span>{translateLiteral(isStaging ? 'Staging' : 'Stage')}</span>
           </button>
+          <button className="secondary-button" type="button" disabled={!canEdit}
+            onClick={() => void checkIntegrity()}>{t('restoration.checkIntegrity')}</button>
           <button className="danger-button" type="button" disabled={isStaging}
             onClick={() => onCancelEditSession(() => change(null))}>
             <X size={16} aria-hidden="true" /><span>{translateLiteral('Cancel')}</span>
           </button>
           <span>{t('moveRestoration.selected')} {selected.length} / {moves.length}</span>
         </EditorSessionBarActions> : null}
+        {repairState !== 'Blocked' && (repairs.length > 0 || integrityChecked) && <div className="move-restore-confirm" role="status">
+          {available ? t('moveRestoration.animationUpdates', { count: available })
+            : repairs.length ? t('moveRestoration.animationStaged', { count: repairs.length }) : t('moveRestoration.integrityCurrent')}
+        </div>}
         {dirty && required.size > 0 ? <div className="move-restore-confirm" role="status">
           <span>{t('moveRestoration.required')} <strong>{[...required].join(', ')}</strong></span>
         </div> : null}
@@ -168,6 +187,19 @@ export function MoveRestorationSection({ desktopServices, paths, bridge, workflo
             setSources(next);
             setSourcesSaveFailed(!rememberRestorationSources(projectKey, next));
           }} />
+      </EditorWorkspaceSection>
+      <EditorWorkspaceSection id="repairs" label={t('restoration.integrityRepairs')}
+        summary={repairState === 'Available' || repairState === 'Blocked'
+          ? <span className="restoration-repair-warning">{t('restoration.integrityState.' + repairState)}</span> : undefined}>
+        <dl className="restoration-integrity" aria-live="polite"><div>
+          <dt>{t('moveRestoration.animationRepair')}</dt>
+          <dd><span data-repair-state={repairState}>{t('restoration.integrityState.' + repairState)}</span>
+            {repairs.length > 0 && <details><summary>{t('restoration.integrityDetails')} ({repairs.length})</summary>
+              {repairs.map(move => <p key={move.id}>#{move.id} {move.name} · {t('restoration.integrityState.' +
+                (stagedAnimations.has(move.id) ? 'Staged' : 'Available'))}</p>)}
+            </details>}
+          </dd>
+        </div></dl>
       </EditorWorkspaceSection>
       {unavailable.length > 0 ? <EditorWorkspaceSection id="unavailable" label={t('moveRestoration.unavailable')}
         summary={<span>{unavailable.length}</span>}>

@@ -14,7 +14,7 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
     private SwShBseqFile? layout;
     private SwShMoveSound? sounds;
 
-    public IReadOnlyDictionary<string, byte[]> PreparePresentation(int id)
+    private IReadOnlyDictionary<string, byte[]> PreparePresentation(int id, byte category)
     {
         if (!HasSource(id, donor))
             throw new InvalidDataException($"Move {id} has no mapped presentation in {donor}.");
@@ -25,7 +25,7 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
             sounds ??= new(root, donor, readBase("romfs/bin/sound/NX64/wwise/bank/ew001.bnk"));
             return sounds.Convert(id, timeline.SelectMany(part => part.Audio).ToArray());
         });
-        return During("effects", id, () => SwShMovePresentation.Convert(id, timeline, readDonor, layout, bank));
+        return During("effects", id, () => SwShMovePresentation.Convert(id, category, timeline, readDonor, layout, bank));
     }
 
     public Dictionary<int, string> Stage(ProjectPaths paths, IReadOnlyCollection<int> ids)
@@ -64,9 +64,12 @@ public sealed class SwShMoveConversion(SwShRestorationDonor donor, string root,
             }
         }
         return ids.ToDictionary(id => id, id => During("storePackage", id, () =>
-            SwShMovePackage.Store(paths, id, PreparePresentation(id), descriptions[id],
-                names.ContainsKey(id) ? During("mechanics", id, () => SwShMoveDataFile.Write(source.ConvertMove(id, version))) : null,
-                names.GetValueOrDefault(id))));
+        {
+            var record = names.ContainsKey(id) ? During("mechanics", id, () => source.ConvertMove(id, version)) : null;
+            var category = (record ?? SwShMoveRestoration.ParseMove(id, readBase(SwShMoveRestoration.MovePath(id))).Record).Core.Category;
+            return SwShMovePackage.Store(paths, id, PreparePresentation(id, category), descriptions[id],
+                record is null ? null : SwShMoveDataFile.Write(record), names.GetValueOrDefault(id));
+        }));
     }
 
     public static bool HasSource(int id, SwShRestorationDonor source) => source switch

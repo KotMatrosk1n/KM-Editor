@@ -17,7 +17,7 @@ internal static partial class SwShMovePresentation
 
     // These moves retain their own effects and events. Their original
     // sequencing is missing, so supply explicit timing for each move.
-    internal static byte[] Native(int id, Func<string, byte[]> read)
+    internal static byte[] Native(int id, byte category, Func<string, byte[]> read)
     {
         var timeline = id switch
         {
@@ -72,10 +72,10 @@ internal static partial class SwShMovePresentation
                 !audio.Objects.Any(obj => obj.Type == 4 && obj.Id == SwShVoiceWriter.Hash(cue.Name))))
             throw new InvalidDataException($"Missing sound events for move {id}.");
         var layout = SwShBseqFile.Parse(read(SwShMoveRestoration.SequencePath(1)));
-        return Convert(id, [timeline], read, layout, bank, native: true)[SwShMoveRestoration.SequencePath(id)];
+        return Convert(id, category, [timeline], read, layout, bank, native: true)[SwShMoveRestoration.SequencePath(id)];
     }
 
-    internal static Dictionary<string, byte[]> Convert(int id, SwShMoveTimeline[] hits, Func<string, byte[]> read,
+    internal static Dictionary<string, byte[]> Convert(int id, byte category, SwShMoveTimeline[] hits, Func<string, byte[]> read,
         SwShBseqFile layout, byte[] bank, bool native = false)
     {
         if (hits.Length is 0 or > 5 || hits.Any(hit => hit.Frames <= 0 ||
@@ -138,7 +138,7 @@ internal static partial class SwShMovePresentation
                 At("Orion3DSoundFollowPoke", 0, 0, soundGroup, cue.Defender ? 1 : 0, 0, 0, 0, 0, 0, 1, 0);
                 At("Orion3DSoundPostEvent", cue.Start, cue.Start, soundGroup, name);
             }
-            At("PokemonAttackMotion", timeline.Motion, timeline.Motion, 0, 0, 33);
+            At("PokemonAttackMotion", timeline.Motion, timeline.Motion, 0, 0, AttackMotion(id, category));
             if (timeline.Hit is int hit)
             {
                 var show = Math.Max(0, hit - 10);

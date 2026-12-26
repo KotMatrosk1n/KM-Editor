@@ -6037,12 +6037,18 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
     private string DispatchStageMoveRestoration(string requestJson)
     {
         var request = DeserializeRequest<StageMoveRestorationRequest>(requestJson);
-        var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
-        var result = moveRestorationService.Stage(paths,
-            request.Payload.EnabledIds,
-            request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session),
-            request.Payload.ConfirmRemovalWithoutSave, ids => SwShMoveRestorationPreparationService.Prepare(paths, ids,
-                request.Payload.ScarletViolet, request.Payload.LegendsArceus, request.Payload.LegendsZA, request.Payload.Support));
+        var payload = request.Payload;
+        if (payload.CheckIntegrity ? payload.EnabledIds is not null || payload.ConfirmRemovalWithoutSave ||
+            payload.ScarletViolet is not null || payload.LegendsArceus is not null || payload.LegendsZA is not null ||
+            payload.Support is not null : payload.EnabledIds is null)
+            return SerializeFailure("KM-SWSH-MOVE-RESTORATION-SESSION-INVALID",
+                "Check integrity separately from staging a move selection.", request.RequestId);
+        var paths = ProjectBridgeMapper.ToCore(payload.Paths);
+        var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
+        var result = payload.CheckIntegrity ? moveRestorationService.StageIntegrity(paths, session)
+            : moveRestorationService.Stage(paths, payload.EnabledIds!, session, payload.ConfirmRemovalWithoutSave,
+                ids => SwShMoveRestorationPreparationService.Prepare(paths, ids,
+                    payload.ScarletViolet, payload.LegendsArceus, payload.LegendsZA, payload.Support));
         return SerializeSuccess(new StageMoveRestorationResponse(ToDto(result.Workflow), EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
     }
@@ -6057,7 +6063,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                 SwShRestorationDonor.LegendsZA => "legendsZA",
                 null => "base",
                 _ => throw new InvalidDataException("Unknown move source.")
-            }, row.Installed, row.SaveReferences)).ToArray(), workflow.SaveStatus, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(),
+            }, row.Installed, row.SaveReferences, row.AnimationUpdate)).ToArray(), workflow.SaveStatus, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(),
         workflow.Unavailable.Select(row => new UnavailableMoveDto(row.Id, row.Name, row.Reason)).ToArray());
 
     private string DispatchLoadRaidDens(string requestJson)
