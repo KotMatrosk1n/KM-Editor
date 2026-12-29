@@ -19,7 +19,7 @@ internal static class SwShRestorationModelOverrides
     }
 
     internal static IReadOnlyList<SwShRestorationContribution> Rebase(SwShPreparedRestoration previous,
-        SwShPreparedRestoration next, SwShPreparedRestoration customized)
+        SwShPreparedRestoration next, SwShPreparedRestoration customized, bool mega)
     {
         var old = new Resources(previous); var updated = new Resources(next);
         var originals = previous.Contributions.Where(IsLoose).ToDictionary(item => item.Path, StringComparer.Ordinal);
@@ -41,7 +41,9 @@ internal static class SwShRestorationModelOverrides
             {
                 var baseline = before.GetValueOrDefault(context, before.GetValueOrDefault("*"));
                 var target = after.GetValueOrDefault(context, after.GetValueOrDefault("*"));
-                if (Equal(current.After, baseline)) choices.Add(target);
+                if (Equal(current.After, baseline) || mega && baseline is not null
+                    && path.EndsWith("_battle.gfbanmcfg", StringComparison.Ordinal)
+                    && Equal(SwShAnimationWriter.CompleteBattleAttackRoutes(baseline), current.After)) choices.Add(target);
                 else if (Equal(baseline, target) || Equal(current.After, target)) choices.Add(current.After);
                 else if (baseline is not null && target is not null
                     && SwShRestorationMaterialMerge.TryMerge(path, baseline, target, current.After) is { } merged) choices.Add(merged);

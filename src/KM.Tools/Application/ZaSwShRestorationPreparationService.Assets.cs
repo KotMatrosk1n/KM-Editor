@@ -979,6 +979,11 @@ public sealed partial class ZaSwShRestorationPreparationService
                     members[animationFolder + stem + "_" + group + ".gfbanmcfg"] = SwShAnimationWriter.AddGlobalLoop(
                         members[animationFolder + stem + "_" + group + ".gfbanmcfg"], members[animationFolder + stem + "_battle.gfbanmcfg"]);
             members = SwShAnimationResourceAliases.Compact(members);
+            if (SwShRestorationForms.IsMega(new(species, form)))
+            {
+                var battle = animationFolder + stem + "_battle.gfbanmcfg";
+                members[battle] = SwShAnimationWriter.CompleteBattleAttackRoutes(members[battle]);
+            }
             var result = new List<SwShRestorationContribution>();
             foreach (var rare in new[] { false, true })
             {

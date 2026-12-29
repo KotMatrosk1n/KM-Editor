@@ -873,6 +873,7 @@
     "restoration.integrityRepair.pokedex-repair": "Pokédex and Town Map memory",
     "restoration.integrityRepair.recovery-repair": "Pokémon Center recovery",
     "restoration.integrityRepair.behavior-repair": "Wild encounter collision",
+    "restoration.integrityRepair.attack-animation-repair": "Mega attack animations",
     "restoration.integrityRepair.cry-volume-repair": "Restored Pokémon cry volume",
     "restoration.integrityState.NotApplicable": "Not needed",
     "restoration.integrityState.Available": "Available",

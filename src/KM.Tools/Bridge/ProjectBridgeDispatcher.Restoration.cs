@@ -328,8 +328,12 @@ public sealed partial class ProjectBridgeDispatcher
             {
                 var originalSources = RebaseRestorationSources(paths, preview.Sources);
                 var repairOnly = preview.StateHash is null;
-                var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select(p => new PlannedFileWrite(p,
-                    repairOnly || p == SwShRestorationComposer.PersonalPath || p == SwShRestorationAbilityRuntime.ModulePath
+                var batchAnimationRepair = restoration.PendingEdits.Any(SwShRestorationService.IsAttackAnimationRepair);
+                // The reviewed plan validates all writes together. Bind the shared
+                // inputs once so a batch repair does not rehash every archive per write.
+                var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select((p, index) => new PlannedFileWrite(p,
+                    (batchAnimationRepair ? index == 0 : repairOnly)
+                        || p == SwShRestorationComposer.PersonalPath || p == SwShRestorationAbilityRuntime.ModulePath
                         ? originalSources : [],
                     File.Exists(Path.Combine(paths.OutputRootPath!, p)),
                     repairOnly ? SwShRestorationService.IntegrityRepairSummary(session.PendingEdits)

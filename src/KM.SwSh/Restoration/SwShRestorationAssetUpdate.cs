@@ -104,7 +104,8 @@ internal static class SwShRestorationAssetUpdate
         var originals = previous.Contributions.ToDictionary(item => (item.Path, item.Key));
         var replacements = next.Contributions.ToDictionary(item => (item.Path, item.Key));
         var customizations = customized.Contributions.ToDictionary(item => (item.Path, item.Key));
-        var loose = SwShRestorationModelOverrides.Rebase(previous, next, customized);
+        var mega = SwShRestorationDefinitions.Get(next.DefinitionId).Identities.Any(SwShRestorationForms.IsMega);
+        var loose = SwShRestorationModelOverrides.Rebase(previous, next, customized, mega);
         var shadowed = customized.Contributions.Where(SwShRestorationModelOverrides.IsLoose).Select(item => item.Path).ToArray();
         var migration = SwShRestorationIconMigration.Find(previous, next);
         var repairMega = SwShRestorationMegaRepair.Applies(previous, next);
@@ -127,7 +128,7 @@ internal static class SwShRestorationAssetUpdate
             var current = customizations.GetValueOrDefault((item.Path, item.Key), original);
             if (current.Writer != original.Writer || !Equal(current.Before, original.Before))
                 throw new InvalidDataException("Retained customization ownership does not match the installed asset.");
-            merged.Add(item with { After = Merge(original, item, current, shadowed) });
+            merged.Add(item with { After = Merge(original, item, current, shadowed, mega) });
         }
         foreach (var original in previous.Contributions.Where(item => !IsAsset(item)))
         {
@@ -162,14 +163,23 @@ internal static class SwShRestorationAssetUpdate
     }
 
     private static byte[] Merge(SwShRestorationContribution original, SwShRestorationContribution next,
-        SwShRestorationContribution current, IReadOnlyList<string> shadowed)
+        SwShRestorationContribution current, IReadOnlyList<string> shadowed, bool mega)
     {
         if (Equal(current.After, original.After) || Equal(current.After, next.After)) return next.After;
         if (Equal(next.After, original.After)) return current.After;
         if (original.Path.StartsWith("romfs/bin/appli/icon_pokemon/", StringComparison.Ordinal)) return current.After;
         if (original.Writer == SwShRestorationWriter.File && original.Path.EndsWith(".gfpak", StringComparison.Ordinal))
+        {
+            ulong? battle = null;
+            if (mega && original.Path.StartsWith("romfs/bin/archive/pokemon/", StringComparison.Ordinal))
+            {
+                var stem = Path.GetFileNameWithoutExtension(original.Path);
+                if (stem.EndsWith("_rare", StringComparison.Ordinal)) stem = stem[..^5];
+                battle = SwShGfPackFile.HashMemberPath($"bin/pokemon/{stem}/anm/{stem}_battle.gfbanmcfg");
+            }
             return MergeArchive(original.After, next.After, current.After,
-                shadowed.Where(path => SwShRestorationModelOverrides.Overrides(path, original.Path)).ToArray());
+                shadowed.Where(path => SwShRestorationModelOverrides.Overrides(path, original.Path)).ToArray(), battle);
+        }
         throw new InvalidDataException($"This asset update conflicts with a customized resource: {original.Path} ({original.Key}). Existing edits and Pokemon assignments are preserved.");
     }
 
@@ -180,7 +190,7 @@ internal static class SwShRestorationAssetUpdate
         return record.AsSpan(0x4c, 4);
     }
 
-    private static byte[] MergeArchive(byte[] previous, byte[] next, byte[] current, IReadOnlyList<string> shadowed)
+    private static byte[] MergeArchive(byte[] previous, byte[] next, byte[] current, IReadOnlyList<string> shadowed, ulong? battle)
     {
         var baseline = SwShGfPackFile.ParseBoundedReadOnly(previous, 4096, 64L * 1024 * 1024);
         var updated = SwShGfPackFile.ParseBoundedReadOnly(next, 4096, 64L * 1024 * 1024);
@@ -199,7 +209,10 @@ internal static class SwShRestorationAssetUpdate
             if (hidden.Contains(member.HashFnv1aPathFull)) continue;
             var original = baseline.ReadFileByHash(member.HashFnv1aPathFull, 32 * 1024 * 1024);
             var changed = customized.ReadFileByHash(member.HashFnv1aPathFull, 32 * 1024 * 1024);
-            if (Equal(original, changed)) continue;
+            // Treat a controller changed only by Check Integrity as the original
+            // asset so a later asset update can replace its animation graph.
+            if (Equal(original, changed) || member.HashFnv1aPathFull == battle
+                && Equal(SwShAnimationWriter.CompleteBattleAttackRoutes(original), changed)) continue;
             if (!updatedMembers.Contains(member.HashFnv1aPathFull))
                 throw new InvalidDataException("This asset update removes an edited model member. The existing model is preserved.");
             var replacement = updated.ReadFileByHash(member.HashFnv1aPathFull, 32 * 1024 * 1024);
