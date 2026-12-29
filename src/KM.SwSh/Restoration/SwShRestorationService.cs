@@ -50,6 +50,7 @@ public sealed partial class SwShRestorationService
     private const string BattleRepairId = "battle-repair";
     private const string RecoveryRepairId = "recovery-repair";
     private const string CryVolumeRepairId = "cry-volume-repair";
+    private const string AttackAnimationRepairId = "attack-animation-repair";
     private const string BehaviorRepairId = "behavior-repair";
 
     public static bool IsAudioRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == AudioRepairId;
@@ -58,15 +59,17 @@ public sealed partial class SwShRestorationService
     private static bool IsRecoveryRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == RecoveryRepairId;
     public static bool IsBehaviorRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == BehaviorRepairId;
     private static bool IsCryVolumeRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == CryVolumeRepairId;
+    public static bool IsAttackAnimationRepair(PendingEdit edit) => edit.Domain == Domain && edit.RecordId == AttackAnimationRepairId;
     public static bool IsIntegrityRepair(PendingEdit edit) =>
-        IsTrackingUpdate(edit) || IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit) || IsBehaviorRepair(edit) || IsCryVolumeRepair(edit);
+        IsTrackingUpdate(edit) || IsAudioRepair(edit) || IsPokedexRepair(edit) || IsBattleRepair(edit) || IsRecoveryRepair(edit) || IsBehaviorRepair(edit) || IsCryVolumeRepair(edit)
+        || IsAttackAnimationRepair(edit);
 
     public static string IntegrityRepairSummary(IReadOnlyList<PendingEdit> edits)
     {
         var repairs = edits.Where(IsIntegrityRepair).ToArray();
         if (repairs.Length == 1 && IsTrackingUpdate(repairs[0])) return repairs[0].Summary;
         if (repairs.Length == 1) return RepairSummary(repairs[0].RecordId);
-        if (repairs.Any(IsRecoveryRepair) || repairs.Any(IsBehaviorRepair) || repairs.Any(IsCryVolumeRepair)) return "Repair restored Pokémon compatibility.";
+        if (repairs.Any(IsRecoveryRepair) || repairs.Any(IsBehaviorRepair) || repairs.Any(IsCryVolumeRepair) || repairs.Any(IsAttackAnimationRepair)) return "Repair restored Pokémon compatibility.";
         if (!repairs.Any(IsBattleRepair)) return "Repair restored Pokemon audio and shared Pokédex and Town Map memory.";
         return "Repair restored Pokemon executable support.";
     }
@@ -79,6 +82,7 @@ public sealed partial class SwShRestorationService
         RecoveryRepairId => RecoveryRepairSummary,
         BehaviorRepairId => BehaviorRepairSummary,
         CryVolumeRepairId => "Balance restored Pokémon cry volume.",
+        AttackAnimationRepairId => "Repair attack animations for restored Mega pokemon.",
         _ => throw new InvalidDataException("Unknown restoration repair."),
     };
 
@@ -175,6 +179,8 @@ public sealed partial class SwShRestorationService
         }));
         repairs.Add(Inspect(CryVolumeRepairId, () => AddCryVolume(paths,
             new Dictionary<string, byte[]?>(), new HashSet<ProjectFileReference>(), inspectOnly: true)));
+        repairs.Add(Inspect(AttackAnimationRepairId, () => AddAttackAnimationRoutes(paths,
+            new Dictionary<string, byte[]?>(), new HashSet<ProjectFileReference>(), inspectOnly: true)));
         return (repairs, needsTownMapSceneOnly);
     }
 
@@ -241,6 +247,7 @@ public sealed partial class SwShRestorationService
         var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         var sources = new HashSet<ProjectFileReference>();
         if (staged.Any(IsCryVolumeRepair)) AddCryVolume(paths, outputs, sources);
+        if (staged.Any(IsAttackAnimationRepair)) AddAttackAnimationRoutes(paths, outputs, sources);
         if (staged.Any(IsAudioRepair))
         {
             if (!CanRepairAudio(paths))
@@ -721,6 +728,10 @@ public sealed partial class SwShRestorationService
         if (staged.Any(IsCryVolumeRepair)) AddCryVolume(paths, outputs, sources);
         else if (enabled.Length > 0)
             AddCryVolume(paths, outputs, sources, enabled.SelectMany(intent =>
+                SwShRestorationDefinitions.Get(intent.DefinitionId).Identities));
+        if (staged.Any(IsAttackAnimationRepair)) AddAttackAnimationRoutes(paths, outputs, sources);
+        else if (enabled.Length > 0)
+            AddAttackAnimationRoutes(paths, outputs, sources, enabled.SelectMany(intent =>
                 SwShRestorationDefinitions.Get(intent.DefinitionId).Identities));
         var writesVoices = outputs.TryGetValue(SwShRestorationComposer.VoicesPath, out var voices);
         if (voices is not null) ValidateVoiceBankSize(voices);
