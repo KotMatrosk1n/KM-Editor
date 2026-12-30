@@ -29,6 +29,8 @@ public sealed partial class ZaSwShRestorationPreparationService
                 contributions.AddRange(context.Assets(identity));
                 context.ReportPhase("gameplay", unavailableMoves.Count, identity.Species);
                 contributions.AddRange(context.AbilityText(identity));
+                contributions.AddRange(SwShRestorationNamePreparation.Create(identity.Species,
+                    Profile(identity).SourceSpecies, "ik_message/dat", context.Native, context.Donor));
                 var gameplay = context.Gameplay(identity); contributions.AddRange(gameplay.Contributions); unavailableMoves.Add(identity.Species, gameplay.ExcludedMoves);
             }
             context.ReportPhase("gameplay", definition.Identities.Count);
@@ -109,7 +111,7 @@ public sealed partial class ZaSwShRestorationPreparationService
             bytes = ReadPhysical(Path.Combine(target.BaseRomFsPath!, path.Replace('/', Path.DirectorySeparatorChar)), 64 * 1024 * 1024);
             Retain(bytes); native.Add(path, bytes); Fingerprint("target", path, bytes); return bytes;
         }
-        private byte[] Donor(string path)
+        internal byte[] Donor(string path)
         {
             path = Canonical(path);
             if (currentProgress?.Phase == "gameplay" || currentProgress?.Activity == "textures" && path.EndsWith(".bntx", StringComparison.OrdinalIgnoreCase))

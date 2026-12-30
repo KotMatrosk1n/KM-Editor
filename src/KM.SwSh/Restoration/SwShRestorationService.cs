@@ -586,6 +586,7 @@ public sealed partial class SwShRestorationService
                 continue;
             }
             if (!intent.Enabled && !intent.UpdateAssets && (installed is null || !installed.Enabled)) throw new InvalidDataException("Only an installed, owned restoration can be removed.");
+            if (intent.Enabled || intent.UpdateAssets) SwShRestorationSpeciesText.ValidateNames(bundle);
             VerifyTargetSources(paths, bundle, targetFingerprints, intent.UpdateAssets);
             var effective = installed?.CustomizationHash is { } customHash ? SwShRestorationStateStore.ReadPrepared(paths, customHash) : bundle;
             SwShRestorationContribution[] defaultUpdates = [];
@@ -670,7 +671,7 @@ public sealed partial class SwShRestorationService
             {
                 if (installed is { Enabled: false } && customization is not null)
                     contributions = contributions.Select(SwShRestorationForms.NormalizeRetainedEgg).ToArray();
-                contributions = RetainSharedAbilityText(contributions, shared, owned, Current);
+                contributions = RetainSharedText(contributions, shared, owned, Current);
                 if (!intent.UpdateAssets)
                     VerifyLearnsetMoves(contributions, Current, verifiedMoves);
             }

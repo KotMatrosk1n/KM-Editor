@@ -22,7 +22,7 @@ public sealed partial class SwShRestorationPreparationService
             var files = composition.Files;
             var speciesCount = SwShRestorationDefinitions.Get(prepared.DefinitionId).Identities.Count;
             var extraPalettes = SwShRestorationDefinitions.Get(prepared.DefinitionId).Identities.Count(i => Profile(i).CompactResources);
-            var names = prepared.Contributions.Where(c => c.Writer == SwShRestorationWriter.SpeciesText).Select(c => c.Path).Distinct().Count();
+            var names = SwShRestorationSpeciesText.ValidateNames(prepared);
             var additionalModels = SwShRestorationDefinitions.Get(prepared.DefinitionId).AdditionalModelVariants.Count;
             var additionalIcons = SwShRestorationDefinitions.Get(prepared.DefinitionId).Identities.Sum(i => SwShRestorationComposer.IconGenders(i.Species).Count - 1);
             var abilityFiles = prepared.Contributions.Where(c => c.Writer == SwShRestorationWriter.AbilityText).Select(c => c.Path).Distinct().Count();

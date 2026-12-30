@@ -17,13 +17,16 @@ public sealed partial class SwShRestorationService
         && (source.RelativePath.StartsWith("exefs/subsdk", StringComparison.Ordinal)
             || source.RelativePath is SwShCustomGiftModule.CatalogPath or SwShCustomGiftPresentation.MetadataPath);
 
-    private static IReadOnlyList<SwShRestorationContribution> RetainSharedAbilityText(
+    private static IReadOnlyList<SwShRestorationContribution> RetainSharedText(
         IReadOnlyList<SwShRestorationContribution> contributions,
         IReadOnlySet<(string Path, SwShRestorationWriter Writer, string Key)> shared,
         SwShRestorationOwnership owned, Func<string, byte[]?> readEffective) => contributions.Select(item =>
     {
-        if (item.Writer != SwShRestorationWriter.AbilityText || !owned.Contains(item.Path)
-            || !shared.Contains((item.Path, item.Writer, item.Key))) return item;
+        if (item.Writer is not (SwShRestorationWriter.AbilityText or SwShRestorationWriter.SpeciesText)
+            || !shared.Contains((item.Path, item.Writer, item.Key)) || !owned.Contains(item.Path)) return item;
+        if (item.Writer == SwShRestorationWriter.SpeciesText)
+            return SwShRestorationComposer.Compose([item], readEffective, false, captureOnly: true)
+                .RetainedCustomizations.SingleOrDefault() ?? item;
         var bytes = readEffective(item.Path);
         if (bytes is null) return item;
         var table = SwShGameTextFile.Parse(bytes, 512);

@@ -79,6 +79,7 @@ public static class SwShRestorationFailure
         "Restoration selection changed after staging. Stage it again." => "selectionChanged",
         "This Pokemon is no longer an external installation. Reload the restoration list and stage again." => "installationChanged",
         "Prepare this restoration again to use its separate model files." => "preparationOutdated",
+        _ when message.EndsWith("Prepare this restoration again or use Update Asset.", StringComparison.Ordinal) => "preparationOutdated",
         "Only an installed, owned restoration can be removed." => "removalNotOwned",
         "Update assets only for an existing owned restoration without changing its enabled state." => "invalidAssetUpdate",
         "Source Pokemon gameplay identity is missing or ambiguous." => "invalidGameplayIdentity",
