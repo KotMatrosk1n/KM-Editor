@@ -29,14 +29,20 @@ export function mergeRestorationLookups<T extends LookupWorkflow>(current: T, fr
 export function useRestorationCatalogRefresh(bridge: ProjectBridge, paths: ProjectPaths, session: EditSession | null, installedRevision?: string) {
   const revision = restorationRevision(session);
   const pathKey = JSON.stringify(paths);
-  const previous = useRef<string | null>(null);
+  const previous = useRef<{ revision: string; installedRevision?: string } | null>(null);
+  useEffect(() => () => { previous.current = null; }, [bridge, pathKey]);
   useEffect(() => {
-    const key = `${pathKey}|${revision}|${installedRevision ?? ''}`;
-    if (previous.current === null) { previous.current = key; return; }
-    if (previous.current === key) return;
-    previous.current = key;
-    if (paths.selectedGame !== 'sword' && paths.selectedGame !== 'shield') return;
-    let active = true;
+    const prior = previous.current;
+    // A first load supplies the installed revision without changing any species.
+    // Keep a pending lookup refresh alive while that revision is being populated.
+    if (prior && prior.revision === revision
+        && (!prior.installedRevision || !installedRevision || prior.installedRevision === installedRevision)) {
+      prior.installedRevision ??= installedRevision;
+      return;
+    }
+    const refresh = { revision, installedRevision: installedRevision ?? prior?.installedRevision };
+    previous.current = refresh;
+    if (!prior || (paths.selectedGame !== 'sword' && paths.selectedGame !== 'shield')) return;
     const work = [
       ['pokemonWorkflow', () => bridge.loadPokemonWorkflow({ paths })],
       ['trainersWorkflow', () => bridge.loadTrainersWorkflow({ paths })],
@@ -57,11 +63,11 @@ export function useRestorationCatalogRefresh(bridge: ProjectBridge, paths: Proje
     ] as const;
     void (async () => {
       for (const [storeKey, load] of work) {
-        if (!active) return;
+        if (previous.current !== refresh) return;
         if (!useWorkbenchStore.getState()[storeKey]) continue;
         try {
           const { workflow } = await load();
-          if (!active) return;
+          if (previous.current !== refresh) return;
           useWorkbenchStore.setState(state => {
             const current = state[storeKey];
             return current ? { [storeKey]: mergeRestorationLookups(current as LookupWorkflow, workflow as LookupWorkflow, storeKey === 'pokemonWorkflow') } : {};
@@ -72,7 +78,6 @@ export function useRestorationCatalogRefresh(bridge: ProjectBridge, paths: Proje
         }
       }
     })();
-    return () => { active = false; };
     // The serialized scope avoids restarting this bounded refresh on each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge, pathKey, revision, installedRevision]);

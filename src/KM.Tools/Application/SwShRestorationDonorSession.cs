@@ -181,19 +181,31 @@ public sealed class SwShRestorationDonorSession : IDisposable
             return bank;
         }
         if (game == SwShRestorationDonor.LegendsArceus)
-            return string.Join('|', game, Stamp(Path.Combine(root, "bin", "pokemon", "table", "poke_resource_table.trpmcatalog")),
-                Stamp(Path.Combine(root, "bin", "pml", "personal", "personal_data_total.perbin")),
-                Stamp(Path.Combine(support ?? "", PlaCompressionRuntime.RequiredFileName)));
+            return string.Join('|', game, StampDonorFile(root, "bin/pokemon/table/poke_resource_table.trpmcatalog"),
+                StampDonorFile(root, "bin/pml/personal/personal_data_total.perbin"),
+                StampPlaSupport(support));
         var runtime = game == SwShRestorationDonor.ScarletViolet
             ? SvCompressionRuntime.TryResolveRequiredFilePath(support, out var sv) ? sv : null
             : ZaCompressionRuntime.TryResolveRequiredFilePath(support, out var za) ? za : null;
-        return string.Join('|', game, Stamp(Path.Combine(root, "arc", "data.trpfd")), Stamp(Path.Combine(root, "arc", "data.trpfs")),
+        return string.Join('|', game, StampDonorFile(root, "arc/data.trpfd"), StampDonorFile(root, "arc/data.trpfs"),
             runtime is null ? support : Stamp(runtime));
     }
-    private static string Stamp(string path)
+
+    private static string StampDonorFile(string root, string relativePath) => Stamp(Path.Combine(root, relativePath),
+        $"The donor RomFS folder is missing {relativePath}. Select the complete, extracted donor RomFS folder and retry.");
+
+    private static string StampPlaSupport(string? support)
+    {
+        const string file = PlaCompressionRuntime.RequiredFileName;
+        const string message = $"The Oodle folder must contain {file}. Select the folder containing that file and retry.";
+        if (string.IsNullOrWhiteSpace(support)) throw new FileNotFoundException(message, file);
+        return Stamp(Path.Combine(support, file), message);
+    }
+
+    private static string Stamp(string path, string missingMessage = "A required donor file is missing.")
     {
         var info = new FileInfo(path);
-        if (!info.Exists) throw new FileNotFoundException("A required donor file is missing.", info.Name);
+        if (!info.Exists) throw new FileNotFoundException(missingMessage, info.Name);
         return $"{info.FullName.ToUpperInvariant()}:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
     }
     public void Dispose() { if (disposed) return; disposed = true; archive?.Dispose(); files.Clear(); order.Clear(); retained = 0; }

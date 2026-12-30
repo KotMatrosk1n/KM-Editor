@@ -47,7 +47,19 @@ internal sealed class SwShCustomGiftPresentation
         }, StringComparer.Ordinal);
     }
 
+    // An instance belongs to one Read. Integrity, validation and output planning
+    // see the same resources and can reuse the prepared menu text and icons.
+    private string? preparedMode;
+    private IReadOnlyList<Output>? prepared;
     internal IReadOnlyList<Output> Prepare(string mode)
+    {
+        if (mode == preparedMode && prepared is not null) return prepared;
+        prepared = PrepareCore(mode);
+        preparedMode = mode;
+        return prepared;
+    }
+
+    private IReadOnlyList<Output> PrepareCore(string mode)
     {
         var metadata = resources[MetadataPath];
         Manifest? owned = null;

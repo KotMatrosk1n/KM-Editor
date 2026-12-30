@@ -25,6 +25,8 @@ public static partial class SwShRestorationStateStore
         var hashes = selections.SelectMany(s => s.CustomizationHash is { } custom
             ? new[] { s.PreparedHash, custom } : [s.PreparedHash]).Distinct(StringComparer.Ordinal).ToArray();
         if (hashes.Length == 0) return state with { DataHash = null };
+        token.ThrowIfCancellationRequested();
+        if (scope.MatchingDataIndex(hashes, selections) is { } existing) return state with { DataHash = existing };
         foreach (var batch in hashes.Chunk(468)) scope.PrefetchContributions(batch, DataPaths);
         var entries = new Dictionary<string, DataEntry>(StringComparer.Ordinal);
         foreach (var hash in hashes)
@@ -46,10 +48,9 @@ public static partial class SwShRestorationStateStore
             destination.Write(bytes);
         }
         if (output.Length > MaximumEncodedDataIndexBytes) throw new InvalidDataException("Restoration data index exceeds its encoded size limit.");
-        var stored = StoreBytes(paths, output.ToArray(), token);
-        using (stored.Lease) { }
-        scope.BindDataIndex(stored.Hash);
-        return state with { DataHash = stored.Hash };
+        var stored = scope.StoreSerialized(output.ToArray(), token);
+        scope.BindDataIndex(stored);
+        return state with { DataHash = stored };
     }
 
     internal static IReadOnlyDictionary<string, (bool IsBundle, SwShPreparedRestoration Prepared)> DecodeDataIndex(byte[] bytes)

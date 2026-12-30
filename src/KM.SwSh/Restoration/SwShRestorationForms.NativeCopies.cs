@@ -20,7 +20,7 @@ public static partial class SwShRestorationForms
 
     // Only lives for one preview. Keep the dormant row intact while another restoration still
     // needs the block. When the last one is removed, the edited copy becomes the live row again.
-    internal sealed class NativeCopies(IReadOnlyDictionary<string, string?> fingerprints,
+    internal sealed class NativeCopies(SwShRestorationOwnership fingerprints,
         IReadOnlyDictionary<string, string>? previous)
     {
         private sealed record Edit(string Path, int Offset, byte[] Original, byte[] Active, bool CanRestore);

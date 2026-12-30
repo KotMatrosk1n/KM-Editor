@@ -75,7 +75,7 @@ export function RecordTabRail({
                   const tabButtons = event.currentTarget
                     .closest('.km-record-tab-rail')
                     ?.querySelectorAll<HTMLButtonElement>('.km-record-tab');
-                  tabButtons?.[nextIndex]?.focus({ preventScroll: true });
+                  tabButtons?.[nextIndex]?.focus();
                 }
               }}
               title={tab.label}

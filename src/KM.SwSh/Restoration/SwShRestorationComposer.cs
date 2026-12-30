@@ -84,6 +84,32 @@ public static class SwShRestorationComposer
         }
     }
 
+    // A capture reads one immutable output snapshot. All selections share
+    // the same bank, camp archive and resource catalog in that snapshot.
+    internal sealed class CaptureReader(Func<string, byte[]?> read)
+    {
+        private readonly PresenceValidator archives = new();
+        private SwShPokemonResourceCatalog? catalog;
+        private Dictionary<uint, SoundBankMedia>? media;
+        private ILookup<(byte Type, uint Id), SoundBankObject>? objects;
+
+        internal IReadOnlyList<SwShRestorationContribution> Capture(IReadOnlyList<SwShRestorationContribution> items) =>
+            ComposeCore(items, read, false, false, null, true, null, capture: this).RetainedCustomizations;
+
+        internal SwShGfPackFile Camp(byte[] bytes) => archives.ReadCamp(bytes);
+        internal SwShPokemonResourceCatalog Catalog(byte[] bytes) => catalog ??= new(bytes);
+        internal (Dictionary<uint, SoundBankMedia> Media, ILookup<(byte Type, uint Id), SoundBankObject> Objects) Voices(byte[] bytes)
+        {
+            if (media is null)
+            {
+                var bank = new SoundBankDocument(bytes);
+                media = bank.Media.ToDictionary(m => m.Id);
+                objects = bank.Objects.ToLookup(o => (o.Type, o.Id));
+            }
+            return (media, objects!);
+        }
+    }
+
     public static SwShRestorationComposition Compose(IReadOnlyList<SwShRestorationContribution> contributions,
         Func<string, byte[]?> readEffective, bool enable, bool allowOwnedCustomizations = false,
         IReadOnlySet<string>? ownedPaths = null, bool captureOnly = false,
@@ -93,7 +119,7 @@ public static class SwShRestorationComposer
     private static SwShRestorationComposition ComposeCore(IReadOnlyList<SwShRestorationContribution> contributions,
         Func<string, byte[]?> readEffective, bool enable, bool allowOwnedCustomizations,
         IReadOnlySet<string>? ownedPaths, bool captureOnly, PresenceValidator? presenceValidator,
-        IReadOnlySet<(string Path, SwShRestorationWriter Writer, string Key)>? adoption = null)
+        IReadOnlySet<(string Path, SwShRestorationWriter Writer, string Key)>? adoption = null, CaptureReader? capture = null)
     {
         if (contributions.Count is < 1 or > MaximumContributions) throw new InvalidDataException("Restoration contribution count is invalid.");
         var outputs = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
@@ -261,11 +287,11 @@ public static class SwShRestorationComposer
                         if (matches.Length == 1) { var at = rows.IndexOf(matches[0]); if (replacement is null) rows.RemoveAt(at); else rows[at] = replacement; }
                         else if (replacement is not null) rows.Add(replacement);
                     }
-                    outputs.Add(group.Key, rows.SelectMany(r => r).ToArray()); break;
+                    outputs.Add(group.Key, captureOnly ? current : rows.SelectMany(r => r).ToArray()); break;
                 }
                 case SwShRestorationWriter.Camp:
                 {
-                    var pack = presenceValidator?.ReadCamp(current) ?? SwShGfPackFile.Parse(current);
+                    var pack = presenceValidator?.ReadCamp(current) ?? capture?.Camp(current) ?? SwShGfPackFile.Parse(current);
                     var writes = new Dictionary<string, byte[]>(); var removals = new List<string>();
                     foreach (var item in items)
                     {
@@ -287,7 +313,7 @@ public static class SwShRestorationComposer
                 }
                 case SwShRestorationWriter.ModelCatalog:
                 {
-                    var catalog = new SwShPokemonResourceCatalog(current); var removals = new List<SwShPokemonResourceIdentity>(); var additions = new List<SwShPokemonResourceRow>();
+                    var catalog = capture?.Catalog(current) ?? new SwShPokemonResourceCatalog(current); var removals = new List<SwShPokemonResourceIdentity>(); var additions = new List<SwShPokemonResourceRow>();
                     foreach (var item in items)
                     {
                         var row = JsonSerializer.Deserialize<SwShPokemonResourceRow>(item.After) ?? throw new InvalidDataException("Restored catalog entry is missing.");
@@ -301,9 +327,10 @@ public static class SwShRestorationComposer
                 }
                 case SwShRestorationWriter.Voices:
                 {
-                    var bank = presenceValidator is null ? new SoundBankDocument(current) : null;
-                    var mediaById = bank?.Media.ToDictionary(media => media.Id);
-                    var objectsByIdentity = bank?.Objects.ToLookup(entry => (entry.Type, entry.Id));
+                    var bank = presenceValidator is null && capture is null ? new SoundBankDocument(current) : null;
+                    var voices = capture?.Voices(current);
+                    var mediaById = voices?.Media ?? bank?.Media.ToDictionary(media => media.Id);
+                    var objectsByIdentity = voices?.Objects ?? bank?.Objects.ToLookup(entry => (entry.Type, entry.Id));
                     presenceValidator?.ReadVoices(current);
                     var addObjects = new List<SoundBankObject>(); var removeObjects = new List<SoundBankObject>();
                     var addMedia = new List<SoundBankMedia>(); var removeMedia = new List<SoundBankMedia>();

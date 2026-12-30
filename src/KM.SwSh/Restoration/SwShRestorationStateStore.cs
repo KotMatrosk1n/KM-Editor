@@ -29,7 +29,7 @@ internal sealed record SwShRestorationStateTransition(string? Before, string Aft
 /// <summary>Publishes immutable state through the same ownership transaction as its game data.</summary>
 public static partial class SwShRestorationStateStore
 {
-    private sealed record Customization(string Kind, int Schema, string BaseHash, byte[] Patch);
+    internal sealed record Customization(string Kind, int Schema, string BaseHash, byte[] Patch);
     private const string CustomizationKind = "pokemon-restoration-customization";
     private const string ClaimPrefix = "pokemon-restoration-state.";
     private const string Owner = "sword-shield-verified-editor";
@@ -66,6 +66,29 @@ public static partial class SwShRestorationStateStore
         SwShRestorationReadScope.Find(paths)?.BindDataIndex(state.DataHash);
         return new(hash, SwShRestorationCompatibility.Normalize(paths, state));
     }
+    // Sound Studio only needs the original media identities. Stream one verified
+    // package at a time without expanding model archives or opening a lock per entry.
+    public static IReadOnlyDictionary<string, HashSet<string>> ReadVoiceKeys(ProjectPaths project, CancellationToken token)
+    {
+        var paths = SwShChangePlanSourceGuard.OriginalPaths(project);
+        var selections = Read(project).State.Selections.Where(s => s.Enabled)
+            .ToDictionary(s => s.PreparedHash, s => s.DefinitionId, StringComparer.Ordinal);
+        var result = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var voices = new HashSet<string>(StringComparer.Ordinal) { SwShRestorationComposer.VoicesPath };
+        OutputTransactionCoordinator.ForProject(paths).VisitPreservationArtifactsAsync(selections.Keys, (hash, bytes, lease) =>
+        {
+            using (lease)
+            {
+                var prepared = SwShPreparedRestoration.DecodeContributions(bytes, voices);
+                if (prepared.Game != paths.SelectedGame || prepared.DefinitionId != selections[hash])
+                    throw new InvalidDataException("Prepared voices do not match the installed restoration.");
+                result.Add(prepared.DefinitionId, prepared.Contributions.Select(c => c.Key).ToHashSet(StringComparer.Ordinal));
+                return true;
+            }
+        }, token).GetAwaiter().GetResult();
+        return result;
+    }
+
     public static SwShPreparedRestoration ReadPrepared(ProjectPaths project, string hash)
     {
         ValidateHash(hash);
@@ -106,13 +129,13 @@ public static partial class SwShRestorationStateStore
             ?? OutputTransactionCoordinator.ForProject(paths).ReadPreservationArtifactAsync(hash).GetAwaiter().GetResult();
     }
 
-    private static Customization? ReadCustomization(byte[] bytes)
+    internal static Customization? ReadCustomization(byte[] bytes)
     {
         if (bytes.Length >= 2 && bytes[0] == 'P' && bytes[1] == 'K') return null;
         if (bytes.Length > 2 * 1024 * 1024) throw new InvalidDataException("Restoration customization exceeds its size limit.");
         var value = JsonSerializer.Deserialize<Customization>(bytes)
             ?? throw new InvalidDataException("Restoration customization is empty.");
-        if (value.Kind != CustomizationKind || value.Schema != 1)
+        if (value.Kind != CustomizationKind || value.Schema is not (1 or 2))
             throw new InvalidDataException("Restoration customization schema is invalid.");
         ValidateHash(value.BaseHash);
         if (value.Patch is null || value.Patch.Length > 1024 * 1024)
@@ -141,25 +164,36 @@ public static partial class SwShRestorationStateStore
         if (ReadCustomization(bytes) is not { } overlay) return Decode(bytes);
         var baseline = contributionPaths is not null && SwShRestorationReadScope.Find(paths) is { } scope
             ? scope.ReadBaseContributions(overlay.BaseHash, contributionPaths) : Decode(ReadArtifact(paths, overlay.BaseHash));
-        var patch = Decode(overlay.Patch);
+        return MergeCustomization(baseline, Decode(overlay.Patch), overlay.Schema, contributionPaths);
+    }
+
+    internal static SwShPreparedRestoration MergeCustomization(SwShPreparedRestoration baseline,
+        SwShPreparedRestoration patch, int schema, IReadOnlySet<string>? contributionPaths = null)
+    {
         if (baseline.DefinitionId != patch.DefinitionId || baseline.Game != patch.Game
             || baseline.AssetRevision != patch.AssetRevision || !baseline.Sources.SequenceEqual(patch.Sources))
             throw new InvalidDataException("Restoration customization does not match its prepared bundle.");
         var merged = baseline.Contributions.ToDictionary(c => (c.Path, c.Key));
-        if (patch.Contributions.Any(c => !DataPaths.Contains(c.Path)))
+        if (patch.Contributions.Any(c => !CanPatch(c, schema)))
             throw new InvalidDataException("Restoration customization contains an unsupported contribution.");
         foreach (var contribution in patch.Contributions.Where(c => contributionPaths is null || contributionPaths.Contains(c.Path)))
         {
-            if (!merged.ContainsKey((contribution.Path, contribution.Key))
-                || contribution.Path is not (SwShRestorationComposer.PersonalPath or SwShRestorationComposer.LearnsetPath))
+            if (!merged.TryGetValue((contribution.Path, contribution.Key), out var original) || original.Writer != contribution.Writer)
                 throw new InvalidDataException("Restoration customization contains an unsupported contribution.");
             merged[(contribution.Path, contribution.Key)] = contribution;
         }
         return baseline with { Contributions = merged.Values.ToArray() };
     }
 
-    internal static byte[] CreateDataCustomization(ProjectPaths paths, string currentHash, bool customized, SwShPreparedRestoration changes)
+    // Schema 2 also carries small Wwise sound-object edits, such as the
+    // cry volume adjustment on install. Media and models stay in the base.
+    private static bool CanPatch(SwShRestorationContribution item, int schema) => DataPaths.Contains(item.Path)
+        || schema == 2 && item.Path == SwShRestorationComposer.VoicesPath && item.Writer == SwShRestorationWriter.Voices
+            && item.Key.StartsWith("2:", StringComparison.Ordinal) && item.Before is not { Length: > 4096 } && item.After.Length <= 4096;
+
+    internal static byte[]? TryCreateCustomization(ProjectPaths paths, string currentHash, bool customized, SwShPreparedRestoration changes)
     {
+        if (changes.Contributions.Any(c => !CanPatch(c, 2))) return null;
         var overlay = customized && !(SwShRestorationReadScope.Find(paths)?.IsPreparedBundle(currentHash) ?? false)
             ? ReadCustomization(ReadArtifact(paths, currentHash)) : null;
         var baseHash = overlay?.BaseHash ?? currentHash;
@@ -167,21 +201,24 @@ public static partial class SwShRestorationStateStore
             : SwShPreparedRestoration.Decode(overlay.Patch).Contributions.ToDictionary(c => (c.Path, c.Key));
         foreach (var contribution in changes.Contributions) items[(contribution.Path, contribution.Key)] = contribution;
         var patch = (changes with { Contributions = items.Values.ToArray() }).Encode();
-        return JsonSerializer.SerializeToUtf8Bytes(new Customization(CustomizationKind, 1, baseHash, patch));
+        if (patch.Length > 1024 * 1024) return null;
+        var schema = items.Values.All(c => DataPaths.Contains(c.Path)) ? 1 : 2;
+        return JsonSerializer.SerializeToUtf8Bytes(new Customization(CustomizationKind, schema, baseHash, patch));
     }
 
-    internal static void StoreCustomizations(ProjectPaths paths, IReadOnlyCollection<byte[]> bytes)
-    {
-        if (bytes.Count == 0) return;
-        var stored = OutputTransactionCoordinator.ForProject(SwShChangePlanSourceGuard.OriginalPaths(paths))
-            .StorePreservationArtifactsAsync(bytes).GetAwaiter().GetResult();
-        foreach (var lease in stored.Values) lease.Dispose();
-    }
     public static (string Hash, FileStream Lease) Store(ProjectPaths project, SwShPreparedRestoration prepared, CancellationToken token = default)
     {
         if (project.SelectedGame != prepared.Game) throw new InvalidDataException("Prepared restoration belongs to another game edition.");
         return StoreBytes(project, prepared.Encode(), token);
     }
+    internal static SwShRestorationStateSnapshot StorePreview(ProjectPaths project, SwShRestorationState state)
+    {
+        Validate(state);
+        state = IndexData(project, state, default);
+        var hash = SwShRestorationReadScope.Find(project)!.StoreSerialized(JsonSerializer.SerializeToUtf8Bytes(state), default);
+        return ReadState(project, hash);
+    }
+
     public static (string Hash, FileStream Lease) Store(ProjectPaths project, SwShRestorationState state, CancellationToken token = default)
     {
         Validate(state);

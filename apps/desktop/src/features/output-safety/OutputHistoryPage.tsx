@@ -75,8 +75,13 @@ export function OutputHistoryPage({ controller, formatChange, loadFormatter }: {
   }, [isAvailable, busyAction, loadHistory]);
   const days = useMemo(() => {
     const result = new Map<string, NonNullable<typeof history>['receipts']>();
-    for (const receipt of [...(history?.receipts ?? [])].sort((left, right) =>
-      right.completedAtUtc.localeCompare(left.completedAtUtc) || right.transactionId.localeCompare(left.transactionId))) {
+    const chronological = (history?.receipts ?? []).map(receipt => ({
+      receipt,
+      timestamp: Date.parse(receipt.completedAtUtc)
+    }));
+    // The bridge already orders receipts at finer precision than JavaScript dates.
+    chronological.sort((left, right) => right.timestamp - left.timestamp);
+    for (const { receipt } of chronological) {
       const day = localHistoryDay(receipt.completedAtUtc);
       const receipts = result.get(day) ?? [];
       receipts.push(receipt);
@@ -85,13 +90,16 @@ export function OutputHistoryPage({ controller, formatChange, loadFormatter }: {
     return result;
   }, [history]);
   const activeDay = selectedDay && days.has(selectedDay) ? selectedDay : days.keys().next().value;
-  const dayReceipts = activeDay ? days.get(activeDay)! : [];
-  const editors = new Map<string, number>();
-  for (const receipt of dayReceipts) {
-    const changes = receipt.historyDetails?.changes ?? [];
-    if (!changes.length) editors.set(filesOnly, (editors.get(filesOnly) ?? 0) + 1);
-    for (const change of changes) editors.set(change.domain, (editors.get(change.domain) ?? 0) + 1);
-  }
+  const dayReceipts = activeDay ? days.get(activeDay) : undefined;
+  const editors = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const receipt of dayReceipts ?? []) {
+      const changes = receipt.historyDetails?.changes ?? [];
+      if (!changes.length) result.set(filesOnly, (result.get(filesOnly) ?? 0) + 1);
+      for (const { domain } of changes) result.set(domain, (result.get(domain) ?? 0) + 1);
+    }
+    return result;
+  }, [dayReceipts]);
   const activeEditor = selectedEditor && editors.has(selectedEditor) ? selectedEditor : editors.keys().next().value ?? null;
   const [resolvedFormatter, setResolvedFormatter] = useState<{
     domain: string; loader: typeof loadFormatter; format: HistoryChangeFormatter;
@@ -114,9 +122,9 @@ export function OutputHistoryPage({ controller, formatChange, loadFormatter }: {
     const registration = workbenchCapabilityRegistry.find(entry => entry.domain === domain || `workflow.${entry.id}` === domain);
     return registration ? t(getWorkbenchSectionLabelKey(registration.id)) : translateLiteral(domain);
   };
-  const filteredReceipts = dayReceipts.filter(receipt => activeEditor === null || (activeEditor === filesOnly
+  const filteredReceipts = useMemo(() => (dayReceipts ?? []).filter(receipt => activeEditor === null || (activeEditor === filesOnly
     ? !receipt.historyDetails?.changes.length
-    : receipt.historyDetails?.changes.some(change => change.domain === activeEditor)));
+    : receipt.historyDetails?.changes.some(change => change.domain === activeEditor))), [dayReceipts, activeEditor]);
   const lastPage = Math.max(0, Math.ceil(filteredReceipts.length / transactionsPerPage) - 1);
   const activePage = Math.min(transactionPage, lastPage);
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [activeDay, activeEditor, activePage]);

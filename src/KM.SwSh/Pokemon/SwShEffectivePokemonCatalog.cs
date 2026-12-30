@@ -35,14 +35,19 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
     internal static SwShEffectivePokemonCatalog LoadForBrowsing(ProjectPaths paths)
         => LoadCore(paths, null, validateModels: false);
 
-    private static SwShEffectivePokemonCatalog LoadCore(ProjectPaths paths, IReadOnlySet<int>? speciesIds, bool validateModels)
+    internal static SwShEffectivePokemonCatalog LoadForRestoration(ProjectPaths paths, bool browseOnly,
+        SwShRestorationStateSnapshot? snapshot) => LoadCore(paths, null, !browseOnly, snapshot, checkArchiveSizes: browseOnly);
+
+    private static SwShEffectivePokemonCatalog LoadCore(ProjectPaths paths, IReadOnlySet<int>? speciesIds, bool validateModels,
+        SwShRestorationStateSnapshot? snapshot = null, bool checkArchiveSizes = false)
     {
         try
         {
+            using var reads = validateModels ? SwShRestorationReadScope.BeginCatalog(paths) : null;
             var sources = new HashSet<ProjectFileReference>();
-            var nativeBytes = Read(paths, SwShPersonalTable.PersonalDataRelativePath, native: true, sources: sources);
-            var currentBytes = Read(paths, SwShPersonalTable.PersonalDataRelativePath, sources: sources);
-            var catalogBytes = Read(paths, ModelCatalogPath, sources: sources);
+            var nativeBytes = Read(paths, SwShPersonalTable.PersonalDataRelativePath, native: true, sources: sources, catalogInput: true);
+            var currentBytes = Read(paths, SwShPersonalTable.PersonalDataRelativePath, sources: sources, catalogInput: true);
+            var catalogBytes = Read(paths, ModelCatalogPath, sources: sources, catalogInput: true);
             var native = SwShPersonalTable.Parse(nativeBytes, 4096).Records;
             var current = SwShPersonalTable.Parse(currentBytes, 4096).Records;
             // Restored form blocks can extend the effective table. Identities validates
@@ -55,12 +60,19 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
             const long maximumCachedBytes = 384L * 1024 * 1024;
             var observed = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             var fingerprints = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            // The presence validator retains one voice bank. Keep that same buffer
+            // and reserve room for shared tables while model packs stream past.
             var cacheOrder = new Queue<string>();
-            long observedBytes = 0;
+            long observedBytes = 0, tableBytes = 0;
             byte[] ReadResource(string path)
             {
                 if (observed.TryGetValue(path, out var cached)) return cached;
-                var bytes = Read(paths, path, sources: sources);
+                var bytes = path switch
+                {
+                    SwShPersonalTable.PersonalDataRelativePath => currentBytes,
+                    ModelCatalogPath => catalogBytes,
+                    _ => Read(paths, path, sources: sources, catalogInput: true),
+                };
                 var fingerprint = SHA256.HashData(bytes);
                 if (fingerprints.TryGetValue(path, out var previous))
                 {
@@ -73,32 +85,59 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
                     hash.AppendData(System.Text.Encoding.UTF8.GetBytes(path));
                     hash.AppendData(bytes);
                 }
-                // Bound retained bytes without making the total installed asset size
-                // an eligibility limit. Revisited sources must retain their identity.
+                // Eviction never relaxes the fingerprint check. A bank can itself
+                // exceed the cache budget, so do not retain other large buffers then.
+                var table = !path.EndsWith(".gfpak", StringComparison.Ordinal)
+                    && path != SwShRestorationComposer.VoicesPath && tableBytes + bytes.LongLength <= 32L * 1024 * 1024;
                 while (observedBytes + bytes.LongLength > maximumCachedBytes && cacheOrder.TryDequeue(out var oldest))
                 {
                     observedBytes -= observed[oldest].LongLength;
                     observed.Remove(oldest);
                 }
+                if (path != SwShRestorationComposer.VoicesPath)
+                {
+                    if (observedBytes + bytes.LongLength > maximumCachedBytes) return bytes;
+                    if (table) tableBytes += bytes.LongLength;
+                    else cacheOrder.Enqueue(path);
+                }
                 observed.Add(path, bytes);
-                cacheOrder.Enqueue(path);
                 observedBytes += bytes.LongLength;
                 return bytes;
             }
-            var state = SwShRestorationStateStore.Read(paths);
+            var state = snapshot ?? SwShRestorationStateStore.Read(paths);
             var selections = state.State.Selections.Where(s => s.Enabled
                 && (speciesIds is null || SwShRestorationDefinitions.Get(s.DefinitionId).Identities.Any(i => speciesIds.Contains(i.Species)))).ToArray();
             if (validateModels) SwShRestorationReadScope.Find(paths)?.Prefetch(selections.Select(s => s.PreparedHash));
+            var rows = Identities(current);
+            var present = rows.Where(row => row.Personal.IsPresentInGame).Select(row => row.Identity).ToHashSet();
+            var nativeRows = Identities(native).ToDictionary(e => e.Identity);
             var managed = new Dictionary<SwShPokemonIdentity, bool>();
+            // One directory listing catches missing and truncated installed archives
+            // without opening the model files. Full checks still parse their graphs.
+            var installedPacks = checkArchiveSizes && selections.Length > 0 && paths.OutputRootPath is { } output
+                ? InstalledPacks(output) : null;
+            var packRows = installedPacks is null ? null
+                : modelCatalog.Identities.ToLookup(i => new SwShPokemonIdentity(i.Species, i.Form));
             var presence = new SwShRestorationComposer.PresenceValidator();
             foreach (var selection in selections)
             {
                 if (!validateModels)
                 {
-                    foreach (var identity in SwShRestorationDefinitions.Get(selection.DefinitionId).Identities) managed[identity] = true;
+                    foreach (var identity in SwShRestorationDefinitions.Get(selection.DefinitionId).Identities)
+                    {
+                        if (installedPacks is null) { managed[identity] = true; continue; }
+                        try
+                        {
+                            var variants = packRows![identity].ToArray();
+                            managed[identity] = variants.Any(i => i.Shiny) && variants.Any(i => !i.Shiny)
+                                && variants.All(i => installedPacks.Contains(modelCatalog.Read(i).Archive));
+                        }
+                        catch (InvalidDataException) { managed[identity] = false; }
+                    }
                     continue;
                 }
                 var prepared = SwShRestorationStateStore.ReadPrepared(paths, selection.PreparedHash);
+                var packs = new Dictionary<string, SwShGfPackFile>(StringComparer.Ordinal);
                 var complete = true;
                 try
                 {
@@ -107,12 +146,19 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
                         try { return ReadResource(path); } catch (InvalidDataException) { return null; }
                     });
                     foreach (var file in prepared.Contributions.Where(c => c.Writer == SwShRestorationWriter.File && c.Path.EndsWith(".gfpak", StringComparison.Ordinal)))
-                        complete &= SwShGfPackFile.ParseBoundedReadOnly(ReadResource(file.Path), 4096, 64L * 1024 * 1024).FileCount > 0;
+                    {
+                        var pack = SwShGfPackFile.ParseBoundedReadOnly(ReadResource(file.Path), 4096, 64L * 1024 * 1024);
+                        packs[file.Path[6..]] = pack;
+                        complete &= pack.FileCount > 0;
+                    }
                 }
                 catch (InvalidDataException) { complete = false; }
-                foreach (var identity in SwShRestorationDefinitions.Get(selection.DefinitionId).Identities) managed[identity] = complete;
+                // Check the graph while this selection's model packs are still in memory.
+                foreach (var identity in SwShRestorationDefinitions.Get(selection.DefinitionId).Identities)
+                    managed[identity] = complete && present.Contains(identity)
+                        && (speciesIds is null || speciesIds.Contains(identity.Species))
+                        && ModelsComplete(paths, modelCatalog, identity, ReadResource, packs);
             }
-            var rows = Identities(current); var nativeRows = Identities(native).ToDictionary(e => e.Identity);
             var extendedSupport = speciesIds is not null && !speciesIds.Contains(SwShRestorationSpecies.Annihilape)
                 || current.Count <= SwShRestorationSpecies.AnnihilapeRow
                 || !current[SwShRestorationSpecies.AnnihilapeRow].IsPresentInGame || HasSpeciesSupport();
@@ -124,8 +170,8 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
                         : present ? SwShPokemonOrigin.ExternalRestoration : SwShPokemonOrigin.Missing;
                 var capabilities = present ? SwShPokemonCapability.Data : SwShPokemonCapability.None;
                 var complete = origin == SwShPokemonOrigin.Native || present
-                    && (!managed.TryGetValue(row.Identity, out var ready) || ready)
-                    && (!validateModels || ModelsComplete(paths, modelCatalog, row.Identity, ReadResource));
+                    && (managed.TryGetValue(row.Identity, out var ready)
+                        ? ready : !validateModels || ModelsComplete(paths, modelCatalog, row.Identity, ReadResource));
                 if (present && complete && models.Contains(row.Identity)
                     && (row.Identity.Species != SwShRestorationSpecies.Annihilape || extendedSupport))
                     capabilities |= SwShPokemonCapability.Model | SwShPokemonCapability.Assignment;
@@ -146,9 +192,8 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
                     file = Path.Combine(paths.BaseExeFsPath, "main"); layer = ProjectFileLayer.Base;
                 }
                 if (!File.Exists(file)) return false;
-                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (stream.Length is < 1 or > 64L * 1024 * 1024) return false;
-                var bytes = new byte[checked((int)stream.Length)]; stream.ReadExactly(bytes);
+                if (new FileInfo(file).Length is < 1 or > 64L * 1024 * 1024) return false;
+                var bytes = SwShRestorationReadScope.ReadSource(file, 64 * 1024 * 1024);
                 sources.Add(new(layer, relative)); hash.AppendData(SHA256.HashData(bytes));
                 return SwShRestorationSpeciesPatcher.HasInstalledPatch(bytes);
             }
@@ -160,13 +205,29 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
         }
     }
 
-    private static bool ModelsComplete(ProjectPaths paths, SwShPokemonResourceCatalog catalog, SwShPokemonIdentity identity, Func<string, byte[]> read)
+    private static HashSet<string>? InstalledPacks(string root)
+    {
+        var directory = new DirectoryInfo(Path.Combine(root, "romfs", "bin", "archive", "pokemon"));
+        const int headerSize = 0x18;
+        var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        if (!directory.Exists) return files;
+        var count = 0;
+        foreach (var file in directory.EnumerateFiles("*.gfpak"))
+        {
+            if (++count > 20_000) return null; // Same bound as the resource catalog.
+            if (file.Length >= headerSize) files.Add("bin/archive/pokemon/" + file.Name);
+        }
+        return files;
+    }
+
+    private static bool ModelsComplete(ProjectPaths paths, SwShPokemonResourceCatalog catalog, SwShPokemonIdentity identity,
+        Func<string, byte[]> read, Dictionary<string, SwShGfPackFile>? packs = null)
     {
         try
         {
             var rows = catalog.Identities.Where(i => i.Species == identity.Species && i.Form == identity.Form).Select(catalog.Read).ToArray();
             if (!rows.Any(r => !r.Identity.Shiny) || !rows.Any(r => r.Identity.Shiny)) return false;
-            var packs = new Dictionary<string, SwShGfPackFile>(StringComparer.Ordinal);
+            packs ??= new(StringComparer.Ordinal);
             ReadOnlyMemory<byte> Resource(string relative, string? archive)
             {
                 _ = new KM.Core.Semantics.RelativeOutputPath(relative);
@@ -212,7 +273,7 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
     }
 
     internal static byte[] Read(ProjectPaths paths, string relativePath, bool native = false,
-        ISet<ProjectFileReference>? sources = null)
+        ISet<ProjectFileReference>? sources = null, bool catalogInput = false)
     {
         if (!relativePath.StartsWith("romfs/", StringComparison.Ordinal) || relativePath.Contains("..", StringComparison.Ordinal))
             throw new InvalidDataException("Pokemon source path is invalid.");
@@ -227,7 +288,9 @@ public sealed record SwShEffectivePokemonCatalog(string Revision, IReadOnlyList<
         var info = new FileInfo(path);
         if (!info.Exists || info.Length < 1 || info.Length > SwShRestorationSourceBudget.MaximumBytes(relativePath))
             throw new InvalidDataException("Pokemon source is missing or exceeds its read budget.");
-        var bytes = File.ReadAllBytes(path);
+        var bytes = catalogInput
+            ? SwShRestorationReadScope.ReadSource(path, SwShRestorationSourceBudget.MaximumBytes(relativePath))
+            : File.ReadAllBytes(path);
         sources?.Add(new(layer, relativePath));
         return bytes;
     }

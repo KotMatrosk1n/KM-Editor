@@ -6823,7 +6823,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                     staleDiagnostics);
             }
 
-            var snapshotPlan = CreateSwShChangePlan(applyScope.ApplyPaths, session);
+            var restoration = RequiresRestorationBatch(session) ? PrepareRestorationBatch(applyScope.ApplyPaths, session) : null;
+            var snapshotPlan = restoration?.Plan ?? CreateSwShChangePlan(applyScope.ApplyPaths, session);
             if (!applyScope.TryPrepareSnapshotPlan(snapshotPlan, out var preparedSnapshotPlan))
             {
                 return CreateStaleSourceApplyResult(
@@ -6833,13 +6834,14 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
                         .ToArray());
             }
 
-            var snapshotResult = ApplySwShChangePlan(
-                applyScope.ApplyPaths,
-                session,
-                preparedSnapshotPlan);
+            var snapshotResult = restoration is null
+                ? ApplySwShChangePlan(applyScope.ApplyPaths, session, preparedSnapshotPlan)
+                : ApplyRestorationBatch(applyScope.ApplyPaths, preparedSnapshotPlan, restoration);
             var result = applyScope.Commit(snapshotResult);
             if (result.WrittenFiles.Count > 0)
             {
+                displayedRestorationCatalog = null;
+                restorationService.ClearPeerCache();
                 ClearCriticalSwShApplyCaches();
             }
             if (RequiresRestorationBatch(session) && result.OutputTransaction?.Outcome == OutputApplyOutcome.Committed)
@@ -6900,7 +6902,6 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private ApplyResult ApplySwShChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewedPlan)
     {
-        if (RequiresRestorationBatch(session)) return ApplyRestorationBatch(paths, session, reviewedPlan);
         var domain = GetEditSessionDomain(session);
         return domain == EditSessionDomain.Mixed && TryGetNormalSwShDomains(session, out var domains)
             ? ApplyNormalSwShChangePlan(paths, session, reviewedPlan, domains)

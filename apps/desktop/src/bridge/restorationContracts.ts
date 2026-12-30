@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { apiDiagnosticSchema, editSessionSchema, projectPathsSchema } from './contracts';
 
-export const restorationWorkflowSchema = z.strictObject({ canEdit: z.boolean(), revision: z.string(),
+export const restorationWorkflowSchema = z.strictObject({ canEdit: z.boolean(), revision: z.string(), browseOnly: z.boolean().optional(),
   entries: z.array(z.strictObject({ speciesId: z.number().int(), name: z.string(), definitionId: z.string().nullable(),
     spriteName: z.string().nullable().default(null),
     form: z.number().int().min(0).max(255).default(0),
@@ -26,7 +26,7 @@ export const restorationPreparationSchema = z.strictObject({ id: z.string(), def
   cancellationRequested: z.boolean().default(false), cacheMode: z.enum(['existing', 'temporary']).nullable().default(null),
   totalSpecies: z.number().int(), preparedHash: z.string().nullable(), unavailableSourceMoves: z.record(z.string(), z.array(z.number().int())),
   diagnostics: z.array(apiDiagnosticSchema) });
-export const loadRestorationRequestSchema = z.strictObject({ paths: projectPathsSchema, session: editSessionSchema.nullable().optional() });
+export const loadRestorationRequestSchema = z.strictObject({ paths: projectPathsSchema, browseOnly: z.boolean().optional(), session: editSessionSchema.nullable().optional() });
 export const loadRestorationResponseSchema = z.strictObject({ workflow: restorationWorkflowSchema });
 export const prepareRestorationRequestSchema = z.strictObject({ paths: projectPathsSchema, definitionId: z.string(),
   donorRomFsPath: z.string().min(1), compressionSupportFolderPath: z.string().nullable() });
@@ -54,6 +54,6 @@ export type RestorationWorkflow = z.infer<typeof restorationWorkflowSchema>;
 export type RestorationPreparation = z.infer<typeof restorationPreparationSchema>;
 export type RestorationSelection = { definitionId: string; preparedHash: string; enabled: boolean; removeAssets?: boolean; updateAssets?: boolean; adoptExternal?: boolean };
 
-export const inspectRestorationDonorRequestSchema = z.strictObject({ paths: projectPathsSchema, donor: z.enum(['ScarletViolet', 'LegendsZA', 'LegendsArceusMoves']),
+export const inspectRestorationDonorRequestSchema = z.strictObject({ paths: projectPathsSchema, donor: z.enum(['ScarletViolet', 'LegendsZA', 'LegendsArceus', 'LegendsArceusMoves']),
   donorRomFsPath: z.string().min(1), compressionSupportFolderPath: z.string().nullable() });
 export const restorationDonorResponseSchema = z.strictObject({ mode: z.enum(['existing', 'temporary']) });

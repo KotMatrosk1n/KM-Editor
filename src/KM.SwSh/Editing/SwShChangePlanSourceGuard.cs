@@ -1088,6 +1088,10 @@ public static class SwShChangePlanSourceGuard
                         snapshotResult = snapshotResult with { WrittenFiles = snapshotResult.WrittenFiles.Append(new(ProjectFileLayer.Generated, anchor)).Distinct().ToArray() };
                     }
                 }
+                catch (OutputLimitExceededException exception) when (exception.IsPreservationCapacity)
+                {
+                    return result with { WrittenFiles = [], Diagnostics = [SwShRestorationService.Error(exception, SwShRestorationService.ConflictCode)] };
+                }
                 catch (Exception exception) when (SwShRestorationService.SourceError(exception))
                 { return result with { WrittenFiles = [], Diagnostics = [CreateReadDiagnostic("", exception.Message)] }; }
             }

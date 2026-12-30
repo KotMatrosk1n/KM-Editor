@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Buffers.Binary;
-using KM.Core.Projects;
 using KM.Formats.SwSh;
 using KM.SwSh.Pokemon;
 
@@ -13,14 +12,14 @@ internal static class SwShRestorationDependencies
         .SelectMany(s => SwShRestorationDefinitions.Get(s.DefinitionId).Identities).ToHashSet();
     private static readonly HashSet<SwShPokemonIdentity> Restorable = SwShRestorationDefinitions.All.SelectMany(d => d.Identities).ToHashSet();
 
-    internal static IReadOnlyDictionary<string, byte[]> Reconcile(ProjectPaths paths, SwShRestorationState before,
+    internal static IReadOnlyDictionary<string, byte[]> Reconcile(SwShRestorationReadScope scope, SwShRestorationState before,
         SwShRestorationState after, Func<string, byte[]?> read)
     {
         var oldEnabled = Enabled(before); var enabled = Enabled(after);
         var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var selection in after.Selections.Where(s => s.Enabled))
         {
-            var prepared = SwShRestorationStateStore.ReadPrepared(paths, selection.CustomizationHash ?? selection.PreparedHash);
+            var prepared = scope.ReadPeer(selection.CustomizationHash ?? selection.PreparedHash).Shared;
             foreach (var item in prepared.Contributions.Where(IsDependency))
             {
                 var source = result.GetValueOrDefault(item.Path) ?? read(item.Path)

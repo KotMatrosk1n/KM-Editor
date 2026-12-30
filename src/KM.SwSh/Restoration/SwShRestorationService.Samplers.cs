@@ -38,12 +38,10 @@ public sealed partial class SwShRestorationService
         return required;
     }
 
-    private static void AddSamplerSupport(ProjectPaths paths, SwShRestorationState state,
+    private static void AddSamplerSupport(ProjectPaths paths, SwShRestorationReadScope scope, SwShRestorationState state,
         IDictionary<string, byte[]?> outputs, ISet<ProjectFileReference> sources)
     {
-        bool wanted = false;
-        foreach (var selection in state.Selections.Where(s => s.Enabled))
-            wanted |= RequiresSamplerSupport(SwShRestorationStateStore.ReadPrepared(paths, selection.CustomizationHash ?? selection.PreparedHash));
+        var wanted = state.Selections.Any(s => s.Enabled && scope.ReadPeer(s.CustomizationHash ?? s.PreparedHash).NeedsSampler);
         const string relative = "exefs/main";
         var output = Output(paths, relative, includeExecutable: true);
         byte[]? current = outputs.TryGetValue(relative, out var pending) ? pending : null;

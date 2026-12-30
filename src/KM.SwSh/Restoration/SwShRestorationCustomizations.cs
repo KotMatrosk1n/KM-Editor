@@ -86,25 +86,20 @@ internal static class SwShRestorationCustomizations
             // them together instead of rescanning the store for every Pokemon.
             dataScope.Prefetch(affected.Where(s => s.CustomizationHash is { } hash && !dataScope.IsPreparedBundle(hash))
                 .Select(s => s.CustomizationHash!));
-        var pendingCustomizations = new List<byte[]>();
+        var affectedIds = affected.Select(s => s.DefinitionId).ToHashSet(StringComparer.Ordinal);
+        var capture = new SwShRestorationComposer.CaptureReader(readOutput);
+        var pendingCustomizations = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var selections = new List<SwShRestorationSelection>(); var any = false;
         foreach (var selection in state.State.Selections)
         {
-            if (!selection.Enabled) { selections.Add(selection); continue; }
+            if (!affectedIds.Contains(selection.DefinitionId)) { selections.Add(selection); continue; }
             var definition = SwShRestorationDefinitions.Get(selection.DefinitionId);
-            if (!changed.Any(path => MayAffect(definition, path, original.GetValueOrDefault(path), output.GetValueOrDefault(path), changedMegaItems)))
-            { selections.Add(selection); continue; }
             var looseChanges = changed.Where(p => IsLooseModel(p, definition)).ToArray();
             var previous = SwShRestorationStateStore.ReadPreparedContributions(paths, selection.CustomizationHash ?? selection.PreparedHash, changed);
             var items = previous.Contributions.ToDictionary(c => (c.Path, c.Key));
-            var changedItems = items.Values.Where(c => changed.Contains(c.Path)).ToArray();
-            // The verified snapshot is immutable. Probe each changed file once,
-            // rather than reading a shared bank again for every semantic entry.
-            var availablePaths = changedItems.Select(c => c.Path).Distinct(StringComparer.Ordinal)
-                .Where(path => readOutput(path) is not null).ToHashSet(StringComparer.Ordinal);
-            var touched = changedItems.Where(c => availablePaths.Contains(c.Path)).ToArray();
+            var touched = items.Values.Where(c => readOutput(c.Path) is not null).ToArray();
             if (touched.Length > 0)
-                foreach (var item in SwShRestorationComposer.Compose(touched, readOutput, false, captureOnly: true).RetainedCustomizations)
+                foreach (var item in capture.Capture(touched))
                     items[(item.Path, item.Key)] = SwShRestorationDependencies.Retain(items[(item.Path, item.Key)], item, state.State);
             foreach (var path in looseChanges)
             {
@@ -112,22 +107,26 @@ internal static class SwShRestorationCustomizations
                 else items.Remove((path, ""));
             }
             if (touched.Length == 0 && looseChanges.Length == 0) { selections.Add(selection); continue; }
-            if (items.Count == previous.Contributions.Count && previous.Contributions.All(before =>
-                items.TryGetValue((before.Path, before.Key), out var after) && before.Writer == after.Writer
-                && ((before.Before is null && after.Before is null) || (before.Before is not null && after.Before is not null
-                    && before.Before.AsSpan().SequenceEqual(after.Before)))
-                && before.After.AsSpan().SequenceEqual(after.After)))
+            // A shared archive changing for another Pokemon does not turn
+            // this selection's table edit into a new copy of all its assets.
+            var differences = previous.Contributions.Where(before =>
+                !items.TryGetValue((before.Path, before.Key), out var after) || before.Writer != after.Writer
+                || !SameBytes(before.Before, after.Before) || !SameBytes(before.After, after.After)).ToArray();
+            var sameKeys = items.Count == previous.Contributions.Count
+                && differences.All(c => items.ContainsKey((c.Path, c.Key)));
+            if (sameKeys && differences.Length == 0)
             {
                 selections.Add(selection);
                 continue;
             }
             string hash;
-            if (changed.All(path => path is SwShRestorationComposer.PersonalPath or SwShRestorationComposer.LearnsetPath))
+            var patch = sameKeys ? SwShRestorationStateStore.TryCreateCustomization(paths, selection.CustomizationHash ?? selection.PreparedHash,
+                selection.CustomizationHash is not null,
+                previous with { Contributions = differences.Select(c => items[(c.Path, c.Key)]).ToArray() }) : null;
+            if (patch is not null)
             {
-                var bytes = SwShRestorationStateStore.CreateDataCustomization(paths, selection.CustomizationHash ?? selection.PreparedHash,
-                    selection.CustomizationHash is not null, previous with { Contributions = items.Values.ToArray() });
-                hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
-                pendingCustomizations.Add(bytes);
+                hash = Convert.ToHexStringLower(SHA256.HashData(patch));
+                pendingCustomizations.TryAdd(hash, patch);
             }
             else
             {
@@ -142,10 +141,8 @@ internal static class SwShRestorationCustomizations
             any |= hash != selection.CustomizationHash;
         }
         if (!any) return state;
-        SwShRestorationStateStore.StoreCustomizations(paths, pendingCustomizations);
-        var next = state.State with { Selections = selections }; var saved = SwShRestorationStateStore.Store(paths, next);
-        using (saved.Lease) { }
-        return SwShRestorationStateStore.ReadState(paths, saved.Hash);
+        SwShRestorationReadScope.Find(paths)!.StoreSerialized(pendingCustomizations, default);
+        return SwShRestorationStateStore.StorePreview(paths, state.State with { Selections = selections });
     }
 
     private static bool SameBytes(byte[]? before, byte[]? after) => before is null ? after is null
@@ -193,7 +190,7 @@ internal static class SwShRestorationCustomizations
         return true;
     }
 
-    internal static SwShPreparedRestoration IncludeLooseModels(ProjectPaths paths, SwShPreparedRestoration prepared, IReadOnlySet<string> owned)
+    internal static SwShPreparedRestoration IncludeLooseModels(ProjectPaths paths, SwShPreparedRestoration prepared, SwShRestorationOwnership owned)
     {
         var items = prepared.Contributions.ToDictionary(c => (c.Path, c.Key));
         long total = 0; var count = 0;

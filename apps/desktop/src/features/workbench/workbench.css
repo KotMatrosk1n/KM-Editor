@@ -624,35 +624,6 @@
   border-radius: 6px;
 }
 
-.km-overflow-menu {
-  position: relative;
-}
-
-.km-overflow-menu-items {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  right: 0;
-  display: grid;
-  min-width: 180px;
-  padding: 6px;
-  background: var(--color-surface-strong);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 8px;
-  box-shadow: var(--shadow-panel);
-}
-
-.km-overflow-menu-items button {
-  width: 100%;
-  padding: 8px 10px;
-  color: var(--color-text);
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-}
-
-.km-overflow-menu-items button:hover:not(:disabled),
 .km-browser-toolbar-clear:hover {
   color: var(--color-text);
   background: var(--color-surface-muted);
@@ -940,7 +911,6 @@
   .km-workbench-target,
   .km-workbench-remove,
   .km-browser-toolbar-clear,
-  .km-overflow-menu-items button,
   .km-workbench-create-control input,
   .km-shortcut-editor input
 ):focus-visible,
@@ -1101,8 +1071,7 @@
   .km-capability-card,
   .km-capability-dialog-list li,
   .km-command-palette-search,
-  .km-shortcut-list > div,
-  .km-overflow-menu-items {
+  .km-shortcut-list > div {
     color: CanvasText;
     background: Canvas;
     border-color: CanvasText;
@@ -1117,8 +1086,7 @@
   .km-workbench-remove,
   .km-workbench-create-control input,
   .km-shortcut-editor input,
-  .km-browser-toolbar-clear,
-  .km-overflow-menu-items button {
+  .km-browser-toolbar-clear {
     color: ButtonText;
     background: ButtonFace;
     border-color: ButtonText;

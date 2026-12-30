@@ -46,7 +46,7 @@ internal sealed record SwShRestorationIconMigration(SwShRestorationContribution 
     }
 
     internal void RestoreNative(ProjectPaths paths, Func<string, byte[]?> read, IDictionary<string, byte[]?> files,
-        bool enabled, IReadOnlySet<string> owned)
+        bool enabled, SwShRestorationOwnership owned)
     {
         var native = ReadNative(paths, LegacyPath);
         var registry = ReadNative(paths, SwShRestorationComposer.IconsPath);

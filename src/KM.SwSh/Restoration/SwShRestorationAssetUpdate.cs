@@ -29,7 +29,7 @@ internal static class SwShRestorationAssetUpdate
 
     internal static Result Create(ProjectPaths paths, SwShPreparedRestoration previous, SwShPreparedRestoration next,
         SwShPreparedRestoration customized, SwShRestorationState state, bool enabled,
-        IReadOnlySet<string> owned, Func<string, byte[]?> read)
+        SwShRestorationOwnership owned, Func<string, byte[]?> read)
     {
         var captured = new Dictionary<(string Path, string Key), SwShRestorationContribution>();
         var repairMega = SwShRestorationMegaRepair.Applies(previous, next);
