@@ -83,7 +83,8 @@ export function RestorationSourceFolders({ sources, onChange, desktop, paths, br
         </div>
         {field === 'donorPla' && onPlaMoveReady && paths && bridge ? <RestorationDonorStatus donor="LegendsArceusMoves"
           path={sources[field]} support="" paths={paths} bridge={bridge} onPlaMoveReady={onPlaMoveReady} /> : null}
-        {(field === 'donor' || field === 'donorZa') && paths && bridge ? <RestorationDonorStatus donor={field === 'donor' ? 'ScarletViolet' : 'LegendsZA'}
+        {(field === 'donor' || field === 'donorZa' || (field === 'donorPla' && !onPlaMoveReady)) && paths && bridge ? <RestorationDonorStatus
+          donor={field === 'donor' ? 'ScarletViolet' : field === 'donorZa' ? 'LegendsZA' : 'LegendsArceus'}
           path={sources[field]} support={sources.support} paths={paths} bridge={bridge} /> : null}
         {field === 'support' ? <div className="restoration-source-actions">
           <button className="secondary-button" type="button" disabled={!desktop.isAvailable || searching} aria-busy={searching || undefined}

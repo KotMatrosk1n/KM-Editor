@@ -172,11 +172,9 @@ internal static class SoundStudioBridge
             state.Total = files.Length; var assets = new List<Asset>();
             var restoredVoices = new Dictionary<uint, (int Species, string State)>();
             if (state.Paths.SelectedGame is ProjectGame.Sword or ProjectGame.Shield)
-                foreach (var selection in SwShRestorationStateStore.Read(state.Paths).State.Selections.Where(s => s.Enabled))
+                foreach (var (definitionId, keys) in SwShRestorationStateStore.ReadVoiceKeys(state.Paths, token))
                 {
-                    var prepared = SwShRestorationStateStore.ReadPrepared(state.Paths, selection.PreparedHash);
-                    var keys = prepared.Contributions.Where(c => c.Path == SwShRestorationComposer.VoicesPath).Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
-                    foreach (var identity in SwShRestorationDefinitions.Get(selection.DefinitionId).Identities)
+                    foreach (var identity in SwShRestorationDefinitions.Get(definitionId).Identities)
                         foreach (var voice in SwShVoiceWriter.States)
                         {
                             var id = SwShVoiceWriter.MediaId(identity.Species, voice, identity.Form);

@@ -46,7 +46,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     {
         var current = session ?? EditSession.Start();
         var diagnostics = new List<ValidationDiagnostic>();
-        var state = Read(paths, diagnostics);
+        var state = Read(paths, diagnostics, proposed: catalog);
         RequireEditable(state, diagnostics);
         if (state is not null && !HasErrors(diagnostics))
         {
@@ -74,23 +74,24 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
     public SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session)
     {
         var diagnostics = new List<ValidationDiagnostic>();
-        var state = Read(paths, diagnostics);
-        RequireEditable(state, diagnostics);
-        if (state is not null && !HasErrors(diagnostics) && Decode(session, state, diagnostics) is { } catalog)
+        if (ReadStaged(paths, session, diagnostics, out var state) is { } catalog && state is not null)
             _ = Prepare(state, catalog, diagnostics);
         return new(session, !HasErrors(diagnostics), diagnostics);
     }
 
     public ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session)
+        => PreparePlan(paths, session, out _);
+
+    private ChangePlan PreparePlan(ProjectPaths paths, EditSession session, out (State State, Output[] Outputs, string Mode)? batch)
     {
+        batch = null;
         var diagnostics = new List<ValidationDiagnostic>();
-        var state = Read(paths, diagnostics);
-        RequireEditable(state, diagnostics);
-        if (state is null || HasErrors(diagnostics) || Decode(session, state, diagnostics) is not { } catalog
+        if (ReadStaged(paths, session, diagnostics, out var state) is not { } catalog || state is null
             || !Prepare(state, catalog, diagnostics)) return new(session.Id, [], diagnostics);
         try
         {
             var outputs = Outputs(state, catalog, paths.SelectedGame!.Value).Where(output => !Same(output.Before, output.After)).ToArray();
+            batch = (state, outputs, catalog.Mode);
             var presentation = state.Catalog.Mode == "royal" || catalog.Mode == "royal"
                 || outputs.Any(output => SwShCustomGiftPresentation.Paths.Contains(output.Path));
             var dependencies = Sources(state, paths, presentation).Concat(CreateEdit(catalog).Sources).ToArray();
@@ -118,12 +119,10 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
             if (plan.Writes.Count == 0) return Result(plan, [], diagnostics);
             if (!SwShChangePlanSourceGuard.TryAcquireApplyScope(paths, plan, out var scope, out var failures)) return Result(plan, [], failures);
             using var verified = scope!;
-            if (!verified.TryPrepareSnapshotPlan(CreateChangePlan(verified.ApplyPaths, session), out var prepared))
+            var snapshot = PreparePlan(verified.ApplyPaths, session, out var batch);
+            if (!verified.TryPrepareSnapshotPlan(snapshot, out var prepared) || batch is null)
                 return Result(plan, [], [.. prepared.Diagnostics, Error("Gift sources changed. Review again.", StaleCode)]);
-            var state = Read(verified.ApplyPaths, diagnostics);
-            if (state is null || HasErrors(diagnostics) || Decode(session, state, diagnostics) is not { } catalog)
-                return Result(plan, [], diagnostics);
-            var outputs = Outputs(state, catalog, paths.SelectedGame!.Value).Where(output => !Same(output.Before, output.After)).ToArray();
+            var (state, outputs, mode) = batch.Value;
             if (state.NeedsRepair)
                 BackUpRepair(verified.ApplyPaths, outputs.Where(output => output.Before is not null)
                     .ToDictionary(output => output.Path, output => output.Before!, StringComparer.Ordinal));
@@ -140,7 +139,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                 written.Add(new(ProjectFileLayer.Generated, output.Path));
             }
             var after = Read(verified.ApplyPaths, diagnostics);
-            if (after is null || after.InstalledMode != catalog.Mode || after.NeedsRepair || HasErrors(diagnostics)) throw new InvalidDataException();
+            if (after is null || after.InstalledMode != mode || after.NeedsRepair || HasErrors(diagnostics)) throw new InvalidDataException();
             return verified.Commit(Result(prepared, written, diagnostics));
         }
         catch (Exception exception) when (SourceError(exception))
@@ -165,7 +164,17 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         foreach (var lease in leases.Values) lease.Dispose();
     }
 
-    private State? Read(ProjectPaths paths, List<ValidationDiagnostic> diagnostics, bool forBrowsing = false)
+    // Only the active receiver references game resources. Saved definitions for
+    // the other mode remain editable even when their restorations are disabled.
+    private static IReadOnlySet<int> ActiveSpecies(SwShCustomGiftCatalog catalog) => catalog.Mode switch
+    {
+        "mystery" => (catalog.CodeGifts ?? []).Select(g => g?.Pokemon?.SpeciesId ?? 0).ToHashSet(),
+        "royal" => (catalog.RoyalPools ?? []).SelectMany(pool => pool?.Pokemon ?? []).Select(p => p?.SpeciesId ?? 0).ToHashSet(),
+        _ => new HashSet<int>(),
+    };
+
+    private State? Read(ProjectPaths paths, List<ValidationDiagnostic> diagnostics, bool forBrowsing = false,
+        SwShCustomGiftCatalog? proposed = null)
     {
         try
         {
@@ -218,7 +227,7 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
                 () => SwShEffectivePokemonCatalog.Read(paths, SwShPokemonLearnsetTable.LearnsetDataRelativePath));
             if (giftMetadata.EditableFields.Count == 0) throw new InvalidDataException();
             var pokemonCatalog = forBrowsing ? SwShEffectivePokemonCatalog.LoadForBrowsing(paths)
-                : SwShEffectivePokemonCatalog.Load(paths);
+                : SwShEffectivePokemonCatalog.Load(paths, ActiveSpecies(proposed ?? catalog));
             if (!pokemonCatalog.Available) throw new InvalidDataException();
             var dependencies = pokemonCatalog.Sources.Select(source => source.RelativePath)
                 .Concat(project.FileGraph.Entries.Where(entry => entry.RelativePath.StartsWith(SwShMoveDataFile.MoveDataRelativeDirectory + "/", StringComparison.Ordinal)
@@ -294,13 +303,18 @@ public sealed class SwShCustomGiftService(ProjectWorkspaceService? workspace = n
         };
     }
 
-    private static SwShCustomGiftCatalog? Decode(EditSession session, State state, List<ValidationDiagnostic> diagnostics)
+    private SwShCustomGiftCatalog? ReadStaged(ProjectPaths paths, EditSession session,
+        List<ValidationDiagnostic> diagnostics, out State? state)
     {
+        state = null;
         try
         {
             if (session.PendingEdits.Count != 1) throw new InvalidDataException();
             var edit = session.PendingEdits[0];
             var catalog = SwShCustomGiftCatalogCodec.Deserialize(edit.NewValue!);
+            state = Read(paths, diagnostics, proposed: catalog);
+            RequireEditable(state, diagnostics);
+            if (state is null || HasErrors(diagnostics)) return null;
             var expected = CreateEdit(catalog);
             if (edit.Domain != expected.Domain || edit.RecordId != expected.RecordId || edit.Field != expected.Field
                 || edit.NewValue != expected.NewValue || edit.Summary != expected.Summary || !edit.Sources.SequenceEqual(expected.Sources)

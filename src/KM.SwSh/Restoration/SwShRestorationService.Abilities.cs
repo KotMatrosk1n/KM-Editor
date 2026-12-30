@@ -20,7 +20,7 @@ public sealed partial class SwShRestorationService
     private static IReadOnlyList<SwShRestorationContribution> RetainSharedAbilityText(
         IReadOnlyList<SwShRestorationContribution> contributions,
         IReadOnlySet<(string Path, SwShRestorationWriter Writer, string Key)> shared,
-        IReadOnlySet<string> owned, Func<string, byte[]?> readEffective) => contributions.Select(item =>
+        SwShRestorationOwnership owned, Func<string, byte[]?> readEffective) => contributions.Select(item =>
     {
         if (item.Writer != SwShRestorationWriter.AbilityText || !owned.Contains(item.Path)
             || !shared.Contains((item.Path, item.Writer, item.Key))) return item;
@@ -38,7 +38,7 @@ public sealed partial class SwShRestorationService
     }).ToArray();
 
     private static void AddAbilitySupport(ProjectPaths paths, SwShRestorationState state,
-        IDictionary<string, byte[]?> outputs, ISet<ProjectFileReference> sources, IReadOnlySet<string> owned)
+        IDictionary<string, byte[]?> outputs, ISet<ProjectFileReference> sources, SwShRestorationOwnership owned)
     {
         var wanted = false;
         var requiredAbilities = new HashSet<int>();

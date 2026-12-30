@@ -10646,10 +10646,10 @@ export function App({
     return accepted;
   };
 
-  const handleOpenRestorationWorkflow = async () => {
+  const handleOpenRestorationWorkflow = async (browseOnly = true) => {
     const generation = restorationGenerationRef.current;
     await runRetainedWorkflowLoad('restoreMissingPokemon', setIsRestorationLoading,
-      () => bridge.loadRestoration({ paths: createProjectPaths(draftPaths), session: useWorkbenchStore.getState().editSession }),
+      () => bridge.loadRestoration({ browseOnly, paths: createProjectPaths(draftPaths), session: useWorkbenchStore.getState().editSession }),
       response => setRestorationWorkflow(response.workflow), () => generation === restorationGenerationRef.current);
   };
   const handleStageRestoration = async (selections: RestorationSelection[], checkIntegrity = false, acceptCurrentFiles = false) => {
@@ -20075,7 +20075,7 @@ export function App({
     }
     if (restoreMissingPokemonWorkflow && refreshSections.has('restoreMissingPokemon')) {
       reloadTasks.set('restoreMissingPokemon', async () => {
-        const response = await bridge.loadRestoration({ paths, session: useWorkbenchStore.getState().editSession });
+        const response = await bridge.loadRestoration({ paths, browseOnly: true, session: useWorkbenchStore.getState().editSession });
         if (canCommitRefresh()) setRestorationWorkflow(response.workflow);
       });
     }
@@ -23007,7 +23007,7 @@ export function App({
                 isEditing={getEditSessionForSection('restoreMissingPokemon') !== null} isEditStarting={isEditStarting}
                 isStaging={isRestorationStaging} isLoading={isRestorationLoading} onStartEditSession={handleStartEditSession}
                 onCancelEditSession={requestCancelEditSession} onStage={handleStageRestoration} onDirtyStateChange={handleRestorationDirtyChange}
-                onRefresh={handleOpenRestorationWorkflow} panelOutput={getOutputSafeScopedEditorPanelOutput('restoreMissingPokemon')} />
+                onRefresh={() => void handleOpenRestorationWorkflow(false)} panelOutput={getOutputSafeScopedEditorPanelOutput('restoreMissingPokemon')} />
           ) : null}
           {activeSection === 'shakingTrees' ? (
             isShakingTreesLoading && !shakingTreesWorkflow ? <WorkflowLoadingPanel label={t('shakingTrees.title')} /> :
@@ -27222,17 +27222,46 @@ function SelectedPokemonPanel({
   const learnsetMaximumLevel = getPokemonLearnsetMaximumLevel(editorFamily);
   const evolutionMaximumForm = getPokemonEvolutionMaximumForm(editorFamily);
   const evolutionMaximumLevel = getPokemonEvolutionMaximumLevel(editorFamily);
+  const evolutionDraftReview = useMemo(
+    () =>
+      reviewPokemonEvolutionDrafts(
+        evolutionSourcePokemon,
+        evolutionDraftsBySlot,
+        evolutionMethodOptions,
+        pokemonSpeciesOptions,
+        pokemonSpeciesLabels,
+        editorFamily
+      ),
+    [
+      editorFamily,
+      evolutionDraftsBySlot,
+      evolutionMethodOptions,
+      evolutionSourcePokemon,
+      pokemonSpeciesLabels,
+      pokemonSpeciesOptions
+    ]
+  );
+  const learnsetDraftReview = useMemo(
+    () =>
+      reviewPokemonLearnsetDrafts(
+        learnsetSourcePokemon,
+        learnsetDraftsBySlot,
+        learnsetMoveOptions,
+        editorFamily
+      ),
+    [editorFamily, learnsetDraftsBySlot, learnsetMoveOptions, learnsetSourcePokemon]
+  );
   const hasEvolutionStructureDrafts = Object.values(evolutionDraftsBySlot).some(draft => draft.action || draft.position !== undefined);
   const canModifyEvolutionStructure =
     canEditEvolution &&
     !isPokemonUpdating &&
     !isEvolutionStagePending &&
-    reviewPokemonEvolutionDrafts(evolutionSourcePokemon, evolutionDraftsBySlot, evolutionMethodOptions, pokemonSpeciesOptions, pokemonSpeciesLabels, editorFamily).invalidCount === 0 &&
+    evolutionDraftReview.invalidCount === 0 &&
     pokemonStructureMutationPending === null;
   const canModifyLearnsetStructure =
     canEditLearnset &&
     !isPokemonUpdating &&
-    reviewPokemonLearnsetDrafts(learnsetSourcePokemon, learnsetDraftsBySlot, learnsetMoveOptions, editorFamily).invalidCount === 0 &&
+    learnsetDraftReview.invalidCount === 0 &&
     pokemonStructureMutationPending === null &&
     !isLearnsetPasteApplying;
   const canEditEvolutionFields =
@@ -27521,25 +27550,6 @@ function SelectedPokemonPanel({
       pokemon,
     ]
   );
-  const evolutionDraftReview = useMemo(
-    () =>
-      reviewPokemonEvolutionDrafts(
-        evolutionSourcePokemon,
-        evolutionDraftsBySlot,
-        evolutionMethodOptions,
-        pokemonSpeciesOptions,
-        pokemonSpeciesLabels,
-        editorFamily
-      ),
-    [
-      editorFamily,
-      evolutionDraftsBySlot,
-      evolutionMethodOptions,
-      evolutionSourcePokemon,
-      pokemonSpeciesLabels,
-      pokemonSpeciesOptions
-    ]
-  );
   const selectedEvolutionDraft =
     selectedEvolution === null
       ? null
@@ -27563,16 +27573,6 @@ function SelectedPokemonPanel({
     !isPokemonUpdating &&
     pokemonStructureMutationPending === null &&
     selectedEvolutionDraftChange !== null;
-  const learnsetDraftReview = useMemo(
-    () =>
-      reviewPokemonLearnsetDrafts(
-        learnsetSourcePokemon,
-        learnsetDraftsBySlot,
-        learnsetMoveOptions,
-        editorFamily
-      ),
-    [editorFamily, learnsetDraftsBySlot, learnsetMoveOptions, learnsetSourcePokemon]
-  );
   const pokemonDraftInvalidCount =
     personalDraftSummary.invalidFields.length +
     (alphaMoveDraftState.isValid ? 0 : 1) +
@@ -28692,7 +28692,7 @@ function SelectedPokemonPanel({
               revision={JSON.stringify([sourceLearnsetRows, learnsetDraftsBySlot])}
               busy={isPokemonUpdating || isLearnsetClipboardBusy || pokemonStructureMutationPending !== null}
               enabled={canEditLearnset && !isLearnsetPasteApplying && pokemonStructureMutationPending === null}
-              entries={reviewPokemonLearnsetDrafts(learnsetSourcePokemon, learnsetDraftsBySlot, learnsetMoveOptions, editorFamily).invalidCount ? null
+              entries={learnsetDraftReview.invalidCount ? null
                 : orderedLearnsetMoves.map(row => ({
                   moveId: Number(learnsetDraftsBySlot[row.slot]?.moveId ?? row.moveId),
                   level: Number(learnsetDraftsBySlot[row.slot]?.level ?? row.level),

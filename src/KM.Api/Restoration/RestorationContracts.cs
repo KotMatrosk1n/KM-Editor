@@ -22,6 +22,7 @@ public sealed record RestorationRepairStatusDto(string Id, string State, string?
 public sealed record RestorationWorkflowDto(bool CanEdit, string Revision, IReadOnlyList<RestorationEntryDto> Entries,
     IReadOnlyList<ApiDiagnostic> Diagnostics)
 {
+    public bool BrowseOnly { get; init; }
     public bool CanRepairAudio { get; init; }
     public bool AudioRepairStaged { get; init; }
     public bool CanRepairPokedex { get; init; }
@@ -46,7 +47,7 @@ public sealed record RestorationPreparationDto(string Id, string DefinitionId, s
 }
 public sealed record InspectRestorationDonorRequest(ProjectPathsDto Paths, string Donor, string DonorRomFsPath, string? CompressionSupportFolderPath);
 public sealed record RestorationDonorResponse(string Mode);
-public sealed record LoadRestorationRequest(ProjectPathsDto Paths, EditSessionDto? Session = null);
+public sealed record LoadRestorationRequest(ProjectPathsDto Paths, EditSessionDto? Session = null, bool BrowseOnly = false);
 public sealed record LoadRestorationResponse(RestorationWorkflowDto Workflow);
 public sealed record PrepareRestorationRequest(ProjectPathsDto Paths, string DefinitionId, string DonorRomFsPath, string? CompressionSupportFolderPath);
 public sealed record RestorationPreparationRequest(ProjectPathsDto Paths, string PreparationId);

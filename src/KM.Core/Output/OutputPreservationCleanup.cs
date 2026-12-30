@@ -36,7 +36,7 @@ public sealed partial class OutputTransactionCoordinator
                 if (retained.Count > OutputLimits.MaximumPreservationArtifacts) throw new OutputLimitExceededException("The restoration reference graph exceeds its supported size.");
                 var bytes = await ReadPreservationArtifactCoreAsync(hash, token).ConfigureAwait(false);
                 inspected += bytes.LongLength;
-                if (inspected > OutputLimits.MaximumCheckpointBytes) throw new OutputLimitExceededException("The restoration reference graph exceeds its supported size.");
+                if (inspected > OutputLimits.MaximumPreservationBytes) throw new OutputLimitExceededException("The restoration reference graph exceeds its supported size.");
                 foreach (var child in references(bytes)) pending.Enqueue(child);
             }
             foreach (var hash in requested.Where(h => !retained.Contains(h)))

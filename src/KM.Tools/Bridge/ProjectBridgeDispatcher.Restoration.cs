@@ -22,6 +22,9 @@ public sealed partial class ProjectBridgeDispatcher
 {
     private readonly SwShRestorationPreparationJobs restorationJobs = new();
     private readonly SwShRestorationService restorationService = new();
+    private sealed record LoadedRestorationCatalog(ProjectPaths Paths, string? StateHash, SwShRestorationCatalog Catalog,
+        IReadOnlyList<SwShRestorationRepairStatus> Repairs, bool CanRepairAudio, bool CanRepairPokedex, bool BrowseOnly);
+    private volatile LoadedRestorationCatalog? displayedRestorationCatalog;
 
     private static IDisposable? OpenRestorationReadScope(string json, ProjectGame? game)
     {
@@ -85,7 +88,7 @@ public sealed partial class ProjectBridgeDispatcher
         {
             var request = DeserializeRequest<LoadRestorationRequest>(requestJson);
             return SerializeSuccess(new LoadRestorationResponse(LoadRestoration(ProjectBridgeMapper.ToCore(request.Payload.Paths),
-                request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session))), request.RequestId);
+                request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session), browseOnly: request.Payload.BrowseOnly)), request.RequestId);
         }
         if (command == KmCommandNames.PrepareRestoration)
         {
@@ -112,7 +115,7 @@ public sealed partial class ProjectBridgeDispatcher
                 || payload.RemoveAssets || payload.UpdateAssets || payload.AdoptExternal)
                 return SerializeFailure(SwShRestorationService.SessionCode, "Check restoration integrity without a Pokemon selection.", stage.RequestId);
             var session = payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session);
-            var service = new SwShRestorationService();
+            var service = restorationService;
             var repair = payload.AcceptCurrentFiles
                 ? service.StageTrackingUpdate(paths, session)
                 : service.StageIntegrity(paths, session, SwShRestorationStateStore.Read(paths).State.Selections.Any(selection => selection.Enabled));
@@ -125,7 +128,7 @@ public sealed partial class ProjectBridgeDispatcher
             if (payload.Selections is not null || payload.DefinitionId is not null || payload.PreparedHash is not null || payload.Enabled is not null
                 || payload.RemoveAssets || payload.UpdateAssets || payload.AdoptExternal)
                 return SerializeFailure(SwShRestorationService.SessionCode, "Stage restoration audio repair without a Pokemon selection.", stage.RequestId);
-            var repair = new SwShRestorationService().StageAudioRepair(paths,
+            var repair = restorationService.StageAudioRepair(paths,
                 payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session), out var upToDate);
             reportProgress?.Invoke(new("refreshing"));
             return SerializeSuccess(new StageRestorationResponse(LoadRestoration(paths, repair.Session), EditSessionBridgeMapper.ToDto(repair.Session),
@@ -139,13 +142,13 @@ public sealed partial class ProjectBridgeDispatcher
             || payload.RemoveAssets || payload.UpdateAssets || payload.AdoptExternal)
             return SerializeFailure(SwShRestorationService.SessionCode, "Provide one restoration selection or a list of selections.", stage.RequestId);
 
-        var result = new SwShRestorationService().StageBatch(paths, selections.Select(selection =>
+        var result = restorationService.StageBatch(paths, selections.Select(selection =>
             new SwShRestorationStageSelection(selection.DefinitionId, selection.PreparedHash, selection.Enabled, selection.RemoveAssets,
                 PreparedAssets: selection.RemoveAssets ? restorationJobs.ActivePreparedHashes(paths, selection.DefinitionId) : null,
                 UpdateAssets: selection.UpdateAssets, AdoptExternal: selection.AdoptExternal)).ToArray(),
             payload.Session is null ? null : EditSessionBridgeMapper.ToCore(payload.Session), reportProgress);
         reportProgress?.Invoke(new("refreshing"));
-        return SerializeSuccess(new StageRestorationResponse(LoadRestoration(paths, result.Session), EditSessionBridgeMapper.ToDto(result.Session),
+        return SerializeSuccess(new StageRestorationResponse(LoadRestoration(paths, result.Session, staging: true), EditSessionBridgeMapper.ToDto(result.Session),
             result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), stage.RequestId);
     }
 
@@ -162,11 +165,11 @@ public sealed partial class ProjectBridgeDispatcher
         return SerializeSuccess(result, requestId);
     }
 
-    private IReadOnlyList<ValidationDiagnostic> CleanupRemovedRestoration(ProjectPaths paths)
+    private IReadOnlyList<ValidationDiagnostic> CleanupRemovedRestoration(ProjectPaths paths, SwShRestorationState? state = null)
     {
         try
         {
-            var state = SwShRestorationStateStore.Read(paths).State;
+            state ??= SwShRestorationStateStore.Read(paths).State;
             foreach (var removed in state.Selections.Where(s => s.RemovalId is not null))
                 restorationJobs.ReleaseRemoved(paths, removed.DefinitionId, removed.RemovalId!);
             SwShRestorationAssetCleanup.Collect(paths, state, restorationJobs.ActivePreparedHashes(paths));
@@ -179,14 +182,27 @@ public sealed partial class ProjectBridgeDispatcher
         }
     }
 
-    private RestorationWorkflowDto LoadRestoration(ProjectPaths paths, EditSession? session)
+    private RestorationWorkflowDto LoadRestoration(ProjectPaths paths, EditSession? session, bool staging = false, bool browseOnly = false)
     {
         if (session is not null) session = SwShRestorationService.UpgradeSession(paths, session);
         var state = SwShRestorationStateStore.Read(paths);
-        var cleanupDiagnostics = CleanupRemovedRestoration(paths).Select(ProjectBridgeMapper.ToDto).ToArray();
-        var catalog = SwShRestorationCatalog.Discover(paths);
+        var cleanupDiagnostics = CleanupRemovedRestoration(paths, state.State).Select(ProjectBridgeMapper.ToDto).ToArray();
+        // Staging only changes pending flags. Reuse the displayed entries for this response.
+        // Only navigation and automatic post-commit reloads request browsing. Refresh,
+        // Check Integrity and all assignment writers still validate complete resources.
+        var displayed = displayedRestorationCatalog;
+        if (!staging || displayed is null || displayed.Paths != paths || displayed.StateHash != state.Hash
+            || displayed.Catalog.UnavailableReason is not null)
+        {
+            using var reads = SwShRestorationReadScope.BeginPreview(paths, retainVoiceBank: true);
+            displayed = new(paths, state.Hash, SwShRestorationCatalog.Discover(paths, browseOnly, state),
+                SwShRestorationService.InspectIntegrity(paths, [], state.State.Selections.Any(selection => selection.Enabled)),
+                SwShRestorationService.CanRepairAudio(paths), SwShRestorationService.CanRepairPokedex(paths), browseOnly);
+            displayedRestorationCatalog = displayed;
+        }
+        var catalog = displayed.Catalog;
         var pending = session?.PendingEdits ?? [];
-        var repairs = SwShRestorationService.InspectIntegrity(paths, pending, state.State.Selections.Any(selection => selection.Enabled));
+        var repairs = SwShRestorationService.WithPendingRepairs(displayed.Repairs, pending);
         foreach (var repair in repairs.Where(repair => repair.Code is not null && repair.Detail is not null))
         {
             var warning = new ValidationDiagnostic(DiagnosticSeverity.Warning, repair.Detail!, Domain: SwShRestorationDefinitions.Domain)
@@ -214,13 +230,14 @@ public sealed partial class ProjectBridgeDispatcher
             }).ToArray(), catalog.UnavailableReason is null ? cleanupDiagnostics : [.. cleanupDiagnostics, ProjectBridgeMapper.ToDto(new ValidationDiagnostic(DiagnosticSeverity.Error, catalog.UnavailableReason,
                 Domain: SwShRestorationDefinitions.Domain) { Code = SwShRestorationService.SourceCode })])
         {
-            CanRepairAudio = SwShRestorationService.CanRepairAudio(paths),
+            BrowseOnly = displayed.BrowseOnly,
+            CanRepairAudio = displayed.CanRepairAudio,
             AudioRepairStaged = pending.Any(SwShRestorationService.IsAudioRepair),
             Repairs = repairs
                 .Select(repair => new RestorationRepairStatusDto(repair.Id, repair.State.ToString(), repair.Detail)).ToArray(),
             CanRepairPokedex = !pending.Any(SwShRestorationService.IsPokedexRepair)
                 && !intents.Values.Any(intent => intent.Enabled || intent.UpdateAssets)
-                && SwShRestorationService.CanRepairPokedex(paths),
+                && displayed.CanRepairPokedex,
         };
     }
     private static bool HasRestoration(EditSession session) => session.PendingEdits.Any(e => e.Domain == SwShRestorationDefinitions.Domain);
@@ -238,7 +255,7 @@ public sealed partial class ProjectBridgeDispatcher
     {
         try
         {
-            var service = new SwShRestorationService();
+            var service = restorationService;
             session = SwShRestorationService.UpgradeSession(paths, session);
             var restoration = session with { PendingEdits = session.PendingEdits.Where(e => e.Domain == SwShRestorationDefinitions.Domain).ToArray() };
             var ordinary = session with { PendingEdits = session.PendingEdits.Where(e => e.Domain != SwShRestorationDefinitions.Domain).ToArray() };
@@ -344,9 +361,7 @@ public sealed partial class ProjectBridgeDispatcher
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or JsonException or OverflowException or KM.Core.Output.OutputCoordinatorException)
         {
-            var failure = DiagnosticFailure.From(exception);
-            return new(new(session.Id, [], [new(DiagnosticSeverity.Error, exception.Message, Domain: SwShRestorationDefinitions.Domain, Field: failure?.Field)
-                { Code = failure?.Code ?? SwShRestorationService.ConflictCode }]), null);
+            return new(new(session.Id, [], [SwShRestorationService.Error(exception, SwShRestorationService.ConflictCode)]), null);
         }
         finally { ClearCriticalSwShApplyCaches(); }
     }
@@ -376,9 +391,8 @@ public sealed partial class ProjectBridgeDispatcher
             return Array.Empty<ProjectFileReference>();
         }).Distinct().OrderBy(s => s.RelativePath, StringComparer.Ordinal).ThenBy(s => s.Layer).ToArray();
 
-    private ApplyResult ApplyRestorationBatch(ProjectPaths paths, EditSession session, ChangePlan reviewed)
+    private static ApplyResult ApplyRestorationBatch(ProjectPaths paths, ChangePlan reviewed, RestorationBatch batch)
     {
-        var batch = PrepareRestorationBatch(paths, session);
         if (!batch.Plan.CanApply || batch.Output is null) return CreateStaleSourceApplyResult(reviewed, batch.Plan.Diagnostics);
         if (!ChangePlanReview.Matches(reviewed, batch.Plan)) return CreateStaleSourceApplyResult(reviewed, [CreateStaleSwShPlanDiagnostic()]);
         SwShRestorationService.BindOutputState(paths, batch.Output);

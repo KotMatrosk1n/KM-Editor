@@ -264,7 +264,7 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
         </EditorSessionBarActions> : null}
       </>}
       browserControls={<>
-        <RestorationBrowserControls title={t('restoration.title')} label={t('restoration.pokemon')}
+        <RestorationBrowserControls browseOnly={workflow?.browseOnly} title={t('restoration.title')} label={t('restoration.pokemon')}
           searchLabel={searchLabel} search={search} onSearch={setSearch} onRefresh={onRefresh}
           disabled={isLoading} visible={visibleEntries.length} total={entries.length}>
           <p>{t('restoration.subtitle')}</p>

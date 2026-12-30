@@ -415,7 +415,8 @@ export function formatDiagnosticSummary(
     const summary = translateKey ? message : normalizeSentence(translateLiteral(prefix));
     return !detail || summary === detail ? summary : `${summary} ${detail}`;
   }
-  if (diagnostic.code?.startsWith('KM-SWSH-RESTORATION-') && !Object.hasOwn(featureDiagnosticKeys, diagnostic.code)) {
+  if ((diagnostic.code === 'KM-OUTPUT-LIMIT-EXCEEDED' && diagnostic.field === 'restorationStore') ||
+      (diagnostic.code?.startsWith('KM-SWSH-RESTORATION-') && !Object.hasOwn(featureDiagnosticKeys, diagnostic.code))) {
     const reason = normalizeSentence(translateLiteral(diagnostic.message));
     return message === reason ? message : `${message} ${reason}`;
   }

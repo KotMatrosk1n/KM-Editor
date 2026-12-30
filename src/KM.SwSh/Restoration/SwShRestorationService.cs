@@ -39,6 +39,10 @@ public sealed record SwShRestorationPreview(IReadOnlyDictionary<string, byte[]?>
 
 public sealed partial class SwShRestorationService
 {
+    private volatile SwShRestorationReadScope.PeerCache peers = new();
+
+    public void ClearPeerCache() => peers = new();
+
     public const string Domain = SwShRestorationDefinitions.Domain;
     private const string AudioRepairSummary = "Repair restored Pokemon audio.";
     private const string PokedexRepairSummary = "Repair shared Pokédex and Town Map memory.";
@@ -91,13 +95,23 @@ public sealed partial class SwShRestorationService
     public static IReadOnlyList<SwShRestorationRepairStatus> InspectIntegrity(ProjectPaths paths, IReadOnlyList<PendingEdit> pending,
         bool hasRestorations) => InspectIntegrityCore(paths, pending, hasRestorations).Repairs;
 
+    public static IReadOnlyList<SwShRestorationRepairStatus> WithPendingRepairs(
+        IReadOnlyList<SwShRestorationRepairStatus> repairs, IReadOnlyList<PendingEdit> pending)
+    {
+        if (pending.Count == 0) return repairs;
+        var changesAssets = pending.Any(edit => edit.Domain == Domain && !IsIntegrityRepair(edit)
+            && (Parse(edit) is { Enabled: true } or { UpdateAssets: true }));
+        return repairs.Select(repair => repair.State is not (SwShRestorationRepairState.Installed or SwShRestorationRepairState.Blocked)
+            && (changesAssets && repair.Id is BattleRepairId or PokedexRepairId or RecoveryRepairId or BehaviorRepairId
+                || pending.Any(edit => IsIntegrityRepair(edit) && edit.RecordId == repair.Id))
+            ? repair with { State = SwShRestorationRepairState.Staged } : repair).ToArray();
+    }
+
     private static (IReadOnlyList<SwShRestorationRepairStatus> Repairs, bool NeedsTownMapSceneOnly) InspectIntegrityCore(
         ProjectPaths paths, IReadOnlyList<PendingEdit> pending, bool hasRestorations)
     {
         if (paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield)
             || string.IsNullOrWhiteSpace(paths.OutputRootPath) || string.IsNullOrWhiteSpace(paths.BaseRomFsPath)) return ([], false);
-        var changesAssets = pending.Any(edit => edit.Domain == Domain && !IsIntegrityRepair(edit)
-            && (Parse(edit) is { Enabled: true } or { UpdateAssets: true }));
         var game = paths.SelectedGame.Value;
         var baseline = new Lazy<byte[]>(() => ReadBattleBase(paths));
         var needsTownMapSceneOnly = false;
@@ -125,12 +139,7 @@ public sealed partial class SwShRestorationService
         {
             try
             {
-                var status = check();
-                if (status != SwShRestorationRepairState.Installed
-                    && (changesAssets && id is BattleRepairId or PokedexRepairId or RecoveryRepairId or BehaviorRepairId
-                        || pending.Any(edit => IsIntegrityRepair(edit) && edit.RecordId == id)))
-                    status = SwShRestorationRepairState.Staged;
-                return new(id, status);
+                return new(id, check());
             }
             catch (Exception exception) when (SourceError(exception))
             {
@@ -181,7 +190,7 @@ public sealed partial class SwShRestorationService
             new Dictionary<string, byte[]?>(), new HashSet<ProjectFileReference>(), inspectOnly: true)));
         repairs.Add(Inspect(AttackAnimationRepairId, () => AddAttackAnimationRoutes(paths,
             new Dictionary<string, byte[]?>(), new HashSet<ProjectFileReference>(), inspectOnly: true)));
-        return (repairs, needsTownMapSceneOnly);
+        return (WithPendingRepairs(repairs, pending), needsTownMapSceneOnly);
     }
 
     public SwShRestorationStageResult StageIntegrity(ProjectPaths paths, EditSession? session, bool hasRestorations)
@@ -276,9 +285,9 @@ public sealed partial class SwShRestorationService
         IDictionary<string, byte[]?> outputs, ISet<ProjectFileReference> sources)
     {
         var personalPath = SwShRestorationComposer.PersonalPath;
-        var nativePersonalBytes = SwShEffectivePokemonCatalog.Read(paths, personalPath, native: true, sources: sources);
+        var nativePersonalBytes = SwShEffectivePokemonCatalog.Read(paths, personalPath, native: true, sources: sources, catalogInput: true);
         var effectivePersonalBytes = outputs.TryGetValue(personalPath, out var proposed)
-            ? proposed ?? nativePersonalBytes : SwShEffectivePokemonCatalog.Read(paths, personalPath, sources: sources);
+            ? proposed ?? nativePersonalBytes : SwShEffectivePokemonCatalog.Read(paths, personalPath, sources: sources, catalogInput: true);
         var native = SwShEffectivePokemonCatalog.Identities(SwShPersonalTable.Parse(nativePersonalBytes, 4096).Records);
         var presentInBase = native.Where(row => row.Personal.IsPresentInGame).Select(row => row.Identity).ToHashSet();
         // A project may use an already restored RomFS as its base. Include the
@@ -394,11 +403,15 @@ public sealed partial class SwShRestorationService
         return new(session, plan.CanApply, plan.Diagnostics);
     }
 
-    public ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session)
+    public ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session) => CreateChangePlan(paths, session, out _);
+
+    private ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session, out SwShRestorationPreview? output)
     {
+        output = null;
         try
         {
             var preview = Preview(paths, session);
+            output = preview;
             var references = CheckReferences(paths, preview);
             if (references.References.Count > 0) return new(session.Id, [], ReferenceDiagnostics(references));
             var sources = preview.Sources.Concat(references.Sources).ToHashSet();
@@ -436,6 +449,7 @@ public sealed partial class SwShRestorationService
     {
         try
         {
+            using var reads = SwShRestorationReadScope.Begin(paths);
             var plan = CreateChangePlan(paths, session);
             if (!plan.CanApply) return Result(plan, [], plan.Diagnostics);
             if (!ChangePlanReview.Matches(reviewed, plan)) return Result(plan, [], [Error(StaleCode, "The restoration plan changed. Review it again.")]);
@@ -443,9 +457,8 @@ public sealed partial class SwShRestorationService
             if (failures.Any(d => d.Severity == DiagnosticSeverity.Error)) return Result(plan, [], failures);
             if (!SwShChangePlanSourceGuard.TryAcquireApplyScope(paths, plan, out var scope, out failures, preserveExplicitSourceLayers: true)) return Result(plan, [], failures);
             using var verified = scope!;
-            if (!verified.TryPrepareSnapshotPlan(CreateChangePlan(verified.ApplyPaths, session), out var prepared))
+            if (!verified.TryPrepareSnapshotPlan(CreateChangePlan(verified.ApplyPaths, session, out var preview), out var prepared) || preview is null)
                 return Result(plan, [], [Error(StaleCode, "Restoration sources changed while preparing the verified output.")]);
-            var preview = Preview(verified.ApplyPaths, session);
             BindOutputState(verified.ApplyPaths, preview);
             var written = WritePreview(verified.ApplyPaths, preview);
             return verified.Commit(Result(prepared, written, []));
@@ -459,6 +472,8 @@ public sealed partial class SwShRestorationService
     {
         if (paths.SelectedGame is not (ProjectGame.Sword or ProjectGame.Shield) || string.IsNullOrWhiteSpace(paths.OutputRootPath)
             || string.IsNullOrWhiteSpace(paths.BaseRomFsPath)) throw new InvalidDataException("Select a Sword or Shield project with a base dump and output folder.");
+        using var reads = SwShRestorationReadScope.BeginPreview(paths);
+        var scope = SwShRestorationReadScope.Find(paths)!;
         var staged = UpgradeSession(paths, session).PendingEdits.Where(e => e.Domain == Domain).ToArray();
         if (staged.Length == 0 || staged.Select(e => e.RecordId).Distinct(StringComparer.Ordinal).Count() != staged.Length)
             throw new InvalidDataException("Restoration selections are missing, duplicated, or excessive.");
@@ -484,7 +499,9 @@ public sealed partial class SwShRestorationService
         void ReportSelection() => reportProgress?.Invoke(new("staging", ++completed, edits.Length));
 
         var snapshot = SwShRestorationStateStore.Read(paths); var selections = snapshot.State.Selections.ToDictionary(s => s.DefinitionId, StringComparer.Ordinal);
-        var owned = SwShRestorationOwnership.ExactFiles(paths, out var fingerprints);
+        var owned = new SwShRestorationOwnership(paths);
+        var edited = edits.Select(e => Parse(e).DefinitionId).ToHashSet(StringComparer.Ordinal);
+        var peersLoaded = false;
         var outputs = new Dictionary<string, byte[]?>(StringComparer.Ordinal); var sources = new HashSet<ProjectFileReference>(); var removed = new HashSet<SwShPokemonIdentity>();
         var targetFingerprints = new Dictionary<string, SwShRestorationSourceFingerprint>(StringComparer.Ordinal);
         // Only retain resource identities here. Payloads remain under the existing
@@ -494,9 +511,7 @@ public sealed partial class SwShRestorationService
         HashSet<(string Path, SwShRestorationWriter Writer, string Key)> ProtectedKeys(string hash)
         {
             if (protectedKeys.TryGetValue(hash, out var keys)) return keys;
-            keys = SwShRestorationStateStore.ReadPrepared(paths, hash).Contributions
-                .Where(c => includeAllKeys || IsShared((c.Path, c.Writer, c.Key)))
-                .Select(c => (c.Path, c.Writer, c.Key)).ToHashSet();
+            keys = scope.ReadPeer(hash).Keys.Where(key => includeAllKeys || IsShared(key)).ToHashSet();
             protectedKeys.Add(hash, keys);
             return keys;
         }
@@ -504,7 +519,7 @@ public sealed partial class SwShRestorationService
             SwShRestorationMegaItems.IsItemContribution(key.Path, key.Writer)
             || key.Writer is SwShRestorationWriter.SpeciesText or SwShRestorationWriter.AbilityText
             || key.Writer == SwShRestorationWriter.Camp && key.Key.Contains("/common/", StringComparison.Ordinal);
-        var externalDefinitions = new Lazy<HashSet<string>>(() => SwShRestorationCatalog.Discover(paths, [])
+        var externalDefinitions = new Lazy<HashSet<string>>(() => SwShRestorationCatalog.Discover(paths, [], browseOnly: true, snapshot)
             .Entries.Where(e => e.Installation == SwShRestorationInstallation.External
                 && e.Support != SwShRestorationSupport.NotSupported && e.DefinitionId is not null)
             .Select(e => e.DefinitionId!).ToHashSet(StringComparer.Ordinal));
@@ -537,7 +552,7 @@ public sealed partial class SwShRestorationService
             sources.Add(new(ProjectFileLayer.Base, path));
             return BoundedRead(physical);
         }
-        var copies = new SwShRestorationForms.NativeCopies(fingerprints, snapshot.State.NativeFormSources);
+        var copies = new SwShRestorationForms.NativeCopies(owned, snapshot.State.NativeFormSources);
         var normalizedFormStorage = hasForms
             ? SwShRestorationForms.Storage(NativeFormFile, Current, snapshot.State, copies, normalize: true)
             : null;
@@ -622,6 +637,12 @@ public sealed partial class SwShRestorationService
             }
             if (!intent.Enabled) effective = SwShRestorationCustomizations.IncludeLooseModels(paths, effective, owned);
             if (!intent.Enabled) VerifyVoiceRemoval(paths, effective, Current(SwShRestorationComposer.VoicesPath)!);
+            if (!peersLoaded)
+            {
+                scope.PrefetchPeers(selections.Values.Where(s => s.Enabled && !edited.Contains(s.DefinitionId))
+                    .Select(s => s.CustomizationHash ?? s.PreparedHash), peers);
+                peersLoaded = true;
+            }
             var peerKeys = selections.Values.Where(s => s.Enabled && s.DefinitionId != intent.DefinitionId)
                 .SelectMany(s => ProtectedKeys(s.CustomizationHash ?? s.PreparedHash)).ToHashSet();
             var shared = includeAllKeys ? peerKeys.Where(IsShared).ToHashSet() : peerKeys;
@@ -671,7 +692,7 @@ public sealed partial class SwShRestorationService
             }
             var composition = contributions.Count == 0 ? new SwShRestorationComposition(new Dictionary<string, byte[]?>(), [])
                 : SwShRestorationComposer.Compose(contributions, Current, intent.Enabled,
-                allowOwnedCustomizations: installed?.Enabled == true, ownedPaths: owned, adoption: adoption);
+                allowOwnedCustomizations: installed?.Enabled == true, ownedPaths: installed?.Enabled == true ? owned.For(contributions) : null, adoption: adoption);
             if (intent.AdoptExternal && composition.RetainedCustomizations.Count > 0)
             {
                 var retained = composition.RetainedCustomizations.ToDictionary(c => (c.Path, c.Writer, c.Key));
@@ -682,7 +703,7 @@ public sealed partial class SwShRestorationService
             foreach (var file in composition.Files) outputs[file.Key] = file.Value;
             if (installed?.Enabled == true && defaultUpdates.Length > 0)
             {
-                var refreshed = SwShRestorationComposer.Compose(defaultUpdates, Current, true, allowOwnedCustomizations: true, ownedPaths: owned);
+                var refreshed = SwShRestorationComposer.Compose(defaultUpdates, Current, true, allowOwnedCustomizations: true, ownedPaths: owned.For(defaultUpdates));
                 foreach (var file in refreshed.Files) outputs[file.Key] = file.Value;
             }
             if (!intent.Enabled)
@@ -706,7 +727,7 @@ public sealed partial class SwShRestorationService
         FlushVoices();
         var state = new SwShRestorationState(1, selections.Values.OrderBy(s => s.DefinitionId, StringComparer.Ordinal).ToArray());
         if (!assetsOnly)
-            foreach (var file in SwShRestorationDependencies.Reconcile(paths, snapshot.State, state, Current)) outputs[file.Key] = file.Value;
+            foreach (var file in SwShRestorationDependencies.Reconcile(scope, snapshot.State, state, Current)) outputs[file.Key] = file.Value;
         if (hasForms)
         {
             foreach (var file in SwShRestorationForms.Storage(NativeFormFile, Current, state, copies, normalize: false)) outputs[file.Key] = file.Value;
@@ -747,7 +768,7 @@ public sealed partial class SwShRestorationService
         var needsModelMemory = assetsOnly ? installingAssets || updatingAssets : SwShRestorationDependencies.Enabled(state).Count != 0;
         if (!assetsOnly)
         {
-            AddMegaItemProtection(paths, state, outputs, sources);
+            AddMegaItemProtection(paths, scope, state, outputs, sources);
             AddSpeciesSupport(paths, state, outputs, sources);
             AddAbilitySupport(paths, state, outputs, sources, owned);
             if (needsModelMemory)
@@ -768,9 +789,9 @@ public sealed partial class SwShRestorationService
         var repairBehavior = staged.Any(IsBehaviorRepair) || installingAssets || updatingAssets;
         if (repairBehavior || removed.Count != 0)
             AddBehaviorData(paths, outputs, sources, removed, repairBehavior);
-        AddSamplerSupport(paths, state, outputs, sources);
-        var storedState = SwShRestorationStateStore.Store(paths, state); using (storedState.Lease) { }
-        state = SwShRestorationStateStore.ReadState(paths, storedState.Hash).State;
+        AddSamplerSupport(paths, scope, state, outputs, sources);
+        var storedState = SwShRestorationStateStore.StorePreview(paths, state);
+        state = storedState.State;
         if (!outputs.ContainsKey(SwShRestorationComposer.PersonalPath)) outputs.Add(SwShRestorationComposer.PersonalPath, Current(SwShRestorationComposer.PersonalPath)
             ?? throw new InvalidDataException("Restoration state requires a personal data anchor."));
         return new(outputs, storedState.Hash, snapshot.Hash, state, sources.OrderBy(s => s.RelativePath, StringComparer.Ordinal).ThenBy(s => s.Layer).ToArray(),
@@ -830,13 +851,11 @@ public sealed partial class SwShRestorationService
         if (!patched.AsSpan().SequenceEqual(current)) outputs[relative] = patched;
     }
 
-    private static void AddMegaItemProtection(ProjectPaths paths, SwShRestorationState state,
+    private static void AddMegaItemProtection(ProjectPaths paths, SwShRestorationReadScope scope, SwShRestorationState state,
         IDictionary<string, byte[]?> outputs, ISet<ProjectFileReference> sources)
     {
-        static bool HasItems(ProjectPaths paths, SwShRestorationState state) => state.Selections.Where(s => s.Enabled)
-            .Any(s => SwShRestorationStateStore.ReadPrepared(paths, s.CustomizationHash ?? s.PreparedHash)
-                .Contributions.Any(c => c.Writer == SwShRestorationWriter.Items));
-        if (!HasItems(paths, state)) return;
+        if (!state.Selections.Any(s => s.Enabled && scope.ReadPeer(s.CustomizationHash ?? s.PreparedHash)
+            .Shared.Contributions.Any(c => c.Writer == SwShRestorationWriter.Items))) return;
         if (string.IsNullOrWhiteSpace(paths.BaseExeFsPath))
             throw new InvalidDataException("Select the game's Base ExeFS folder to protect restored Mega Stones in battle.");
         const string relative = "exefs/main";
@@ -1110,12 +1129,8 @@ public sealed partial class SwShRestorationService
         if (System.IO.File.Exists(native)) { sources.Add(new(ProjectFileLayer.Base, relative)); return native; }
         return null;
     }
-    private static byte[] BoundedRead(string path, int maximumBytes = 64 * 1024 * 1024)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > maximumBytes) throw new InvalidDataException("Restoration source exceeds its file budget.");
-        var bytes = new byte[checked((int)stream.Length)]; stream.ReadExactly(bytes); return bytes;
-    }
+    private static byte[] BoundedRead(string path, int maximumBytes = 64 * 1024 * 1024) =>
+        SwShRestorationReadScope.ReadSource(path, maximumBytes);
     private static string Output(ProjectPaths paths, string relative, bool includeExecutable = false)
     {
         _ = new KM.Core.Semantics.RelativeOutputPath(relative);
@@ -1125,8 +1140,10 @@ public sealed partial class SwShRestorationService
     }
     internal static bool SourceError(Exception exception) => exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException
         or JsonException or OverflowException or KM.Core.Output.OutputCoordinatorException;
-    private static ValidationDiagnostic Error(Exception exception, string fallback)
+    public static ValidationDiagnostic Error(Exception exception, string fallback)
     {
+        if (exception is KM.Core.Output.OutputLimitExceededException { IsPreservationCapacity: true })
+            return Error("KM-OUTPUT-LIMIT-EXCEEDED", exception.Message) with { Field = "restorationStore" };
         var failure = SwShRestorationFailure.Describe(exception, fallback);
         return Error(failure.Code, exception.Message) with { Field = failure.Field };
     }

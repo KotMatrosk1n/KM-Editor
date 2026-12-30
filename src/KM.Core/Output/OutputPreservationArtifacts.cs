@@ -112,8 +112,12 @@ public sealed partial class OutputTransactionCoordinator
         if (payloads.Count > 468 || payloads.Any(bytes => bytes is null || bytes.Length is 0 or > MaximumPreservationArtifactBytes)
             || payloads.Sum(bytes => bytes.LongLength) > 512L * 1024 * 1024)
             throw new OutputLimitExceededException("The restoration artifact exceeds its supported size.");
-        var contents = payloads.Select(bytes => bytes.ToArray()).DistinctBy(bytes => Convert.ToHexStringLower(SHA256.HashData(bytes)))
-            .ToDictionary(bytes => Convert.ToHexStringLower(SHA256.HashData(bytes)), StringComparer.Ordinal);
+        var contents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var payload in payloads)
+        {
+            var copy = payload.ToArray();
+            contents.TryAdd(Convert.ToHexStringLower(SHA256.HashData(copy)), copy);
+        }
         return ExecuteExclusiveOutputOperationAsync<IReadOnlyDictionary<string, FileStream>>(async token =>
         {
             var leases = new Dictionary<string, FileStream>(StringComparer.Ordinal);
@@ -121,22 +125,31 @@ public sealed partial class OutputTransactionCoordinator
             {
                 var root = paths.GetContainedMetadataPath(paths.MetadataRoot, "preservation");
                 paths.EnsureMetadataDirectory(root, paths.MetadataRoot);
-                long size = 0;
-                var count = 0;
-                foreach (var entry in Directory.EnumerateFiles(root))
+                var missing = contents.Keys.Where(hash => !File.Exists(PreservationArtifactPath(hash))).ToHashSet(StringComparer.Ordinal);
+                if (missing.Count > 0)
                 {
-                    paths.ValidateMetadataFile(entry);
-                    size += new FileInfo(entry).Length;
-                    count++;
+                    // Reserve room for the whole batch before publishing any new file.
+                    var count = missing.Count;
+                    var size = missing.Sum(hash => contents[hash].LongLength);
+                    foreach (var entry in new DirectoryInfo(root).EnumerateFiles())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        // This is a nonrecursive listing of the validated directory.
+                        // Use its lengths directly, without reopening every regular file.
+                        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) paths.ValidateMetadataFile(entry.FullName);
+                        if (++count > OutputLimits.MaximumPreservationArtifacts)
+                            throw new OutputLimitExceededException($"The restoration store would exceed its limit of {OutputLimits.MaximumPreservationArtifacts} files. Existing restoration data was preserved.") { IsPreservationCapacity = true };
+                        size += entry.Length;
+                        if (size > OutputLimits.MaximumPreservationBytes)
+                            throw new OutputLimitExceededException($"The restoration store would exceed its limit of {OutputLimits.MaximumPreservationBytes >> 30} GiB. Existing restoration data was preserved.") { IsPreservationCapacity = true };
+                    }
                 }
                 foreach (var (hash, content) in contents)
                 {
                     token.ThrowIfCancellationRequested();
-                    var destination = PreservationArtifactPath(hash);
-                    if (!File.Exists(destination))
+                    if (missing.Contains(hash))
                     {
-                        if (count >= OutputLimits.MaximumPreservationArtifacts || size + content.LongLength > OutputLimits.MaximumCheckpointBytes)
-                            throw new OutputLimitExceededException("The private restoration store is full. Existing restoration data was preserved.");
+                        var destination = PreservationArtifactPath(hash);
                         var temporary = paths.GetContainedMetadataPath(root, "." + hash + ".pending.tmp");
                         paths.ValidateMetadataFile(temporary);
                         try
@@ -151,8 +164,6 @@ public sealed partial class OutputTransactionCoordinator
                             token.ThrowIfCancellationRequested();
                             paths.ValidateMetadataFile(destination);
                             OutputFileSystemDurability.Move(temporary, destination, overwrite: false);
-                            count++;
-                            size += content.LongLength;
                         }
                         finally
                         {
@@ -160,8 +171,9 @@ public sealed partial class OutputTransactionCoordinator
                             if (File.Exists(temporary)) File.Delete(temporary);
                         }
                     }
-                    await ReadPreservationArtifactCoreAsync(hash, token).ConfigureAwait(false);
-                    leases.Add(hash, metadata.OpenPrivateFile(destination, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan));
+                    var verified = await AcquirePreservationArtifactCoreAsync(hash, token).ConfigureAwait(false);
+                    verified.Lease.Position = 0;
+                    leases.Add(hash, verified.Lease);
                 }
                 return leases;
             }

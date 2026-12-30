@@ -500,20 +500,27 @@ public sealed record SwShRestorationCatalogEntry(int SpeciesId, string Name, str
 }
 public sealed record SwShRestorationCatalog(string Revision, IReadOnlyList<SwShRestorationCatalogEntry> Entries, string? UnavailableReason)
 {
-    public static SwShRestorationCatalog Discover(ProjectPaths paths)
+    public static SwShRestorationCatalog Discover(ProjectPaths paths) => Discover(paths, false, null);
+
+    public static SwShRestorationCatalog Discover(ProjectPaths paths, bool browseOnly, SwShRestorationStateSnapshot? snapshot)
     {
         var relative = SwShGameTextLanguage.CommonMessagePath(SwShGameTextLanguage.Resolve(paths), "monsname.dat");
         var file = Path.Combine(paths.OutputRootPath ?? "", relative);
         if (!File.Exists(file)) file = Path.Combine(paths.BaseRomFsPath ?? "", relative[6..]);
         var names = File.Exists(file) && new FileInfo(file).Length < 4 * 1024 * 1024
             ? SwShGameTextFile.Parse(File.ReadAllBytes(file), 2048).Lines.Select(l => l.Text).ToArray() : [];
-        return Discover(paths, names);
+        return Discover(paths, names, browseOnly, snapshot);
     }
+
     public static SwShRestorationCatalog Discover(ProjectPaths paths, IReadOnlyList<string> names)
+        => Discover(paths, names, false, null);
+
+    internal static SwShRestorationCatalog Discover(ProjectPaths paths, IReadOnlyList<string> names, bool browseOnly,
+        SwShRestorationStateSnapshot? snapshot)
     {
-        var catalog = SwShEffectivePokemonCatalog.Load(paths);
+        var catalog = SwShEffectivePokemonCatalog.LoadForRestoration(paths, browseOnly, snapshot);
         if (!catalog.Available) return new(catalog.Revision, [], catalog.UnavailableReason);
-        var state = SwShRestorationStateStore.Read(paths);
+        var state = snapshot ?? SwShRestorationStateStore.Read(paths);
         var baseRows = catalog.Entries.Where(e => e.Identity.Form == 0).ToDictionary(e => e.Identity.Species);
         var definitions = SwShRestorationDefinitions.All
             .SelectMany(d => d.Identities.Where(i => i.Form == 0).Select(i => (i.Species, Definition: d)))

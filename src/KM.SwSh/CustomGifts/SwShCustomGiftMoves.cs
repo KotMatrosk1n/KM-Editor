@@ -7,12 +7,21 @@ internal sealed class SwShCustomGiftMoves(Func<int, int, SwShPersonalRecord?> pe
 {
     private SwShPokemonLearnsetTable? table;
 
-    internal int[][] Resolve(SwShCustomGiftCatalog catalog) => catalog.Mode switch
+    private SwShCustomGiftCatalog? resolvedCatalog;
+    private int[][]? resolvedMoves;
+
+    internal int[][] Resolve(SwShCustomGiftCatalog catalog)
     {
-        "mystery" => catalog.CodeGifts.Select(gift => Resolve(gift.Pokemon)).ToArray(),
-        "royal" => catalog.RoyalPools.SelectMany(pool => pool.Pokemon).Select(Resolve).ToArray(),
-        _ => [],
-    };
+        if (ReferenceEquals(resolvedCatalog, catalog) && resolvedMoves is not null) return resolvedMoves;
+        resolvedMoves = catalog.Mode switch
+        {
+            "mystery" => catalog.CodeGifts.Select(gift => Resolve(gift.Pokemon)).ToArray(),
+            "royal" => catalog.RoyalPools.SelectMany(pool => pool.Pokemon).Select(Resolve).ToArray(),
+            _ => [],
+        };
+        resolvedCatalog = catalog;
+        return resolvedMoves;
+    }
 
     private int[] Resolve(SwShCustomGiftPokemon pokemon)
     {

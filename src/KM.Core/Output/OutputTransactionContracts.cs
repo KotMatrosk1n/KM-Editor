@@ -615,6 +615,8 @@ public sealed class OutputRootLockTimeoutException : OutputCoordinatorException
 
 public sealed class OutputLimitExceededException : OutputCoordinatorException
 {
+    public bool IsPreservationCapacity { get; internal init; }
+
     public OutputLimitExceededException(string message)
         : base(message)
     {
