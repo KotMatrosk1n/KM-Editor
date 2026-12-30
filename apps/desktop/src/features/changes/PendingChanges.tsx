@@ -5,6 +5,7 @@ import { useId, useMemo, useState } from 'react';
 import type { EditSession, ShopsWorkflow } from '../../bridge/contracts';
 import { useLocalization } from '../../localization';
 import type { WorkbenchSection } from '../../workbenchStore';
+import { pendingEditorDomain } from '../moves/battleEffects';
 import { ShopPendingRemovals } from '../shops/ShopPendingRemovals';
 import { ChangeList } from './ChangeList';
 
@@ -33,12 +34,12 @@ type PendingChangesProps = {
   describe: (edit: Edit) => Description;
   shops: ShopsWorkflow | null;
   disabled: boolean;
-  onOpen: (section: WorkbenchSection) => void;
+  onOpen: (section: WorkbenchSection, edit: Edit) => void;
   onRemove: (index: number, sourceIndex?: number) => void;
 };
 
-function PendingRow({ edit, index, info, single, disabled, shops, onRemove }:
-  Row & Pick<PendingChangesProps, 'disabled' | 'shops' | 'onRemove'> & { info: Description; single: boolean }) {
+function PendingRow({ edit, index, info, single, disabled, shops, openRecord, onRemove }:
+  Row & Pick<PendingChangesProps, 'disabled' | 'shops' | 'onRemove'> & { info: Description; single: boolean; openRecord?: () => void }) {
   const { t, translateLiteral } = useLocalization();
   const ignore = info.localizedType ? 'true' : undefined;
   return <li>
@@ -63,12 +64,19 @@ function PendingRow({ edit, index, info, single, disabled, shops, onRemove }:
         </dl>
       </details>
     </details>
-    <button type="button" className="danger-button icon-button pending-edit-remove-button"
-      aria-label={t('changes.pending.removeAria', { index: index + 1, summary: info.summary })}
-      data-localization-ignore={ignore} title={translateLiteral('Remove this pending change')}
-      disabled={disabled} onClick={() => onRemove(index)}>
-      <Trash2 aria-hidden="true" size={15} />
-    </button>
+    <div className="pending-edit-actions">
+      {openRecord && <button type="button" className="secondary-button icon-button"
+        title={translateLiteral('Open')} aria-label={`${translateLiteral('Open')} ${info.summary}`}
+        disabled={disabled} onClick={openRecord}>
+        <ExternalLink aria-hidden="true" size={15} />
+      </button>}
+      <button type="button" className="danger-button icon-button pending-edit-remove-button"
+        aria-label={t('changes.pending.removeAria', { index: index + 1, summary: info.summary })}
+        data-localization-ignore={ignore} title={translateLiteral('Remove this pending change')}
+        disabled={disabled} onClick={() => onRemove(index)}>
+        <Trash2 aria-hidden="true" size={15} />
+      </button>
+    </div>
   </li>;
 }
 
@@ -82,7 +90,7 @@ export function PendingChanges({
     const byEditor = new Map<string, Group>();
     edits.forEach((edit, index) => {
       const label = editorLabel(edit);
-      const key = `${edit.domain}:${label}`;
+      const key = `${pendingEditorDomain(edit)}:${label}`;
       let group = byEditor.get(key);
       if (!group) {
         group = { key, label: translateLiteral(label), section: sectionFor(edit), rows: [], files: new Set() };
@@ -136,7 +144,7 @@ export function PendingChanges({
                 </button>
               </h3>
               {section && <button type="button" className="secondary-button compact-button"
-                aria-label={`${translateLiteral('Open')} ${label}`} disabled={disabled} onClick={() => onOpen(section)}>
+                aria-label={`${translateLiteral('Open')} ${label}`} disabled={disabled} onClick={() => onOpen(section, first.edit)}>
                 <ExternalLink aria-hidden="true" size={14} />{translateLiteral('Open')}
               </button>}
             </header>
@@ -145,6 +153,8 @@ export function PendingChanges({
                 {visible => <ul className="pending-edit-list">
                   {visible.map(({ edit, index }) => (
                     <PendingRow key={`${index}:${edit.recordId}:${edit.field}`} edit={edit} index={index}
+                      openRecord={rows.length > 1 && (section === 'items' || section === 'moves')
+                        ? () => onOpen(section, edit) : undefined}
                       info={description(edit)} single={rows.length === 1}
                       disabled={disabled} shops={shops} onRemove={onRemove} />
                   ))}

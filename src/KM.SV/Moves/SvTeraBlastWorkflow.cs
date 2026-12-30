@@ -6,6 +6,7 @@ using KM.Core.Files;
 using KM.Core.Output;
 using KM.Core.Projects;
 using KM.Core.Semantics;
+using KM.Formats.Executable;
 using KM.SV.TypeChart;
 using KM.SV.Workflows;
 
@@ -16,7 +17,7 @@ internal static class SvTeraBlastWorkflow
     internal const string MainPath = "exefs/main";
     internal const string UnavailableCode = "KM-SV-MOVES-TERA-BLAST-UNAVAILABLE";
 
-    internal static SvMoveRecord[] Attach(OpenedProject project, SvMoveRecord[] moves)
+    internal static SvMoveRecord[] Attach(OpenedProject project, SvMoveRecord[] moves, Func<NsoFile> executable)
     {
         var index = Array.FindIndex(moves, move => move.MoveId == 851);
         if (index < 0) return moves;
@@ -24,7 +25,7 @@ internal static class SvTeraBlastWorkflow
         {
             var source = SvTypeChartWorkflowService.ResolveWorkflowFile(project, MainPath)
                 ?? throw new InvalidDataException("Tera Blast settings require a readable executable.");
-            var settings = SvTeraBlastMainPatcher.Read(File.ReadAllBytes(source.AbsolutePath), project.Paths.SelectedGame);
+            var settings = SvTeraBlastMainPatcher.Read(executable(), project.Paths.SelectedGame);
             moves[index] = moves[index] with
             {
                 TeraBlast = settings,
@@ -67,15 +68,18 @@ internal static class SvTeraBlastWorkflow
     {
         var source = SvTypeChartWorkflowService.ResolveWorkflowFile(project, MainPath)
             ?? throw new InvalidDataException("Tera Blast executable is missing. Review the changes again.");
-        var bytes = File.ReadAllBytes(source.AbsolutePath);
-        var settings = SvTeraBlastMainPatcher.Read(bytes, paths.SelectedGame);
-        foreach (var edit in session.PendingEdits.Where(edit => SvTeraBlastSettings.IsField(edit.Field)))
-            settings = settings.With(edit.Field!, int.Parse(edit.NewValue!, System.Globalization.CultureInfo.InvariantCulture));
-        var output = SvTeraBlastMainPatcher.Apply(bytes, settings, paths.SelectedGame);
+        byte[] Render(byte[]? pending)
+        {
+            var bytes = pending ?? File.ReadAllBytes(source.AbsolutePath);
+            var settings = SvTeraBlastMainPatcher.Read(bytes, paths.SelectedGame);
+            foreach (var edit in session.PendingEdits.Where(edit => SvTeraBlastSettings.IsField(edit.Field)))
+                settings = settings.With(edit.Field!, int.Parse(edit.NewValue!, System.Globalization.CultureInfo.InvariantCulture));
+            return SvTeraBlastMainPatcher.Apply(bytes, settings, paths.SelectedGame);
+        }
         var context = new SvOutputApplyContext(OutputReviewFingerprint.FromChangePlan(plan),
             new OwnershipOwnerId(SvEditSessionSupport.MovesDomain),
             [new OutputApplyOrigin(OutputApplyOriginKind.Workflow, SvEditSessionSupport.MovesDomain)])
         { HistoryDetails = OutputHistoryDetails.Capture(session.PendingEdits) };
-        SvWorkflowFileSource.ApplyExecutableOutputBatch(paths, output, outputMode, context);
+        SvWorkflowFileSource.ApplyExecutableOutputBatch(paths, Render, outputMode, context);
     }
 }

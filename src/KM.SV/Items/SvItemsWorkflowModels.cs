@@ -88,4 +88,8 @@ public sealed record SvItemsWorkflow(
     IReadOnlyList<SvItemRecord> Items,
     IReadOnlyList<SvItemEditableField> EditableFields,
     SvItemsWorkflowStats Stats,
-    IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    IReadOnlyList<ValidationDiagnostic> Diagnostics)
+{
+    public IReadOnlyDictionary<string, string>? BattleEffects { get; init; }
+    public string? BattleEffectsError { get; init; }
+}

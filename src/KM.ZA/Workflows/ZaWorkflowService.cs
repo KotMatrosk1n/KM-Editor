@@ -2059,6 +2059,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.StaticEncounters => staticEncountersEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.TradePokemon => tradePokemonEditSessionService.Validate(paths, session),
+            ZaEditSessionDomain.BattleEffects => ZaBattleEffects.Validate(paths, session),
             ZaEditSessionDomain.TypeChart => typeChartEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.Validate(paths, session),
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.Validate(paths, session),
@@ -2100,6 +2101,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.StaticEncounters => staticEncountersEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.TradePokemon => tradePokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.BattleEffects => ZaBattleEffects.Plan(paths, session, outputMode),
             ZaEditSessionDomain.TypeChart => typeChartEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.CreateChangePlan(paths, session, outputMode),
@@ -2142,6 +2144,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.StaticEncounters => staticEncountersEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.TradePokemon => tradePokemonEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.BattleEffects => ZaBattleEffects.Apply(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.TypeChart => typeChartEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.AngeFight => angeFightEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
@@ -2536,6 +2539,7 @@ public sealed class ZaWorkflowService
             [ZaEditSessionSupport.StaticEncountersDomain] => ZaEditSessionDomain.StaticEncounters,
             [ZaEditSessionSupport.GiftPokemonDomain] => ZaEditSessionDomain.GiftPokemon,
             [ZaEditSessionSupport.TradePokemonDomain] => ZaEditSessionDomain.TradePokemon,
+            ["workflow.battleEffects"] => ZaEditSessionDomain.BattleEffects,
             [ZaEditSessionSupport.TypeChartDomain] => ZaEditSessionDomain.TypeChart,
             [ZaFashionUnlockEditSessionService.FashionUnlockEditDomain] => ZaEditSessionDomain.FashionUnlock,
             [ZaEditSessionSupport.AngeFightDomain] => ZaEditSessionDomain.AngeFight,
@@ -2594,6 +2598,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionSupport.StaticEncountersDomain => ZaEditSessionDomain.StaticEncounters,
             ZaEditSessionSupport.GiftPokemonDomain => ZaEditSessionDomain.GiftPokemon,
             ZaEditSessionSupport.TradePokemonDomain => ZaEditSessionDomain.TradePokemon,
+            "workflow.battleEffects" => ZaEditSessionDomain.BattleEffects,
             ZaEditSessionSupport.TypeChartDomain => ZaEditSessionDomain.TypeChart,
             ZaFashionUnlockEditSessionService.FashionUnlockEditDomain => ZaEditSessionDomain.FashionUnlock,
             ZaEditSessionSupport.AngeFightDomain => ZaEditSessionDomain.AngeFight,
@@ -2617,6 +2622,7 @@ public sealed class ZaWorkflowService
         return domain is ZaEditSessionDomain.ModelTextures or ZaEditSessionDomain.Items
             or ZaEditSessionDomain.Behavior
             or ZaEditSessionDomain.Pokemon
+            or ZaEditSessionDomain.BattleEffects
             or ZaEditSessionDomain.Moves
             or ZaEditSessionDomain.Text
             or ZaEditSessionDomain.Shops
@@ -2740,6 +2746,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.StaticEncounters => ZaEditSessionSupport.StaticEncountersDomain,
             ZaEditSessionDomain.GiftPokemon => ZaEditSessionSupport.GiftPokemonDomain,
             ZaEditSessionDomain.TradePokemon => ZaEditSessionSupport.TradePokemonDomain,
+            ZaEditSessionDomain.BattleEffects => "workflow.battleEffects",
             ZaEditSessionDomain.TypeChart => ZaEditSessionSupport.TypeChartDomain,
             ZaEditSessionDomain.FashionUnlock => ZaFashionUnlockEditSessionService.FashionUnlockEditDomain,
             ZaEditSessionDomain.AngeFight => ZaEditSessionSupport.AngeFightDomain,
@@ -3201,6 +3208,7 @@ public sealed class ZaWorkflowService
         StaticEncounters,
         GiftPokemon,
         TradePokemon,
+        BattleEffects,
         TypeChart,
         FashionUnlock,
         AngeFight,

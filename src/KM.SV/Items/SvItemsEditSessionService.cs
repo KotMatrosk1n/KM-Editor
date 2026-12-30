@@ -479,7 +479,7 @@ internal sealed partial class SvItemsEditSessionService
         var normalizedField = field.Trim();
         var editableField = workflow.EditableFields.FirstOrDefault(candidate =>
             string.Equals(candidate.Field, normalizedField, StringComparison.Ordinal));
-        if (editableField is null)
+        if (editableField is null || (editableField.Field == SvItemsWorkflowService.TypeBoostField && KM.Formats.Executable.BattleEffectsPatch.DefaultType(item.ItemId, false) < 0))
         {
             diagnostics.Add(SvEditSessionSupport.CreateDiagnostic(
                 DiagnosticSeverity.Error,
@@ -559,7 +559,7 @@ internal sealed partial class SvItemsEditSessionService
 
         var editableField = workflow.EditableFields.FirstOrDefault(candidate =>
             string.Equals(candidate.Field, edit.Field, StringComparison.Ordinal));
-        if (editableField is null)
+        if (editableField is null || (editableField.Field == SvItemsWorkflowService.TypeBoostField && KM.Formats.Executable.BattleEffectsPatch.DefaultType(item.ItemId, false) < 0))
         {
             diagnostics.Add(SvEditSessionSupport.CreateDiagnostic(
                 DiagnosticSeverity.Error,
@@ -829,6 +829,9 @@ internal sealed partial class SvItemsEditSessionService
             case SvItemsWorkflowService.PouchField:
                 row.FieldPocket = (global::FieldPocket)value;
                 break;
+            case SvItemsWorkflowService.TypeBoostField:
+                row.EquipPower = value;
+                break;
             case SvItemsWorkflowService.FlingPowerField:
                 row.ThrowPower = value;
                 break;
@@ -979,7 +982,7 @@ internal sealed partial class SvItemsEditSessionService
         public int Price { get; set; }
         public int BP { get; set; }
         public global::EquipEffect EquipEffect { get; init; }
-        public int EquipPower { get; init; }
+        public int EquipPower { get; set; }
         public int ThrowPower { get; set; }
         public bool ThrowEffect { get; init; }
         public int NaturalGiftPower { get; init; }

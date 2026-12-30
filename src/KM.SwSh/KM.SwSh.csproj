@@ -2,6 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <Compile Include="..\Shared\BattleEffectsWorkflow.cs" Link="Moves\BattleEffectsWorkflow.cs" />
     <EmbeddedResource Include="Resources/swsh-restoration-abilities.nso"
                       LogicalName="KM.SwSh.Resources.swsh-restoration-abilities.nso" />
     <EmbeddedResource Include="RoyalCandy/Assets/royal-candy.rgba" />

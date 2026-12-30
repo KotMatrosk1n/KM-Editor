@@ -114,7 +114,7 @@ public static class SwShKnownExecutableCompositionVerifier
     {
         try
         {
-            var recognizedTransformation = false;
+            var recognizedTransformation = new BattleEffectsPatch(expectedGame.ToString()).Normalize(ref normalized);
 
             if (KM.SwSh.MoveRestoration.SwShMoveTablePatcher.HasInstalledHook(normalized))
             {

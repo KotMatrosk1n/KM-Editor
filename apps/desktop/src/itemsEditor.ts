@@ -23,7 +23,11 @@ export function getContextualItemEditableFields(
   item: ItemRecord | null
 ): ContextualItemEditableField[] {
   if (editorFamily !== 'za') {
-    return fields;
+    return fields.filter(field => field.field !== 'typeBoost' || item?.fieldValues?.typeBoost != null)
+      .map(field => field.field === 'typeBoost' ? {
+        ...field, group: 'Held Effect',
+        helpText: 'Boost moves of the selected types while held. The default is 20%.'
+      } : field);
   }
 
   return fields.map((field) => {

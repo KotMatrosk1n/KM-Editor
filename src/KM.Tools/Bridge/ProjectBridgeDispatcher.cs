@@ -2302,8 +2302,24 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var response = IsPokemonLegendsZA(paths)
             ? ZaBridgeMapper.ToDto(zaWorkflowService.LoadItems(paths, request.Payload.RecordIndices))
             : IsScarletViolet(paths)
-            ? SvBridgeMapper.ToDto(svWorkflowService.LoadItems(paths, request.Payload.RecordIndices))
+            ? SvBridgeMapper.ToDto(svWorkflowService.LoadItems(paths, request.Payload.RecordIndices, request.Payload.IncludeBattleEffects))
             : SwShBridgeMapper.ToDto(swShWorkflowService.LoadItems(paths, request.Payload.RecordIndices));
+
+        if (request.Payload.IncludeBattleEffects && paths.SelectedGame is ProjectGame.Sword or ProjectGame.Shield)
+        {
+            var workflow = response.Workflow;
+            try
+            {
+                var effects = SwShBattleEffects.Load(paths);
+                workflow = workflow with { BattleEffects = effects };
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+                or ArgumentException or OverflowException)
+            {
+                workflow = workflow with { BattleEffectsError = e.Message };
+            }
+            response = response with { Workflow = workflow };
+        }
 
         return SerializeSuccess(response, request.RequestId);
     }
@@ -2708,8 +2724,25 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var response = IsPokemonLegendsZA(paths)
             ? ZaBridgeMapper.ToDto(zaWorkflowService.LoadMoves(paths, request.Payload.RecordIndices))
             : IsScarletViolet(paths)
-            ? SvBridgeMapper.ToDto(svWorkflowService.LoadMoves(paths, request.Payload.RecordIndices))
+            ? SvBridgeMapper.ToDto(svWorkflowService.LoadMoves(paths, request.Payload.RecordIndices, request.Payload.IncludeBattleEffects))
             : SwShBridgeMapper.ToDto(swShWorkflowService.LoadMoves(paths, request.Payload.RecordIndices));
+
+        if (request.Payload.IncludeBattleEffects && !IsScarletViolet(paths))
+        {
+            var workflow = response.Workflow;
+            try
+            {
+                var effects = IsPokemonLegendsZA(paths) ? KM.ZA.Moves.ZaBattleEffects.Load(paths)
+                    : SwShBattleEffects.Load(paths);
+                workflow = workflow with { BattleEffects = effects };
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+                or ArgumentException or OverflowException)
+            {
+                workflow = workflow with { BattleEffectsError = e.Message };
+            }
+            response = response with { Workflow = workflow };
+        }
 
         return SerializeSuccess(response, request.RequestId);
     }
@@ -6499,6 +6532,9 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             {
                 using var restorationReads = KM.SwSh.Restoration.SwShRestorationReadScope.Begin(paths);
                 ClearCriticalSwShApplyCaches();
+                // The battle-only planner already captures the entire source boundary.
+                if (session.PendingEdits.Count > 0 && session.PendingEdits.All(edit => edit.Domain == "workflow.battleEffects"))
+                    return SwShBattleEffects.Plan(paths, session);
                 changePlan = SwShChangePlanSourceGuard.CapturePreparedPlan(
                     paths,
                     CreateSwShChangePlan(paths, session),
@@ -6885,6 +6921,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.CatchCap => catchCapEditSessionService.Validate(paths, session),
             EditSessionDomain.HyperTraining => hyperTrainingEditSessionService.Validate(paths, session),
             EditSessionDomain.ShinyRate => shinyRateEditSessionService.Validate(paths, session),
+            EditSessionDomain.BattleEffects => SwShBattleEffects.Validate(paths, session),
             EditSessionDomain.TypeChart => typeChartEditSessionService.Validate(paths, session),
             EditSessionDomain.FairyGymBoosts => fairyGymBoostsEditSessionService.Validate(paths, session),
             EditSessionDomain.MarnieBoosts => marnieBoostsService.Validate(paths, session),
@@ -6944,6 +6981,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.CatchCap => catchCapEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.HyperTraining => hyperTrainingEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.ShinyRate => shinyRateEditSessionService.CreateChangePlan(paths, session),
+            EditSessionDomain.BattleEffects => SwShBattleEffects.Plan(paths, session),
             EditSessionDomain.TypeChart => typeChartEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.FairyGymBoosts => fairyGymBoostsEditSessionService.CreateChangePlan(paths, session),
             EditSessionDomain.MarnieBoosts => marnieBoostsService.CreateChangePlan(paths, session),
@@ -7004,6 +7042,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.CatchCap => catchCapEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.HyperTraining => hyperTrainingEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.ShinyRate => shinyRateEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
+            EditSessionDomain.BattleEffects => SwShBattleEffects.ApplyPrepared(paths, session, reviewedPlan),
             EditSessionDomain.TypeChart => typeChartEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.FairyGymBoosts => fairyGymBoostsEditSessionService.ApplyChangePlan(paths, session, reviewedPlan),
             EditSessionDomain.MarnieBoosts => marnieBoostsService.ApplyChangePlan(paths, session, reviewedPlan),
@@ -7284,6 +7323,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.ShakingTrees => remainingDomains.Any(candidate => candidate is
                 EditSessionDomain.Pokemon or EditSessionDomain.Placement or EditSessionDomain.Encounters or EditSessionDomain.Text),
             EditSessionDomain.Items => remainingDomains.Any(candidate => candidate is
+                EditSessionDomain.BattleEffects or
                 EditSessionDomain.Moves or
                 EditSessionDomain.Shops or
                 EditSessionDomain.RaidRewards or
@@ -7312,6 +7352,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             "workflow.catchCap" => EditSessionDomain.CatchCap,
             "workflow.hyperTraining" => EditSessionDomain.HyperTraining,
             "workflow.shinyRate" => EditSessionDomain.ShinyRate,
+            "workflow.battleEffects" => EditSessionDomain.BattleEffects,
             "workflow.typeChart" => EditSessionDomain.TypeChart,
             "workflow.marnieBoosts" => EditSessionDomain.MarnieBoosts,
             "workflow.dynamicGymLeaders" => EditSessionDomain.DynamicGymLeaders,
@@ -7371,6 +7412,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.TrainerWhiteout or
             EditSessionDomain.ModelTextures or
             EditSessionDomain.Items or
+            EditSessionDomain.BattleEffects or
             EditSessionDomain.Moves or
             EditSessionDomain.Text or
             EditSessionDomain.Pokemon or
@@ -7419,6 +7461,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             EditSessionDomain.CatchCap => "workflow.catchCap",
             EditSessionDomain.HyperTraining => "workflow.hyperTraining",
             EditSessionDomain.ShinyRate => "workflow.shinyRate",
+            EditSessionDomain.BattleEffects => "workflow.battleEffects",
             EditSessionDomain.TypeChart => "workflow.typeChart",
             EditSessionDomain.MarnieBoosts => "workflow.marnieBoosts",
             EditSessionDomain.DynamicGymLeaders => "workflow.dynamicGymLeaders",
@@ -7510,6 +7553,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
             ["workflow.catchCap"] => EditSessionDomain.CatchCap,
             ["workflow.hyperTraining"] => EditSessionDomain.HyperTraining,
             ["workflow.shinyRate"] => EditSessionDomain.ShinyRate,
+            ["workflow.battleEffects"] => EditSessionDomain.BattleEffects,
             ["workflow.typeChart"] => EditSessionDomain.TypeChart,
             ["workflow.marnieBoosts"] => EditSessionDomain.MarnieBoosts,
             ["workflow.dynamicGymLeaders"] => EditSessionDomain.DynamicGymLeaders,
@@ -9701,6 +9745,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         CatchCap,
         HyperTraining,
         ShinyRate,
+        BattleEffects,
         TypeChart,
         MarnieBoosts,
         DynamicGymLeaders,

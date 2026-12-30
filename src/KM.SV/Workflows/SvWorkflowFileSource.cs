@@ -951,17 +951,21 @@ internal sealed class SvWorkflowFileSource
 
     internal static OutputApplyResult? ApplyExecutableOutputBatch(
         ProjectPaths paths,
-        byte[] main,
+        Func<byte[]?, byte[]> render,
         SvOutputMode outputMode,
         SvOutputApplyContext applyContext)
     {
-        ArgumentNullException.ThrowIfNull(main);
+        ArgumentNullException.ThrowIfNull(render);
         ArgumentNullException.ThrowIfNull(applyContext);
+        // Compose only against the exact reviewed, in-memory predecessor in this batch.
+        var predecessor = IsDeferredOutputBatchActive(paths, outputMode)
+            ? activeDeferredOutputBatch!.PendingMain : null;
+        var main = render(predecessor);
         return ApplyBatchCore(
             paths,
             Array.Empty<SvWorkflowFileWrite>(),
             Array.Empty<string>(),
-            [new SvStandaloneOutputMutation("exefs/main", main, ApplyContext: applyContext)],
+            [new SvStandaloneOutputMutation("exefs/main", main, ApplyContext: applyContext, Predecessor: predecessor)],
             outputMode,
             applyContext,
             revalidateReviewedState: null);
@@ -1026,6 +1030,7 @@ internal sealed class SvWorkflowFileSource
     internal static IDisposable BeginOutputLayoutScope(ProjectPaths paths, EditSession session, SvOutputMode mode)
     {
         var containsExecutable = session.PendingEdits.Any(edit =>
+            edit.Domain == "workflow.battleEffects" ||
             edit.Domain == SvEditSessionSupport.MovesDomain && Moves.SvTeraBlastSettings.IsField(edit.Field));
         var useContainer = mode == SvOutputMode.TrinityModManager
             && (containsExecutable || !string.IsNullOrWhiteSpace(paths.OutputRootPath)
@@ -1140,7 +1145,7 @@ internal sealed class SvWorkflowFileSource
                 relativePath,
                 mutation.Bytes?.ToArray(),
                 mutation.DeleteFallbackBytes?.ToArray(),
-                mutation.ApplyContext);
+                mutation.ApplyContext, mutation.Predecessor);
         }).ToArray();
         // The executable keeps the same output path in every RomFS layout.
         if (outputMode != SvOutputMode.Standalone
@@ -2828,6 +2833,8 @@ internal sealed class SvWorkflowFileSource
             }
         }
 
+        internal byte[]? PendingMain => standaloneMutations.GetValueOrDefault("exefs/main")?.Bytes;
+
         internal void StageStandalone(IReadOnlyList<SvStandaloneOutputMutation> mutations, SvOutputApplyContext? context)
         {
             ThrowIfUnavailable();
@@ -2838,9 +2845,15 @@ internal sealed class SvWorkflowFileSource
                 if (!mutation.RelativePath.Equals("exefs/main", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("This explicit output target cannot join a deferred S/V batch.");
                 EnsureReviewedTarget(mutation.RelativePath);
-                if (!standaloneMutations.TryAdd(mutation.RelativePath,
-                    mutation with { ApplyContext = mutation.ApplyContext ?? context ?? applyContext }))
+                if (standaloneMutations.TryAdd(mutation.RelativePath,
+                    mutation with { ApplyContext = mutation.ApplyContext ?? context ?? applyContext })) continue;
+                if (mutation.Predecessor is null || !ReferenceEquals(mutation.Predecessor, PendingMain))
                     throw new OutputReviewStateConflictException();
+                standaloneMutations[mutation.RelativePath] = mutation with
+                {
+                    ApplyContext = applyContext,
+                    Predecessor = null,
+                };
             }
         }
 
@@ -2964,7 +2977,8 @@ internal sealed record SvStandaloneOutputMutation(
     string RelativePath,
     byte[]? Bytes,
     byte[]? DeleteFallbackBytes = null,
-    SvOutputApplyContext? ApplyContext = null);
+    SvOutputApplyContext? ApplyContext = null,
+    byte[]? Predecessor = null);
 
 internal sealed record SvWorkflowOutputMutation(
     string TargetPath,

@@ -30,7 +30,7 @@ const codeFields = ['itemType', 'itemSprite', 'groupType', 'groupIndex'];
 const machineFields = ['tmNumber', 'machineMoveId'];
 const fieldUseFields = ['fieldUseType', 'canUseOnPokemon', 'canTargetFaintedPokemon', 'revivesWholeParty',
   'levelUpItem', 'evolutionItem', 'formChangeItem', 'maxUseLevel', 'autoHealPriority'];
-const battleFields = ['battlePouch', 'flingPower', 'canUseInBattle', 'canNotHold', 'equipPower'];
+const battleFields = ['battlePouch', 'flingPower', 'typeBoost', 'canUseInBattle', 'canNotHold', 'equipPower'];
 const plainEffects = ['healAmount', 'healPower', 'healPercentage', 'revivalCount', 'revivePercentage',
   'ppGain', 'mintNature', 'expPointGain', 'swapIntoItem'];
 const effectFields = [...effectPairs.flat(), ...plainEffects, ...boostLabels.map(([key]) => key), 'effectGuard'];

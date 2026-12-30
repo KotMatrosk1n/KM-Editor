@@ -306,6 +306,7 @@ export const sharedStagedEditorDomains = new Set([
   'workflow.yComm',
   'workflow.customGifts',
   'workflow.trainerWhiteout',
+  'workflow.battleEffects',
   'workflow.moves',
   'workflow.items',
   'workflow.placement',

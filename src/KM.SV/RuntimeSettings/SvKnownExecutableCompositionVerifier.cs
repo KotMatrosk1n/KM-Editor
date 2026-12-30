@@ -33,7 +33,7 @@ public static class SvKnownExecutableCompositionVerifier
         {
             var retail = retailMain.ToArray();
             var normalized = candidateMain.ToArray();
-            var recognizedTransformation = false;
+            var recognizedTransformation = new BattleEffectsPatch(expectedGame.ToString()).Normalize(ref normalized);
 
             var teraBlast = SvTeraBlastMainPatcher.Read(normalized, expectedGame);
             if (teraBlast != SvTeraBlastSettings.Default)

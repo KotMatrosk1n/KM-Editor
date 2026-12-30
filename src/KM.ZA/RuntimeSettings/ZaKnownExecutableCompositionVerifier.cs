@@ -32,7 +32,7 @@ public static class ZaKnownExecutableCompositionVerifier
         {
             var retail = retailMain.ToArray();
             var normalized = candidateMain.ToArray();
-            var recognizedTransformation = false;
+            var recognizedTransformation = new BattleEffectsPatch(expectedGame.ToString()).Normalize(ref normalized);
 
             var gameplay = ZaStaticGameplaySettingsMainPatcher.Analyze(
                 retail,

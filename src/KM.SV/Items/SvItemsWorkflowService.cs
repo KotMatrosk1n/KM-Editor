@@ -19,6 +19,7 @@ internal sealed class SvItemsWorkflowService
     public const string AlternatePriceField = "alternatePrice";
     public const string PouchField = "pouch";
     public const string PouchFlagsField = "pouchFlags";
+    public const string TypeBoostField = "typeBoost";
     public const string FlingPowerField = "flingPower";
     public const string FieldUseTypeField = "fieldUseType";
     public const string FieldFlagsField = "fieldFlags";
@@ -75,6 +76,7 @@ internal sealed class SvItemsWorkflowService
         CreateField(SvItemsWorkflowService.BuyPriceField, "Buy price", 0, 999_999),
         CreateField(SvItemsWorkflowService.WattsPriceField, "BP price", 0, 999_999),
         CreateField(SvItemsWorkflowService.PouchField, "Field pocket", 0, int.MaxValue, FieldPocketOptions),
+        CreateField(TypeBoostField, "Type boost (%)", 0, 100),
         CreateField(SvItemsWorkflowService.FlingPowerField, "Throw power", 0, int.MaxValue),
         CreateField(SvItemsWorkflowService.FieldUseTypeField, "Field function", 0, int.MaxValue, FieldFunctionOptions),
         CreateField(SvItemsWorkflowService.CanUseOnPokemonField, "Can use on Pokemon", 0, 1, BooleanOptions, "boolean"),
@@ -262,6 +264,7 @@ internal sealed class SvItemsWorkflowService
             [BuyPriceField] = item.Price,
             [WattsPriceField] = item.BP,
             [PouchField] = (int)item.FieldPocket,
+            [TypeBoostField] = KM.Formats.Executable.BattleEffectsPatch.DefaultType(item.Id, false) >= 0 ? item.EquipPower : null,
             [FlingPowerField] = item.ThrowPower,
             [FieldUseTypeField] = (int)item.FieldFunctionType,
             [CanUseOnPokemonField] = CanUseOnPokemon(item.FieldFunctionType) ? 1 : 0,

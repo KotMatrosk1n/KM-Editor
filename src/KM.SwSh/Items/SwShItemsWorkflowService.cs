@@ -45,6 +45,7 @@ public sealed class SwShItemsWorkflowService
     public const string AlternatePriceField = "alternatePrice";
     public const string PouchField = "pouch";
     public const string PouchFlagsField = "pouchFlags";
+    public const string TypeBoostField = "typeBoost";
     public const string FlingPowerField = "flingPower";
     public const string FieldUseTypeField = "fieldUseType";
     public const string BattlePouchField = "battlePouch";
@@ -212,6 +213,7 @@ public sealed class SwShItemsWorkflowService
             MinimumValue: 0,
             MaximumValue: MaximumPouchFlagsValue,
             Options: []),
+        new SwShItemEditableField(TypeBoostField, "Type boost (%)", "integer", 0, 100, []),
         new SwShItemEditableField(
             FlingPowerField,
             "Fling power",
@@ -978,7 +980,8 @@ public sealed class SwShItemsWorkflowService
             item.FriendshipGain3,
             item.MachineSlot,
             item.MachineMoveId,
-            item.MachineMoveId is null ? null : GetMoveName(item.MachineMoveId.Value, moveNames));
+            item.MachineMoveId is null ? null : GetMoveName(item.MachineMoveId.Value, moveNames),
+            KM.Formats.Executable.BattleEffectsPatch.DefaultType(item.ItemId, true) >= 0 ? item.EquipPower : null);
     }
 
     internal static string FormatItemDisplayName(
@@ -1072,6 +1075,7 @@ public sealed class SwShItemsWorkflowService
             [AlternatePriceField] = alternatePrice,
             [PouchField] = item.Pouch,
             [PouchFlagsField] = item.PouchFlags,
+            [TypeBoostField] = item.TypeBoost,
             [FlingPowerField] = item.FlingPower,
             [FieldUseTypeField] = item.FieldUseType,
             [BattlePouchField] = item.BattlePouch,

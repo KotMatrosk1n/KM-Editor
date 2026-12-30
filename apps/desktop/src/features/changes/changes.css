@@ -224,6 +224,7 @@
   background: transparent;
   font-size: .8125rem;
 }
+.pending-edit-actions { display: flex; align-items: center; gap: 4px; }
 .pending-edit-list > li { grid-template-columns: minmax(0, 1fr) auto; }
 .pending-edit-list .shop-pending-removals { margin: .4rem 0 .55rem 1.5rem; min-width: 0; overflow-wrap: anywhere; }
 .pending-edit-list .shop-pending-removals :is(h4,ul) { margin: .25rem; }

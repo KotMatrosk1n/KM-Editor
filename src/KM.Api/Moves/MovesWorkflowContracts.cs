@@ -11,6 +11,8 @@ namespace KM.Api.Moves;
 
 public sealed record LoadMovesWorkflowRequest(ProjectPathsDto Paths)
 {
+    public bool IncludeBattleEffects { get; init; }
+
     public IReadOnlyList<int>? RecordIndices { get; init; }
 }
 
@@ -275,6 +277,12 @@ public sealed record MovesWorkflowDto(
     MovesWorkflowStatsDto Stats,
     IReadOnlyList<ApiDiagnostic> Diagnostics)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? BattleEffects { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BattleEffectsError { get; init; }
+
     public IReadOnlyList<MoveEditableFieldOptionDto> ProjectileOptions { get; init; } = [];
 
     public IReadOnlyList<ScriptedBossProfileDto> ScriptedBosses { get; init; } = [];

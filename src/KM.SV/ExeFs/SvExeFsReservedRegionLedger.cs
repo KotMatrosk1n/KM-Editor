@@ -45,6 +45,9 @@ internal static class SvExeFsReservedRegionLedger
 
     private static readonly SvExeFsReservedRegion[] regions =
     [
+        .. new KM.Formats.Executable.BattleEffectsPatch("Scarlet").ReservedWords.Select(at => new SvExeFsReservedRegion(
+            "Battle Effects", $"battle-effects-{at:X}", ExeFsMainPath, "main.text", at, 4,
+            "Battle effects and move selections", "do-not-overwrite")),
         .. SvTeraBlastMainPatcher.Originals.Select(pair => new SvExeFsReservedRegion(
             OwnerTeraBlast, $"tera-blast-{pair.Key:X}", ExeFsMainPath, "main.text", pair.Key,
             pair.Value.Length, "Tera Blast battle and preview behavior", "do-not-overwrite")),
