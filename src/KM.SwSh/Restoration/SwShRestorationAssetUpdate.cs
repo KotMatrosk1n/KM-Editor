@@ -21,11 +21,11 @@ internal static class SwShRestorationAssetUpdate
         || path is SwShRestorationComposer.CampPath or SwShRestorationComposer.VoicesPath or SwShRestorationComposer.BattleCameraPath;
 
     internal static IEnumerable<SwShRestorationContribution> Inputs(SwShPreparedRestoration package) =>
-        package.Contributions.Where(item => IsAsset(item) || item.Writer == SwShRestorationWriter.Personal
+        package.Contributions.Where(item => IsAsset(item) || item.Writer is SwShRestorationWriter.Personal or SwShRestorationWriter.SpeciesText
             || SwShRestorationMegaRepair.IncludesItem(package, item));
 
     internal static bool IsInputPath(SwShPreparedRestoration package, string path) =>
-        IsAssetPath(path) || SwShRestorationMegaRepair.IncludesPath(package, path);
+        IsAssetPath(path) || SwShRestorationSpeciesText.IsPath(path) || SwShRestorationMegaRepair.IncludesPath(package, path);
 
     internal static Result Create(ProjectPaths paths, SwShPreparedRestoration previous, SwShPreparedRestoration next,
         SwShPreparedRestoration customized, SwShRestorationState state, bool enabled,
@@ -56,8 +56,23 @@ internal static class SwShRestorationAssetUpdate
             return new(merged, repairs);
         }
         var originalKeys = previous.Contributions.Select(item => (item.Path, item.Key)).ToHashSet();
+        // Older packages omitted the name entirely. Only fill vacant rows. An existing
+        // translation or a name shared with another form must survive the update.
+        bool AddedName(SwShRestorationContribution item) => item.Writer == SwShRestorationWriter.SpeciesText
+            && !originalKeys.Contains((item.Path, item.Key));
+        var names = merged.Contributions.Where(AddedName).ToArray();
+        if (names.Length > 0)
+        {
+            var existing = SwShRestorationComposer.Compose(names, read, false, captureOnly: true)
+                .RetainedCustomizations.ToDictionary(item => (item.Path, item.Key));
+            if (existing.Count > 0)
+                merged = merged with { Contributions = merged.Contributions.Select(item =>
+                    existing.GetValueOrDefault((item.Path, item.Key), item)).ToArray() };
+            names = names.Where(item => !existing.ContainsKey((item.Path, item.Key))).ToArray();
+        }
         var changes = merged.Contributions.Where(item => IsAsset(item)
-            || repairMega && SwShRestorationMegaRepair.IncludesItem(next, item) && !originalKeys.Contains((item.Path, item.Key))).Select(item => item with {
+            || repairMega && SwShRestorationMegaRepair.IncludesItem(next, item) && !originalKeys.Contains((item.Path, item.Key)))
+            .Concat(names).Select(item => item with {
             Before = captured.TryGetValue((item.Path, item.Key), out var current) ? current.After : item.Before })
             // Rebuilding an unchanged shared table can reorder unrelated entries.
             // Only compose assets whose effective payload actually changes.
@@ -151,9 +166,9 @@ internal static class SwShRestorationAssetUpdate
             }
             merged.Add(current);
         }
-        if (repairMega)
-            merged.AddRange(next.Contributions.Where(item => !IsAsset(item) && SwShRestorationMegaRepair.IncludesItem(next, item)
-                && !originals.ContainsKey((item.Path, item.Key))));
+        merged.AddRange(next.Contributions.Where(item => !IsAsset(item)
+            && (item.Writer == SwShRestorationWriter.SpeciesText || repairMega && SwShRestorationMegaRepair.IncludesItem(next, item))
+            && !originals.ContainsKey((item.Path, item.Key))));
         merged.AddRange(loose);
         merged.AddRange(customized.Contributions.Where(item => !SwShRestorationModelOverrides.IsLoose(item) && !originals.ContainsKey((item.Path, item.Key))
             && !replacements.ContainsKey((item.Path, item.Key))));

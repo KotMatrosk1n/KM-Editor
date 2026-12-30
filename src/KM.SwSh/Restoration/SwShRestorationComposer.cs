@@ -175,7 +175,7 @@ public static class SwShRestorationComposer
                             || string.IsNullOrWhiteSpace(owned.Line.Text))
                             throw new InvalidDataException("Restored species text identity is invalid.");
                         SwShGameTextFile.ValidateText(owned.Line.Text); minimum = Math.Min(minimum, owned.OriginalLineCount);
-                        var actual = id < lines.Count && lines[id] != new SwShGameTextLine("", 0)
+                        var actual = id < lines.Count && !string.IsNullOrWhiteSpace(lines[id].Text)
                             ? JsonSerializer.SerializeToUtf8Bytes(owned with { Line = lines[id] }) : null;
                         var chosen = Select(item, actual);
                         if (chosen is not null)
@@ -375,8 +375,8 @@ public static class SwShRestorationComposer
             {
                 if (adoption?.Contains((item.Path, item.Writer, item.Key)) == true)
                 {
-                    if (current is not null && item.Before is not null
-                        && item.Writer is SwShRestorationWriter.Personal or SwShRestorationWriter.Learnset)
+                    if (current is not null && (item.Writer == SwShRestorationWriter.SpeciesText
+                        || item.Before is not null && (item.Writer is SwShRestorationWriter.Personal or SwShRestorationWriter.Learnset)))
                     {
                         retained.Add(item with { After = current });
                         return current;

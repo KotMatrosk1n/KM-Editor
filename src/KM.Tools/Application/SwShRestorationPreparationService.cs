@@ -43,7 +43,8 @@ public sealed partial class SwShRestorationPreparationService
                 context.ReportPhase("gameplay", unavailableMoves.Count, identity.Species);
                 contributions.AddRange(context.AbilityText(identity));
                 var gameplay = context.Gameplay(identity); contributions.AddRange(gameplay.Contributions); unavailableMoves.Add(identity.Species, gameplay.ExcludedMoves);
-                contributions.AddRange(context.Names(identity));
+                contributions.AddRange(SwShRestorationNamePreparation.Create(identity.Species,
+                    Profile(identity).SourceSpecies, "message/dat", context.Native, context.Donor));
             }
             context.ReportPhase("voices", definition.Identities.Count);
             contributions.AddRange(context.Voices(definition.Identities));
@@ -117,7 +118,7 @@ public sealed partial class SwShRestorationPreparationService
             bytes = ReadPhysical(Path.Combine(target.BaseRomFsPath!, path.Replace('/', Path.DirectorySeparatorChar)), 64 * 1024 * 1024);
             Retain(bytes); native.Add(path, bytes); Fingerprint("target", path, bytes); return bytes;
         }
-        private byte[] Donor(string path)
+        internal byte[] Donor(string path)
         {
             path = Canonical(path);
             if (currentProgress?.Phase == "gameplay" || currentProgress?.Activity == "textures" && path.EndsWith(".bntx", StringComparison.OrdinalIgnoreCase))

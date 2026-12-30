@@ -417,10 +417,10 @@ public static class SwShRestorationDefinitions
         Species("iron-jugulis", 993),
         Species("iron-moth", 994),
         Species("iron-thorns", 995),
-        Species("frigibax", 996) with { Donor = SwShRestorationDonor.LegendsZA },
-        Species("arctibax", 997) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 4 },
-        Species("baxcalibur", 998) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 3 },
-        Species("gholdengo", 1000) with { Donor = SwShRestorationDonor.LegendsZA },
+        Species("frigibax", 996) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 2 },
+        Species("arctibax", 997) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 5 },
+        Species("baxcalibur", 998) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 4 },
+        Species("gholdengo", 1000) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 3 },
         Species("wo-chien", 1001) with { AssetRevision = 5 },
         Species("chien-pao", 1002) with { AssetRevision = 3 },
         Species("ting-lu", 1003),
@@ -436,7 +436,7 @@ public static class SwShRestorationDefinitions
         Species("raging-bolt", 1021),
         Species("iron-boulder", 1022),
         Species("iron-crown", 1023),
-        Species("baxcalibur-mega", 998, 1) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 5 },
+        Species("baxcalibur-mega", 998, 1) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 6 },
     }).ToArray());
     private static SwShRestorationDefinition Species(string id, int species, int form = 0) => Piplup with
         { Id = id, Identities = Array.AsReadOnly(new[] { new SwShPokemonIdentity(species, form) }), AssetRevision = id switch
