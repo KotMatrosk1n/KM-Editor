@@ -1061,26 +1061,36 @@ public sealed partial class SvWorkflowService
         ]);
     }
 
-    public SvItemsWorkflow LoadItems(ProjectPaths paths, IReadOnlyList<int>? recordIndices = null)
+    public SvItemsWorkflow LoadItems(ProjectPaths paths, IReadOnlyList<int>? recordIndices = null, bool includeBattleEffects = false)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
         var project = projectWorkspaceService.Open(paths);
         if (recordIndices is { Count: 0 or > 10000 } || recordIndices?.Any(id => id < 0) == true)
             throw new ArgumentException("Selected record IDs must contain between 1 and 10000 nonnegative IDs.", nameof(recordIndices));
-        return recordIndices is null ? itemsWorkflowService.Load(project)
+        var workflow = recordIndices is null ? itemsWorkflowService.Load(project)
             : itemsWorkflowService.LoadForEditing(project, recordIndices.ToHashSet());
+        if (!includeBattleEffects) return workflow;
+        try
+        {
+            var patch = new KM.Formats.Executable.BattleEffectsPatch(paths.SelectedGame.ToString() ?? "");
+            var effects = patch.Decode(SvBattleEffects.Inspect(project));
+            return workflow with { BattleEffects = patch.Fields(effects) };
+        }
+        catch (Exception exception) when (KM.Battle.BattleEffectsWorkflow.IsFailure(exception))
+        {
+            return workflow with { BattleEffectsError = exception.Message };
+        }
     }
 
-    public SvMovesWorkflow LoadMoves(ProjectPaths paths, IReadOnlyList<int>? recordIndices = null)
+    public SvMovesWorkflow LoadMoves(ProjectPaths paths, IReadOnlyList<int>? recordIndices = null, bool includeBattleEffects = false)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
         var project = projectWorkspaceService.Open(paths);
         if (recordIndices is { Count: 0 or > 10000 } || recordIndices?.Any(id => id < 0) == true)
             throw new ArgumentException("Selected record IDs must contain between 1 and 10000 nonnegative IDs.", nameof(recordIndices));
-        return recordIndices is null ? movesWorkflowService.Load(project)
-            : movesWorkflowService.LoadForEditing(project, recordIndices.ToHashSet());
+        return movesWorkflowService.LoadCore(project, recordIndices?.ToHashSet(), includeBattleEffects);
     }
 
     public SvTextWorkflow LoadText(ProjectPaths paths, SvTextWorkflowQuery? query = null)
@@ -1796,6 +1806,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.Validate(paths, session),
             SvEditSessionDomain.TradePokemon => tradePokemonEditSessionService.Validate(paths, session),
             SvEditSessionDomain.Placement => placementEditSessionService.Validate(paths, session),
+            SvEditSessionDomain.BattleEffects => SvBattleEffects.Validate(paths, session),
             SvEditSessionDomain.TypeChart => typeChartEditSessionService.Validate(paths, session),
             SvEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.Validate(paths, session),
             SvEditSessionDomain.HyperspaceBypass => hyperspaceBypassEditSessionService.Validate(paths, session),
@@ -1834,6 +1845,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.TradePokemon => tradePokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.Placement => placementEditSessionService.CreateChangePlan(paths, session, outputMode),
+            SvEditSessionDomain.BattleEffects => SvBattleEffects.Plan(paths, session, outputMode),
             SvEditSessionDomain.TypeChart => typeChartEditSessionService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.CreateChangePlan(paths, session, outputMode),
             SvEditSessionDomain.HyperspaceBypass => hyperspaceBypassEditSessionService.CreateChangePlan(paths, session, outputMode),
@@ -1873,6 +1885,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.GiftPokemon => giftPokemonEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.TradePokemon => tradePokemonEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.Placement => placementEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
+            SvEditSessionDomain.BattleEffects => SvBattleEffects.Apply(paths, session, changePlan, outputMode),
             SvEditSessionDomain.TypeChart => typeChartEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.FashionUnlock => fashionUnlockEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
             SvEditSessionDomain.HyperspaceBypass => hyperspaceBypassEditSessionService.ApplyChangePlan(paths, session, changePlan, outputMode),
@@ -2254,6 +2267,7 @@ public sealed partial class SvWorkflowService
             [SvEditSessionSupport.GiftPokemonDomain] => SvEditSessionDomain.GiftPokemon,
             [SvEditSessionSupport.TradePokemonDomain] => SvEditSessionDomain.TradePokemon,
             [SvEditSessionSupport.PlacementDomain] => SvEditSessionDomain.Placement,
+            ["workflow.battleEffects"] => SvEditSessionDomain.BattleEffects,
             [SvTypeChartEditSessionService.TypeChartEditDomain] => SvEditSessionDomain.TypeChart,
             [SvFashionUnlockEditSessionService.FashionUnlockEditDomain] => SvEditSessionDomain.FashionUnlock,
             [SvHyperspaceBypassEditSessionService.HyperspaceBypassEditDomain] => SvEditSessionDomain.HyperspaceBypass,
@@ -2325,6 +2339,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionSupport.GiftPokemonDomain => SvEditSessionDomain.GiftPokemon,
             SvEditSessionSupport.TradePokemonDomain => SvEditSessionDomain.TradePokemon,
             SvEditSessionSupport.PlacementDomain => SvEditSessionDomain.Placement,
+            "workflow.battleEffects" => SvEditSessionDomain.BattleEffects,
             SvTypeChartEditSessionService.TypeChartEditDomain => SvEditSessionDomain.TypeChart,
             SvFashionUnlockEditSessionService.FashionUnlockEditDomain => SvEditSessionDomain.FashionUnlock,
             SvHyperspaceBypassEditSessionService.HyperspaceBypassEditDomain => SvEditSessionDomain.HyperspaceBypass,
@@ -2338,6 +2353,7 @@ public sealed partial class SvWorkflowService
         return domain is
             SvEditSessionDomain.ModelTextures or
             SvEditSessionDomain.Items or
+            SvEditSessionDomain.BattleEffects or
             SvEditSessionDomain.Moves or
             SvEditSessionDomain.Text or
             SvEditSessionDomain.Pokemon or
@@ -2467,6 +2483,7 @@ public sealed partial class SvWorkflowService
             SvEditSessionDomain.GiftPokemon => SvEditSessionSupport.GiftPokemonDomain,
             SvEditSessionDomain.TradePokemon => SvEditSessionSupport.TradePokemonDomain,
             SvEditSessionDomain.Placement => SvEditSessionSupport.PlacementDomain,
+            SvEditSessionDomain.BattleEffects => "workflow.battleEffects",
             SvEditSessionDomain.TypeChart => SvTypeChartEditSessionService.TypeChartEditDomain,
             SvEditSessionDomain.FashionUnlock => SvFashionUnlockEditSessionService.FashionUnlockEditDomain,
             _ => string.Empty,
@@ -2642,6 +2659,7 @@ public sealed partial class SvWorkflowService
         GiftPokemon,
         TradePokemon,
         Placement,
+        BattleEffects,
         TypeChart,
         FashionUnlock,
         HyperspaceBypass,

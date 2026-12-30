@@ -681,6 +681,7 @@ export const listWorkflowsRequestSchema = z.strictObject({
   paths: projectPathsSchema,
 });
 export const loadItemsWorkflowRequestSchema = z.strictObject({
+  includeBattleEffects: z.boolean().optional(),
   paths: projectPathsSchema,
   recordIndices: z.array(z.number().int().nonnegative()).min(1).max(10000).optional(),
 });
@@ -691,6 +692,7 @@ export const loadPokemonWorkflowRequestSchema = z.strictObject({
 });
 
 export const loadMovesWorkflowRequestSchema = z.strictObject({
+  includeBattleEffects: z.boolean().optional(),
   paths: projectPathsSchema,
   recordIndices: z.array(z.number().int().nonnegative()).min(1).max(10000).optional(),
 });
@@ -1481,6 +1483,8 @@ export const itemsWorkflowStatsSchema = z.strictObject({
 });
 
 export const itemsWorkflowSchema = z.strictObject({
+  battleEffects: z.record(z.string(), z.string()).optional(),
+  battleEffectsError: z.string().optional(),
   diagnostics: z.array(apiDiagnosticSchema),
   editableFields: z.array(itemEditableFieldSchema),
   items: z.array(itemRecordSchema),
@@ -2760,6 +2764,8 @@ export const movesWorkflowStatsSchema = z.strictObject({
 });
 
 export const movesWorkflowSchema = z.strictObject({
+  battleEffects: z.record(z.string(), z.string()).optional(),
+  battleEffectsError: z.string().optional(),
   diagnostics: z.array(apiDiagnosticSchema),
   editableFields: z.array(moveEditableFieldSchema),
   moves: z.array(moveRecordSchema),

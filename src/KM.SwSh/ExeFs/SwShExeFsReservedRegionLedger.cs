@@ -64,6 +64,9 @@ internal static class SwShExeFsReservedRegionLedger
 
     private static readonly SwShExeFsReservedRegion[] regions =
     [
+        .. new KM.Formats.Executable.BattleEffectsPatch("Sword").ReservedWords.Select(at => new SwShExeFsReservedRegion(
+            "Battle Effects", $"battle-effects-{at:X}", ExeFsMainPath, "main.text", at, 4,
+            "Battle effects and move selections", "do-not-overwrite")),
         .. KM.SwSh.Restoration.SwShRestorationSoundMemoryPatcher.Reservations(),
         .. KM.SwSh.Restoration.SwShRestorationTableMemoryPatcher.Reservations(),
         .. KM.SwSh.Restoration.SwShRestorationModelMemoryPatcher.Reservations(),

@@ -82,6 +82,9 @@ export function mergePokemonWorkflow(previous: PokemonWorkflow | null, incoming:
 }
 
 export function mergeItemsWorkflow(previous: ItemsWorkflow | null, incoming: ItemsWorkflow): ItemsWorkflow {
+  if (previous && incoming.battleEffects === undefined && !incoming.battleEffectsError) {
+    incoming = { ...incoming, battleEffects: previous.battleEffects, battleEffectsError: previous.battleEffectsError };
+  }
   if (!previous || !incoming.summary.isPartial) return incoming;
   const items = mergeRows(previous.items, incoming.items, row => row.itemId);
   return { ...incoming, ...mergeDiagnostics(previous, incoming), editableFields: previous.editableFields, items,
@@ -89,6 +92,10 @@ export function mergeItemsWorkflow(previous: ItemsWorkflow | null, incoming: Ite
 }
 
 export function mergeMovesWorkflow(previous: MovesWorkflow | null, incoming: MovesWorkflow): MovesWorkflow {
+  // Ordinary field updates omit the executable view. A fresh load always supplies settings or an error.
+  if (previous && !incoming.battleEffects && !incoming.battleEffectsError) {
+    incoming = { ...incoming, battleEffects: previous.battleEffects, battleEffectsError: previous.battleEffectsError };
+  }
   if (!previous || !incoming.summary.isPartial) return incoming;
   const moves = mergeRows(previous.moves, incoming.moves, row => row.moveId);
   return { ...incoming, ...mergeDiagnostics(previous, incoming), editableFields: previous.editableFields, moves,

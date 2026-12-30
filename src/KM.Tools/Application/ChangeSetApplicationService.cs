@@ -3402,6 +3402,7 @@ public sealed class ChangeSetApplicationService
                         .ToArray());
                 var plan = planner(session, group.Key.OutputMode);
                 if (plan.SessionId != session.Id
+                    || (group.Key.Domain == "workflow.battleEffects" && plan.Writes.Count != 1)
                     || !TryClassifyEffectivePendingEdits(
                         entries.Select(pair => pair.Request.Edit).ToArray(),
                         plan.EffectivePendingEdits,
@@ -3435,7 +3436,7 @@ public sealed class ChangeSetApplicationService
                             entries[index].Request,
                             groupedBindings[index],
                             effectiveRequests[index],
-                            group.Key.IsFixedTrainerDomain))
+                            group.Key.HasFixedTargets))
                     {
                         bindings[entries[index].Index] = groupedBindings[index];
                     }
@@ -3474,15 +3475,14 @@ public sealed class ChangeSetApplicationService
             return false;
         }
 
-        var isFixedTrainerDomain = string.Equals(
-            request.Edit.Domain,
-            "workflow.trainers",
-            StringComparison.Ordinal);
-        if (!isFixedTrainerDomain && request.SatisfiedOwnedTargets is null)
+        // Battle effects always validate together against one executable. Each
+        // operation still gets its own binding, undo history and stale check.
+        var hasFixedTargets = request.Edit.Domain is "workflow.trainers" or "workflow.battleEffects";
+        if (!hasFixedTargets && request.SatisfiedOwnedTargets is null)
         {
             // A grouped plan only exposes its union of output targets. Existing
             // reviewed ownership is required before an arbitrary workflow may
-            // be batched; Trainers are the fixed-target exception.
+            // be batched unless the domain has fixed targets.
             return false;
         }
 
@@ -3495,7 +3495,7 @@ public sealed class ChangeSetApplicationService
                 request.SatisfiedOwnedTargets is null
                     ? null
                     : CreateOwnedTargetsKey(request.SatisfiedOwnedTargets),
-                isFixedTrainerDomain);
+                hasFixedTargets);
             return true;
         }
         catch (Exception exception) when (exception is
@@ -3524,7 +3524,7 @@ public sealed class ChangeSetApplicationService
         OperationBindingRequest request,
         OperationBinding binding,
         bool isEffective,
-        bool isFixedTrainerDomain)
+        bool hasFixedTargets)
     {
         if (binding.Kind != ChangeSetSourceBindingKindDto.ReviewedPlan)
         {
@@ -3543,7 +3543,7 @@ public sealed class ChangeSetApplicationService
             return false;
         }
 
-        if (isFixedTrainerDomain)
+        if (hasFixedTargets)
         {
             return true;
         }
@@ -4934,7 +4934,7 @@ public sealed class ChangeSetApplicationService
         ChangePlanOutputModeDto? OutputMode,
         string SourceSetKey,
         string? OwnedTargetsKey,
-        bool IsFixedTrainerDomain);
+        bool HasFixedTargets);
 
     private sealed record PortablePendingEditImportCandidate(
         string OperationId,

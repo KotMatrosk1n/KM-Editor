@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 import type { EditSession } from './bridge/contracts';
+import { pendingEditorDomain } from './features/moves/battleEffects';
 import type { WorkbenchSection } from './workbenchStore';
 
 export const workflowRetentionMaxCount = 6;
@@ -319,7 +320,7 @@ export function getEditSessionOwnerSections(
       sections.add('royalGift');
       continue;
     }
-    const section = pendingEditSectionByDomain[edit.domain];
+    const section = pendingEditSectionByDomain[pendingEditorDomain(edit)];
     if (section) {
       sections.add(section);
     }

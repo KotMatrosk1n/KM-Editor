@@ -52,7 +52,8 @@ public sealed record SwShItemMetadata(
     int FriendshipGain3,
     int? MachineSlot,
     int? MachineMoveId,
-    string? MachineMoveName)
+    string? MachineMoveName,
+    int? TypeBoost = null)
 {
     // FieldFlags is retained as the serialized compatibility name. Offset 0x14 is
     // BattlePouch, not an unknown flags byte.

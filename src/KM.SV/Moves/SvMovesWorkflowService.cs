@@ -3,6 +3,7 @@
 using Google.FlatBuffers;
 using KM.Core.Diagnostics;
 using KM.Core.Projects;
+using KM.Formats.Executable;
 using KM.SV.Data;
 using KM.SV.Workflows;
 using System.Globalization;
@@ -286,11 +287,13 @@ internal sealed class SvMovesWorkflowService
 
     internal SvMovesWorkflow LoadForEditing(OpenedProject project, IReadOnlySet<int> ids) => LoadCore(project, ids);
 
-    private SvMovesWorkflow LoadCore(OpenedProject project, IReadOnlySet<int>? ids)
+    internal SvMovesWorkflow LoadCore(OpenedProject project, IReadOnlySet<int>? ids, bool includeBattleEffects = false)
     {
         ArgumentNullException.ThrowIfNull(project);
 
         var diagnostics = new List<ValidationDiagnostic>();
+        // Tera Blast and the shared battle rules inspect the same executable for this load.
+        var executable = new Lazy<NsoFile>(() => SvBattleEffects.Inspect(project));
         SvWorkflowFile? source = null;
         var labels = SvTextLabelLookup.None();
         var moves = Array.Empty<SvMoveRecord>();
@@ -300,7 +303,7 @@ internal sealed class SvMovesWorkflowService
             labels = SvTextLabelLookup.Load(project, fileSource, diagnostics, project.Paths);
             source = fileSource.Read(project, SvDataPaths.MoveDataArray);
             moves = LoadRecords(source, labels, ids).ToArray();
-            moves = SvTeraBlastWorkflow.Attach(project, moves);
+            moves = SvTeraBlastWorkflow.Attach(project, moves, () => executable.Value);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
         {
@@ -316,7 +319,7 @@ internal sealed class SvMovesWorkflowService
             WorkflowDescription,
             diagnostics.Count == 0 ? null : diagnostics);
 
-        return new SvMovesWorkflow(
+        var workflow = new SvMovesWorkflow(
             summary with { IsPartial = ids is not null },
             moves,
             [.. EditableFields, .. SvTeraBlastSettings.Fields],
@@ -326,6 +329,16 @@ internal sealed class SvMovesWorkflowService
                 source is null ? 0 : 1,
                 moves.Sum(move => move.Flags.Count(flag => flag.Enabled))),
             diagnostics);
+        if (!includeBattleEffects) return workflow;
+        try
+        {
+            var patch = new BattleEffectsPatch(project.Paths.SelectedGame.ToString() ?? "");
+            return workflow with { BattleEffects = patch.Fields(patch.Decode(executable.Value)) };
+        }
+        catch (Exception exception) when (KM.Battle.BattleEffectsWorkflow.IsFailure(exception))
+        {
+            return workflow with { BattleEffectsError = exception.Message };
+        }
     }
 
     internal static SvMoveEditableField? GetEditableField(string? field)

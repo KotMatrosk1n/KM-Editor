@@ -87,4 +87,8 @@ public sealed record SvMovesWorkflow(
     IReadOnlyList<SvMoveRecord> Moves,
     IReadOnlyList<SvMoveEditableField> EditableFields,
     SvMovesWorkflowStats Stats,
-    IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    IReadOnlyList<ValidationDiagnostic> Diagnostics)
+{
+    public IReadOnlyDictionary<string, string>? BattleEffects { get; init; }
+    public string? BattleEffectsError { get; init; }
+}

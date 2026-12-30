@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { ContextHelp } from '../../components/ContextHelp';
 import { EditorDetailGroup, EditorDetailValue, EditorFieldGroup } from '../../components/EditorRecordDetails';
 import {
@@ -159,7 +159,9 @@ function MoveGroups({ groups, flags = false }: { groups: MoveFieldGroup[]; flags
   })}</div>;
 }
 
-export function MoveEditorWorkspace({ sessionKey, record, browser, browserControls, browserFooter,
+export type MoveBattleSection = { content: ReactNode; modified: boolean };
+
+export function MoveEditorWorkspace({ sessionKey, record, browser, browserControls, browserFooter, battleEffects,
   sessionBar, header, details, detailsFields = [], core, effects, advanced = [], flags,
   flagRequest, flagNotice, recordContext, catalogStatus }: {
   sessionKey: string;
@@ -167,6 +169,7 @@ export function MoveEditorWorkspace({ sessionKey, record, browser, browserContro
   browser: ReactNode;
   browserControls: ReactNode;
   browserFooter?: ReactNode;
+  battleEffects?: MoveBattleSection;
   sessionBar: ReactNode;
   header?: ReactNode;
   details: ReactNode;
@@ -187,11 +190,17 @@ export function MoveEditorWorkspace({ sessionKey, record, browser, browserContro
     invalid: fields.some(field => field.invalid)
   });
   const advancedStatus = status(groupFields(advanced));
+  // Defer the move pickers until first use, then preserve their filters across sections.
+  const [battleVisited, setBattleVisited] = useState(false);
+  const onSectionChange = useCallback((id: string | null) => {
+    if (id === 'battleEffects') setBattleVisited(true);
+  }, []);
 
   return <div className="moves-editor">
     <SectionedEditorWorkspace sessionKey={sessionKey} initialSection="core" sectionTransitionDuration={250}
       browserVisibleRows={4} browser={browser} browserControls={browserControls} browserFooter={browserFooter}
-      sessionBar={sessionBar} compactFields activeSectionRequest={flagRequest}>
+      sessionBar={sessionBar} compactFields activeSectionRequest={flagRequest}
+      onActiveSectionChange={battleEffects ? onSectionChange : undefined}>
       <EditorWorkspaceHeader>{header}</EditorWorkspaceHeader>
       {record ? <>
         <EditorWorkspaceHeader afterBrowser>
@@ -220,6 +229,10 @@ export function MoveEditorWorkspace({ sessionKey, record, browser, browserContro
           <MoveGroups groups={flags} flags />
         </EditorWorkspaceSection> : null}
       </> : null}
+      {battleEffects ? <EditorWorkspaceSection id="battleEffects" label={translateLiteral('Abilities')}
+        modified={battleEffects.modified}>
+        {battleVisited ? battleEffects.content : null}
+      </EditorWorkspaceSection> : null}
     </SectionedEditorWorkspace>
   </div>;
 }

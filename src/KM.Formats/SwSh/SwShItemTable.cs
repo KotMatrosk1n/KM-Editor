@@ -41,7 +41,8 @@ public sealed record SwShItemTableRecord(
     sbyte FriendshipGain3,
     int? MachineSlot,
     ushort? MachineMoveId,
-    IReadOnlyList<int> SharedItemIds);
+    IReadOnlyList<int> SharedItemIds,
+    byte EquipPower = 0);
 
 public sealed record SwShItemTableEdit(
     int ItemId,
@@ -117,6 +118,7 @@ public enum SwShItemTableField
     FriendshipGain2,
     FriendshipGain3,
     MachineMove,
+    TypeBoost,
 }
 
 public enum SwShItemPouch : byte
@@ -142,6 +144,7 @@ public sealed partial class SwShItemTable
     private const int WattsPriceOffset = 0x04;
     private const int AlternatePriceOffset = 0x08;
     private const int PouchOffset = 0x11;
+    private const int EquipPowerOffset = 0x0D;
     private const int FlingPowerOffset = 0x12;
     private const int FieldUseTypeOffset = 0x13;
     private const int BattlePouchOffset = 0x14;
@@ -310,6 +313,11 @@ public sealed partial class SwShItemTable
                     break;
                 case SwShItemTableField.PouchFlags:
                     WritePackedNibble(result, rowOffset + PouchOffset, edit.Value, writeHighNibble: true);
+                    break;
+                case SwShItemTableField.TypeBoost:
+                    if (KM.Formats.Executable.BattleEffectsPatch.DefaultType(edit.ItemId, true) < 0 || record.SharedItemIds.Count > 1 || edit.Value is < 0 or > 100)
+                        throw new InvalidDataException("Select an independent type-boosting item and a bonus from 0 to 100.");
+                    WriteByte(result, rowOffset + EquipPowerOffset, edit.Value);
                     break;
                 case SwShItemTableField.FlingPower:
                     WriteByte(result, rowOffset + FlingPowerOffset, edit.Value);
@@ -937,7 +945,8 @@ public sealed partial class SwShItemTable
             unchecked((sbyte)data[rowOffset + FriendshipGain3Offset]),
             machineSlot,
             machineMove,
-            aliases);
+            aliases,
+            data[rowOffset + EquipPowerOffset]);
     }
 
     private static bool TryGetMachineSlot(byte groupType, byte fieldUseType, byte groupIndex, out int slot)

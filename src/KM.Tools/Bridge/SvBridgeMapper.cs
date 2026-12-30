@@ -620,7 +620,8 @@ public static class SvBridgeMapper
             new ItemsWorkflowStatsDto(
                 workflow.Stats.TotalItemCount,
                 workflow.Stats.SourceFileCount),
-            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray())
+        { BattleEffects = workflow.BattleEffects, BattleEffectsError = workflow.BattleEffectsError };
     }
 
     private static MovesWorkflowDto ToMovesWorkflowDto(SvMovesWorkflow workflow)
@@ -634,7 +635,8 @@ public static class SvBridgeMapper
                 workflow.Stats.EnabledMoveCount,
                 workflow.Stats.SourceFileCount,
                 workflow.Stats.ActiveFlagCount),
-            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray())
+        { BattleEffects = workflow.BattleEffects, BattleEffectsError = workflow.BattleEffectsError };
     }
 
     private static TextWorkflowDto ToTextWorkflowDto(SvTextWorkflow workflow)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Text.Json.Serialization;
 using KM.Api.Diagnostics;
 using KM.Api.Editing;
 using KM.Api.Projects;
@@ -9,6 +10,7 @@ namespace KM.Api.Items;
 
 public sealed record LoadItemsWorkflowRequest(ProjectPathsDto Paths)
 {
+    public bool IncludeBattleEffects { get; init; }
     public IReadOnlyList<int>? RecordIndices { get; init; }
 }
 
@@ -152,7 +154,14 @@ public sealed record ItemsWorkflowDto(
     IReadOnlyList<ItemRecordDto> Items,
     IReadOnlyList<ItemEditableFieldDto> EditableFields,
     ItemsWorkflowStatsDto Stats,
-    IReadOnlyList<ApiDiagnostic> Diagnostics);
+    IReadOnlyList<ApiDiagnostic> Diagnostics)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? BattleEffects { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BattleEffectsError { get; init; }
+}
 
 public sealed record LoadItemsWorkflowResponse(ItemsWorkflowDto Workflow);
 

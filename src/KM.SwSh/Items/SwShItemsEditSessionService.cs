@@ -22,6 +22,7 @@ public sealed class SwShItemsEditSessionService
     public const string AlternatePriceField = SwShItemsWorkflowService.AlternatePriceField;
     public const string PouchField = SwShItemsWorkflowService.PouchField;
     public const string PouchFlagsField = SwShItemsWorkflowService.PouchFlagsField;
+    public const string TypeBoostField = SwShItemsWorkflowService.TypeBoostField;
     public const string FlingPowerField = SwShItemsWorkflowService.FlingPowerField;
     public const string FieldUseTypeField = SwShItemsWorkflowService.FieldUseTypeField;
     public const string BattlePouchField = SwShItemsWorkflowService.BattlePouchField;
@@ -1189,7 +1190,8 @@ public sealed class SwShItemsEditSessionService
                 record.FriendshipGain3,
                 record.MachineSlot,
                 moveId,
-                moveName);
+                moveName,
+                KM.Formats.Executable.BattleEffectsPatch.DefaultType(record.ItemId, true) >= 0 ? record.EquipPower : null);
             var name = item.BaseName;
             if (record.MachineSlot is { } slot && moveId is { } taughtMove)
             {
@@ -1286,7 +1288,7 @@ public sealed class SwShItemsEditSessionService
     {
         var normalizedField = NormalizeFieldName(field.Trim());
         var itemField = GetEditableField(normalizedField);
-        if (itemField is null)
+        if (itemField is null || (normalizedField == TypeBoostField && (KM.Formats.Executable.BattleEffectsPatch.DefaultType(selectedItem.ItemId, true) < 0 || selectedItem.SharedItemIds.Count > 1)))
         {
             diagnostics.Add(CreateUnsupportedFieldDiagnostic(normalizedField));
             return null;
@@ -1346,7 +1348,8 @@ public sealed class SwShItemsEditSessionService
         ICollection<ValidationDiagnostic> diagnostics)
     {
         var itemField = GetEditableField(edit.Field);
-        if (itemField is null)
+        if (itemField is null || (edit.Field == TypeBoostField && (!int.TryParse(edit.RecordId, out var id) ||
+            KM.Formats.Executable.BattleEffectsPatch.DefaultType(id, true) < 0)))
         {
             diagnostics.Add(CreateUnsupportedFieldDiagnostic(edit.Field ?? "(missing)"));
             return null;
@@ -1456,6 +1459,7 @@ public sealed class SwShItemsEditSessionService
                 "pouch flags",
                 SwShItemTableField.PouchFlags,
                 maximumValue: SwShItemsWorkflowService.MaximumPouchFlagsValue),
+            TypeBoostField => CreateByteField(TypeBoostField, "Type boost (%)", SwShItemTableField.TypeBoost, 100),
             FlingPowerField => CreateByteField(FlingPowerField, "fling power", SwShItemTableField.FlingPower),
             FieldUseTypeField => CreateByteField(
                 FieldUseTypeField,
@@ -1755,6 +1759,7 @@ public sealed class SwShItemsEditSessionService
             AlternatePriceField => OverlayItem(workflow, itemId, item => item with { AlternatePrice = itemValue }),
             PouchField => OverlayItemMetadata(workflow, itemId, item => item with { Pouch = itemValue }),
             PouchFlagsField => OverlayItemMetadata(workflow, itemId, item => item with { PouchFlags = itemValue }),
+            TypeBoostField => OverlayItemMetadata(workflow, itemId, item => item with { TypeBoost = itemValue }),
             FlingPowerField => OverlayItemMetadata(workflow, itemId, item => item with { FlingPower = itemValue }),
             FieldUseTypeField => OverlayItemMetadata(workflow, itemId, item => item with { FieldUseType = itemValue }),
             BattlePouchField => OverlayItemMetadata(workflow, itemId, item => item with { FieldFlags = itemValue }),
@@ -2273,6 +2278,7 @@ public sealed class SwShItemsEditSessionService
             AlternatePriceField,
             PouchField,
             PouchFlagsField,
+            TypeBoostField,
             FlingPowerField,
             FieldUseTypeField,
             BattlePouchField,

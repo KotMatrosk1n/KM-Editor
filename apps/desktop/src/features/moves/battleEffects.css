@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.battle-effects {
+  min-width: 0;
+  color: var(--color-text);
+}
+
+.battle-scope, .battle-actions, .battle-effects label, .battle-footer,
+.battle-footer button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.battle-scope { color: var(--color-text-muted); font-size: .875rem; }
+.battle-scope strong { margin-inline-start: auto; color: var(--color-text); }
+.battle-rule legend svg { color: var(--color-accent-bright); vertical-align: middle; }
+.ability-effects {
+  display: grid;
+  gap: .8rem;
+  max-width: 38rem;
+}
+.ability-effects select { flex: 1; min-width: 0; }
+.battle-choices { gap: 5px; }
+.battle-choices button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.battle-choices button[aria-pressed="true"]:disabled { opacity: 1; }
+.item-battle-control { margin-bottom: .75rem; }
+.battle-rule {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+}
+.battle-rule[data-staged="true"], .battle-actions button[aria-pressed="true"] { border-color: var(--color-accent-bright); }
+.battle-actions button[aria-pressed="true"] { background: rgb(var(--color-accent-rgb) / 22%); }
+.battle-rule legend { padding: 0 5px; font-weight: 700; }
+.battle-rule p, .battle-effects small { color: var(--color-text-muted); margin: 0; font-size: .88rem; }
+.battle-rule label { font-size: .92rem; cursor: pointer; }
+.battle-effects input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--color-accent); }
+.battle-rule input[type="checkbox"] { flex-shrink: 0; }
+.battle-rule .battle-amount input { width: 5rem; min-width: 0; }
+.battle-footer { border-top: 1px solid var(--color-border); justify-content: space-between; margin-top: auto; padding-top: 6px; }
+.battle-footer button {
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  font-size: .84rem;
+  padding: 3px 0;
+  cursor: pointer;
+}
+.battle-footer button:disabled { color: var(--color-text-muted); cursor: default; }
+.battle-footer button:enabled:hover { text-decoration: underline; }

@@ -6,7 +6,7 @@ import { learnsetDraftsEqual, projectLearnsetDraftRows, replaceLearnsetDraftReco
 import { LearnsetClipboardActions } from './features/pokemon/LearnsetClipboardActions';
 import { InteractiveTableRow, VirtualTableBody } from './components/VirtualTable';
 import { EditorLayoutScope, RecordEditorWorkspace, EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, SectionedEditorWorkspace } from './components/SectionedEditorWorkspace';
-import { MoveBossHitBehavior, MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
+import { MoveBossHitBehavior, MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveBattleSection, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
 import { MoveFilterButton } from './features/moves/MoveFilterButton';
 import { emptyMoveFilters, getMoveFilterRows, matchesMoveFilters, moveFilterCount } from './features/moves/moveFilters';
 import { EditorDetailGroup, EditorDetailValue, PokemonDetailsStats, EditorFieldGroup } from './components/EditorRecordDetails';
@@ -360,6 +360,11 @@ import {
 } from './localization';
 import { parseEditableIntegerDraft } from './editableFieldHelpers';
 import { getItemMachineCompatibilityRows, itemMachineCompatibilityGroup, setItemMachineCompatibilityDrafts, type ItemMachineCompatibilityRow } from './features/items/itemMachineCompatibility';
+import { AbilityEffectsPanel, ItemBattleControl, MoveBattleControl } from './features/moves/BattleEffectsPanel';
+import {
+  battleBaseline, battleDomain, battleItemId, pendingBattleTarget, battleEditor, battleLabel, battleValue, hasBattleEffects, isAbilityRule, loadedDiceId,
+  moveRuleInfo, pendingEditorDomain, selectedMoveRules, selfConfusionByMove, stageBattleRule, type BattleRule
+} from './features/moves/battleEffects';
 import { getContextualItemEditableFields } from './itemsEditor';
 import { describeItemBehavior, isItemMachineField, itemPriceFields } from './itemEditorLayout';
 import { ItemBehavior, ItemDataLayout } from './features/items/ItemEditorWorkspace';
@@ -2046,6 +2051,7 @@ const placementSpeciesFormFieldPairs = [
 ] as const;
 const placementVirtualTableRowHeight = 56;
 const swShPlacementPageSize = 200;
+const PendingTargetContext = createContext<ReturnType<typeof pendingBattleTarget>>(undefined);
 const CancelEditSessionContext = createContext<((onDiscard?: () => void) => void) | null>(
   null
 );
@@ -6197,6 +6203,24 @@ export function App({
     },
     [activeProjectId, handleNavigateLocation, selectedGame]
   );
+  const [pendingTarget, setPendingTarget] = useState<ReturnType<typeof pendingBattleTarget>>();
+  useEffect(() => {
+    if (pendingTarget && pendingTarget.section !== activeSection) setPendingTarget(undefined);
+  }, [pendingTarget, activeSection]);
+  const handleOpenPendingEdit = (section: WorkbenchSection, edit: EditSession['pendingEdits'][number]) => {
+    const target = pendingBattleTarget(edit);
+    if (!target || target.section !== section) return handleNavigateSection(section);
+    return handleSelectStableLocation(section, target.id, () => {
+      if (target.section === 'items') {
+        setItemSearchText('');
+        setSelectedItemId(target.id);
+      } else if (target.id !== null) {
+        setMovesSearchText('');
+        setSelectedMoveId(target.id);
+      }
+      setPendingTarget(target);
+    });
+  };
   const handleSelectItemLocation = useCallback(
     (itemId: number | null) =>
       handleSelectStableLocation('items', itemId, () => setSelectedItemId(itemId)),
@@ -10029,7 +10053,7 @@ export function App({
     await runRetainedWorkflowLoad(
       'items',
       setIsItemsLoading,
-      () => bridge.loadItemsWorkflow({ paths: createProjectPaths(draftPaths) }),
+      () => bridge.loadItemsWorkflow({ includeBattleEffects: isScarletVioletProject || isSwordShieldProject, paths: createProjectPaths(draftPaths) }),
       (response) => setItemsWorkflow(response.workflow)
     );
   };
@@ -10051,7 +10075,7 @@ export function App({
     await runRetainedWorkflowLoad(
       'moves',
       setIsMovesLoading,
-      () => bridge.loadMovesWorkflow({ paths: createProjectPaths(draftPaths) }),
+      () => bridge.loadMovesWorkflow({ includeBattleEffects: true, paths: createProjectPaths(draftPaths) }),
       (response) => setMovesWorkflow(response.workflow)
     );
   };
@@ -15393,6 +15417,25 @@ export function App({
   };
 
   const advancedAuthoringBinding = changeSetWorkspace.effective?.session?.authoringBinding ?? null;
+  const handleBattleEffect = async (key: BattleRule, value: string) => {
+    const required = getEditSessionForSection(battleEditor(key));
+    const baseline = battleBaseline(key, movesWorkflow?.battleEffects, itemsWorkflow?.battleEffects);
+    if (!required || baseline === undefined) return;
+    try {
+      await runEditSessionMutation(
+        async session => ({ session: stageBattleRule(session!, key, value, baseline, isSwordShieldProject) }),
+        () => {
+          invalidateEditSessionReview();
+          clearVisibleChangePlanRefs();
+          setChangePlan(null);
+          setApplyResult(null);
+          setEditValidationDiagnostics([]);
+          setValidatedEditSessionSignature(null);
+          setChangePlanSessionSignature(null);
+        }, required);
+    } catch (error) { setBridgeDiagnostics(toBridgeDiagnostics(error)); }
+  };
+
   const handleStagePla = async (request: Omit<StagePlaRequest, 'paths' | 'session'>) => {
     const required = editSessionRef.current;
     if (!required || selectedGame !== 'pla') return false;
@@ -19882,14 +19925,35 @@ export function App({
     });
 
     const reloadTasks = new Map<StoredRetainedWorkflowSection, () => Promise<void>>();
+    const executableChanged = !writtenFiles?.length ||
+      writtenFiles.some(path => /(?:^|[\\/])exefs[\\/]main$/i.test(path));
+    const refreshItemEffects = (isScarletVioletProject || isSwordShieldProject) && (executableChanged || itemsWorkflow?.battleEffects === undefined);
+    // Items and Moves use the same settings. Inspect main once per refresh.
+    const shareMoveEffects = refreshItemEffects && movesWorkflow && refreshSections.has('moves');
+    let moveRefresh: ReturnType<typeof bridge.loadMovesWorkflow> | undefined;
+    const readMoves = () => moveRefresh ??= bridge.loadMovesWorkflow({
+      includeBattleEffects: executableChanged || !!shareMoveEffects || !movesWorkflow?.battleEffects,
+      paths,
+      recordIndices: ['sword', 'shield', 'scarlet', 'violet', 'za'].includes(paths.selectedGame ?? "")
+        ? appliedNumericRecordIds(appliedEdits, 'workflow.moves') : undefined
+    });
     if (itemsWorkflow && refreshSections.has('items')) {
       reloadTasks.set(
         'items',
         async () => {
-          const response = await bridge.loadItemsWorkflow({ paths, recordIndices: ['sword', 'shield', 'scarlet', 'violet', 'za'].includes(paths.selectedGame ?? "")
-            ? appliedNumericRecordIds(appliedEdits, 'workflow.items') : undefined });
+          const response = await bridge.loadItemsWorkflow({
+            includeBattleEffects: refreshItemEffects && !shareMoveEffects,
+            paths,
+            recordIndices: ['sword', 'shield', 'scarlet', 'violet', 'za'].includes(paths.selectedGame ?? "")
+              ? appliedNumericRecordIds(appliedEdits, 'workflow.items') : undefined
+          });
+          const moves = shareMoveEffects ? (await readMoves()).workflow : undefined;
           if (canCommitRefresh()) {
-            setItemsWorkflow(response.workflow);
+            setItemsWorkflow(moves ? {
+              ...response.workflow,
+              battleEffects: moves.battleEffects,
+              battleEffectsError: moves.battleEffectsError
+            } : response.workflow);
           }
         }
       );
@@ -19910,8 +19974,7 @@ export function App({
       reloadTasks.set(
         'moves',
         async () => {
-          const response = await bridge.loadMovesWorkflow({ paths, recordIndices: ['sword', 'shield', 'scarlet', 'violet', 'za'].includes(paths.selectedGame ?? "")
-            ? appliedNumericRecordIds(appliedEdits, 'workflow.moves') : undefined });
+          const response = await readMoves();
           if (canCommitRefresh()) {
             setMovesWorkflow(response.workflow);
           }
@@ -21247,6 +21310,7 @@ export function App({
           ) ? activeSection : undefined}
           inert={isProjectScopeTransitioning && activeSection !== 'health' ? true : undefined}
         >
+          <PendingTargetContext.Provider value={pendingTarget}>
           <EditorLayoutScope.Provider value={JSON.stringify([activeProjectId, selectedGame])}>
           <Fragment
             key={`${activeProjectId ?? 'no-project'}:${selectedGame}:${activeSection}:${workspaceContentDiscardRevision}`}
@@ -21508,6 +21572,8 @@ export function App({
               />
             ) : isScarletVioletProject ? (
               <SvItemsSection
+                onBattleEffect={handleBattleEffect}
+                battleBusy={isEditSessionMutating || isItemUpdating || isEditStarting}
                 hasProtectedItemDrafts={hasProtectedItemDrafts}
                 hasProtectedPokemonDrafts={hasProtectedPokemonDrafts}
                 ordinaryDraftProject={ordinaryDraftProjectContext}
@@ -21528,6 +21594,8 @@ export function App({
               />
             ) : (
               <SwShItemsSection
+                onBattleEffect={handleBattleEffect}
+                battleBusy={isEditSessionMutating || isItemUpdating || isEditStarting}
                 hasProtectedItemDrafts={hasProtectedItemDrafts}
                 hasProtectedPokemonDrafts={hasProtectedPokemonDrafts}
                 ordinaryDraftProject={ordinaryDraftProjectContext}
@@ -21668,6 +21736,8 @@ export function App({
               <WorkflowLoadingPanel label="Moves" />
             ) : (
               <MovesSection
+                battleBusy={isEditSessionMutating || isMoveUpdating || isEditStarting}
+                onBattleEffect={handleBattleEffect}
                 key={`${activeProjectId}:${selectedGame}`}
                 onFilterChange={commit => void commitOrdinaryEditorSearch('moves', commit)}
                 runtimeGame={isPokemonLegendsZAProject}
@@ -23318,7 +23388,7 @@ export function App({
                 !editSession?.pendingEdits.some(edit => edit.domain === svGameplaySettingsDomain && edit.field !== 'install')}
               supportsZaRecompOutput={isPokemonLegendsZAProject && !editSession?.authoringBinding}
               onCancelEditSession={handleCancelEditSession}
-              onOpenEditor={handleNavigateSection}
+              onOpenEditor={handleOpenPendingEdit}
               onRemovePendingEdit={handleRemovePendingEdit}
               onRequestTrinityOutput={(mode) => setTrinityOutputConfirmation({ mode })}
               onSaveValidatedChanges={() => handleSaveValidatedChanges()}
@@ -23371,6 +23441,7 @@ export function App({
           ) : null}
           </Fragment>
           </EditorLayoutScope.Provider>
+          </PendingTargetContext.Provider>
         </div>
         <AdaptiveInspector
           activeTab={activeInspectorTab}
@@ -23393,7 +23464,7 @@ export function App({
       {trinityOutputConfirmation ? (
         <TrinityOutputConfirmationModal
           includesExeFsOutput={getExeFsPlanWrite(visibleChangePlan) !== null}
-          allowsNewBypassExecutable={hasTeraBlastEdits(editSession)}
+          allowsNewBypassExecutable={hasTeraBlastEdits(editSession) || hasBattleEffects(editSession)}
           isSvGameplaySettings={editSession?.pendingEdits.some(edit => edit.domain === svGameplaySettingsDomain)}
           usesScarletVioletLayout={isScarletVioletGame(selectedGame)}
           isApplying={isChangePlanApplying}
@@ -24120,6 +24191,8 @@ function SvCacheProgressPanel({
 type CacheProgressSourceState = 'unvalidated' | 'validating' | 'checking' | 'error' | 'ready' | 'setupRequired';
 
 type ItemsSectionProps = {
+  onBattleEffect?: (key: BattleRule, value: string) => void;
+  battleBusy?: boolean;
   editSession: EditSession | null;
   editorFamily: EditorUiFamily;
   hasProtectedItemDrafts: boolean;
@@ -24163,6 +24236,8 @@ function ZaItemsSection(props: ItemsSectionPublicProps) {
 }
 
 function ItemsSection({
+  onBattleEffect,
+  battleBusy = false,
   editSession,
   editorFamily,
   hasProtectedItemDrafts,
@@ -24413,6 +24488,11 @@ function ItemsSection({
               isPokemonUpdating={isPokemonUpdating}
               hasProtectedPokemonDrafts={hasProtectedPokemonDrafts}
               item={selectedItem}
+              battleControl={selectedItem && onBattleEffect && (selectedItem.fieldValues?.typeBoost != null ||
+                (editorFamily === 'sv' && selectedItem.itemId === loadedDiceId)) ? (
+                <ItemBattleControl id={selectedItem.itemId} settings={workflow.battleEffects} error={workflow.battleEffectsError}
+                  session={canEditItems ? editSession : null} busy={battleBusy} onStage={onBattleEffect} />
+              ) : undefined}
               editableFields={workflow.editableFields}
               onStageItemVanilla={onStageItemVanilla}
               onStageItemDrafts={onStageItemDrafts}
@@ -24436,6 +24516,7 @@ type ItemEditorDraftPayload = OrdinaryFieldDraftPayload & {
 };
 
 function SelectedItemPanel({
+  battleControl,
   browser,
   browserControls,
   editorHeader,
@@ -24461,6 +24542,7 @@ function SelectedItemPanel({
   browserControls: ReactNode;
   editorHeader: ReactNode;
   canEditItems: boolean;
+  battleControl?: ReactNode;
   editSession: EditSession | null;
   editorFamily: EditorUiFamily;
   editableFields: ItemEditableField[];
@@ -24492,7 +24574,10 @@ function SelectedItemPanel({
   const [compatibilityDraftsByItemId, setCompatibilityDraftsByItemId] = useState<
     Record<string, Record<string, string>>
   >({});
-  const [itemSectionRequest, setItemSectionRequest] = useState<{ sectionId: string; focus: boolean }>();
+  const target = useContext(PendingTargetContext);
+  const [itemSectionRequest, setItemSectionRequest] = useState<{ sectionId: string; focus: boolean } | undefined>(
+    target?.section === 'items' ? { sectionId: target.sectionId, focus: true } : undefined
+  );
   const [itemSourceMutationError, setItemSourceMutationError] = useState<string | null>(null);
   const [compatibilitySearchText, setCompatibilitySearchText] =
     useCoalescedTextInputState();
@@ -25031,7 +25116,8 @@ function SelectedItemPanel({
           </EditorWorkspaceSection>
 
           <EditorWorkspaceSection id="itemData" label={translateLiteral('Item Data')}
-            modified={itemDraftSummary.changedFields.length > 0 || itemDraftSummary.invalidFields.length > 0 || localTechnicalMachineCompatibilityDraftCount > 0}
+            modified={itemDraftSummary.changedFields.length > 0 || itemDraftSummary.invalidFields.length > 0 || localTechnicalMachineCompatibilityDraftCount > 0 ||
+              (!!battleControl && editSession?.pendingEdits.some(edit => edit.domain === battleDomain && battleItemId(edit.field) === item.itemId))}
             invalid={itemDraftSummary.invalidFields.length > 0 || hasUnavailableTechnicalMachineCompatibilityDrafts || hasConflictingTechnicalMachineDrafts}>
           <div className="item-edit-form">
 
@@ -25045,6 +25131,7 @@ function SelectedItemPanel({
               item.metadata.baseMachineMoveId === null ? (
                 <p className="field-note">{t('za.items.tmProjected.assignmentHelp')}</p>
               ) : null}
+            {battleControl}
             <ItemDataLayout
               fields={visibleItemFields}
               keyFor={field => field.field}
@@ -29292,6 +29379,8 @@ function SelectedPokemonPanel({
 type MoveBaselineValuesByMoveId = Record<string, Record<string, number | null>>;
 
 function MovesSection({
+  battleBusy,
+  onBattleEffect,
   baselineValuesByMoveId,
   editSession,
   isEditStarting,
@@ -29308,6 +29397,8 @@ function MovesSection({
   selectedMoveId,
   workflow
 }: {
+  battleBusy: boolean;
+  onBattleEffect: (key: BattleRule, value: string) => void;
   baselineValuesByMoveId: MoveBaselineValuesByMoveId;
   editSession: EditSession | null;
   isEditStarting: boolean;
@@ -29358,8 +29449,14 @@ function MovesSection({
     [filteredMoves, moves, selectedMoveId]
   );
   const canEditMoves = workflow?.summary.availability === 'available';
-  const [flagRequest, setFlagRequest] = useState<{ sectionId: string }>();
+  const target = useContext(PendingTargetContext);
+  const [flagRequest, setFlagRequest] = useState<{ sectionId: string } | undefined>(
+    target?.section === 'moves' && target.sectionId ? { sectionId: target.sectionId } : undefined
+  );
   const pendingMoveIds = useMemo(() => getPendingMoveIds(editSession), [editSession]);
+  const confusionRule = runtimeGame && selectedMove ? selfConfusionByMove.get(selectedMove.moveId) : undefined;
+  const moveBonuses = !runtimeGame && selectedMove && workflow?.battleEffects
+    ? selectedMoveRules(selectedMove, editSession, workflow.battleEffects) : [];
   const selectedRuntimeVariant = selectedMove
     ? resolveMoveRuntimeVariant(
         selectedMove,
@@ -29486,6 +29583,23 @@ function MovesSection({
               {filteredMoves.length === 0 && <p className="move-filter-empty" role="status">{t('moves.filter.empty')}</p>}
             </div>
             }
+              selfConfusion={confusionRule && (workflow.battleEffects?.[confusionRule] !== undefined || workflow.battleEffectsError) ? {
+                id: confusionRule,
+                changed: editSession?.pendingEdits.some(edit => edit.domain === battleDomain && edit.field === confusionRule),
+                input: <MoveBattleControl field={confusionRule} workflow={workflow} session={canEditMoves ? editSession : null}
+                  busy={battleBusy} onStage={onBattleEffect} />
+              } : undefined}
+              moveBonuses={moveBonuses.map(({ key, changed, accuracy }) => ({
+                id: key, changed,
+                input: <MoveBattleControl field={key} workflow={workflow} accuracy={accuracy} session={canEditMoves ? editSession : null}
+                  busy={battleBusy} onStage={onBattleEffect} />
+              }))}
+              battleEffects={!runtimeGame && (workflow.battleEffects || workflow.battleEffectsError) ? {
+                modified: editSession?.pendingEdits.some(edit => edit.domain === battleDomain && isAbilityRule(edit.field ?? '')) ?? false,
+                content: <AbilityEffectsPanel initialAbility={target?.section === 'moves' ? target.ability : undefined}
+                  workflow={workflow} session={canEditMoves ? editSession : null}
+                  busy={battleBusy} onStage={onBattleEffect} />
+              } : undefined}
               baselineValues={
                 selectedMove
                   ? (baselineValuesByMoveId[selectedMove.moveId.toString()] ?? null)
@@ -30198,6 +30312,9 @@ function MovePlayerDamageDetails({ row, attack }: {
 }
 
 function SelectedMovePanel({
+  battleEffects,
+  selfConfusion,
+  moveBonuses,
   browser,
   browserControls,
   editorHeader,
@@ -30219,6 +30336,9 @@ function SelectedMovePanel({
   selectedRuntimeVariant,
   scriptedBosses
 }: {
+  battleEffects?: MoveBattleSection;
+  selfConfusion?: MoveFieldControl;
+  moveBonuses: MoveFieldControl[];
   browser: ReactNode;
   browserControls: ReactNode;
   editorHeader: ReactNode;
@@ -30750,6 +30870,8 @@ function SelectedMovePanel({
   const detailsFields = move ? moveFields.filter(field => field.field === 'canUseMove').map(field => renderMoveField(move, field)) : [];
   const core: MoveFieldGroup[] = [];
   const effects: MoveFieldGroup[] = [];
+  if (selfConfusion) effects.push({ label: translateLiteral('Self-confusion'), fields: [selfConfusion] });
+  if (moveBonuses.length) effects.push({ label: translateLiteral('Battle effects'), fields: moveBonuses });
   const advanced: MoveFieldGroup[] = [];
   const flags: MoveFieldGroup[] = [];
   if (move) {
@@ -30967,6 +31089,7 @@ function SelectedMovePanel({
     <MoveEditorWorkspace
       sessionKey={`${ordinaryDraftProject?.projectId ?? 'project'}:${ordinaryDraftProject?.game ?? 'game'}:moves`}
       record={move ? { name: move.name, id: move.moveId } : null}
+      battleEffects={battleEffects}
       browser={browser} browserControls={browserControls} sessionBar={<>{editorHeader}{sessionActions}</>}
       catalogStatus={availability} flagRequest={flagRequest}
       flagNotice={move && !flags.length ? <p className="field-note">{move.hasRuntimeData
@@ -36737,6 +36860,7 @@ const pendingEditDomainLabels: Record<string, string> = {
   'workflow.items': 'Items',
   'workflow.ivScreen': 'IV Screen',
   'workflow.modelTextures': '3D Model Editor',
+  'workflow.battleEffects': 'Battle effects',
   'workflow.moves': 'Moves',
   'workflow.placement': 'Placement',
   'workflow.pokemon': 'Pokemon',
@@ -36765,7 +36889,7 @@ function formatPendingEditDomain(domain: string) {
 function getPendingEditEditorLabel(edit: PendingEdit) {
   return isDexLayoutPendingEdit(edit)
     ? 'Dex Layout'
-    : formatPendingEditDomain(edit.domain);
+    : formatPendingEditDomain(pendingEditorDomain(edit));
 }
 
 function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
@@ -36851,7 +36975,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.typeChart': 'typeChart'
   };
 
-  return sectionsByDomain[edit.domain] ?? null;
+  return sectionsByDomain[pendingEditorDomain(edit)] ?? null;
 }
 
 type PendingEditableOption = {
@@ -36914,6 +37038,19 @@ function getPendingEditDisplayDetails(
         fieldLabel: field?.label,
         newValueLabel: formatPendingEditValue(edit.newValue, field),
         recordLabel: item ? `${item.name} (#${item.itemId})` : undefined
+      });
+    }
+    case 'workflow.battleEffects': {
+      const key = edit.field as BattleRule;
+      const info = moveRuleInfo(key);
+      const itemId = battleItemId(key);
+      const item = itemId && context.itemsWorkflow?.items.find(row => row.itemId === itemId);
+      const move = info && context.movesWorkflow?.moves.find(row => row.moveId === info.moveId);
+      const label = translateLiteral(key === 'static' ? 'Static (ability)' : battleLabel(key));
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel, recordLabel: itemId ? item ? `${item.name} (#${itemId})` : `#${itemId}` : info ? move ? `${move.name} (#${info.moveId})` : `#${info.moveId}` : label,
+        fieldLabel: info || key.startsWith('itemTypes.') ? label : translateLiteral('Battle effects'),
+        newValueLabel: battleValue(key, edit.newValue ?? '', translateLiteral, context.movesWorkflow?.battleEffects?.loadedDice === undefined)
       });
     }
     case 'workflow.moves': {
@@ -38575,6 +38712,11 @@ function localizePendingEditSummary(
   t: ZaLocalizationFormatter,
   translateLiteral: (literal: string) => string
 ) {
+  if (edit.domain === battleDomain) {
+    return moveRuleInfo(edit.field ?? '') || edit.field?.startsWith('itemTypes.')
+      ? `${details.recordLabel} · ${details.fieldLabel} · ${details.newValueLabel}`
+      : `${details.recordLabel} · ${details.newValueLabel}`;
+  }
   if (isPendingPokemonTypeEdit(edit) && edit.domain === 'workflow.pokemon') {
     return t('changes.pending.pokemonTypeSummary', {
       pokemon: details.recordLabel,
@@ -59464,7 +59606,7 @@ function ChangesSection({
   supportsZaRecompOutput: boolean;
   isSessionValidating: boolean;
   onCancelEditSession: () => void;
-  onOpenEditor: (section: WorkbenchSection) => void;
+  onOpenEditor: (section: WorkbenchSection, edit: EditSession['pendingEdits'][number]) => void;
   onRemovePendingEdit: (editIndex: number, restoreShopSourceIndex?: number) => void;
   onRequestTrinityOutput: (mode: ChangePlanOutputMode) => void;
   onSaveValidatedChanges: () => void;
@@ -59507,7 +59649,7 @@ function ChangesSection({
   const canPreserveTrinityBypass =
     !includesExeFsOutput ||
     isSvGameplaySettings ||
-    hasTeraBlastEdits(editSession) ||
+    hasTeraBlastEdits(editSession) || hasBattleEffects(editSession) ||
     exeFsPlanWrite.sources.some((source) => source.layer === 'layered');
   const hybridOutputExplanation =
     'This reviewed plan includes ExeFS output. The output choice changes RomFS packaging only. KM Editor will also update standard exefs/main, and both parts are required.';
@@ -66330,6 +66472,10 @@ function formatRaidBattleRewardLink(link: RaidBattleSlotRecord['dropRewardLink']
 function getPendingItemIds(editSession: EditSession | null, items: ItemRecord[]) {
   const pendingItemIds = new Set<number>();
   for (const edit of editSession?.pendingEdits ?? []) {
+    if (edit.domain === battleDomain) {
+      const id = battleItemId(edit.field);
+      if (id !== undefined) pendingItemIds.add(id);
+    }
     if (edit.domain !== 'workflow.items') {
       continue;
     }
@@ -66435,12 +66581,20 @@ function parseUnsignedIntegerDraft(value: string) {
 }
 
 function getPendingMoveIds(editSession: EditSession | null) {
-  return new Set(
-    (editSession?.pendingEdits ?? [])
-      .filter((edit) => edit.domain === 'workflow.moves')
-      .map((edit) => Number.parseInt(edit.recordId ?? '', 10))
-      .filter(Number.isInteger)
-  );
+  const ids = new Set<number>();
+  for (const edit of editSession?.pendingEdits ?? []) {
+    if (edit.domain === 'workflow.moves') {
+      const id = Number.parseInt(edit.recordId ?? '', 10);
+      if (Number.isInteger(id)) ids.add(id);
+    } else if (edit.domain === battleDomain) {
+      const info = moveRuleInfo(edit.field ?? '');
+      if (info) ids.add(info.moveId);
+      for (const [id, rule] of selfConfusionByMove) {
+        if (edit.field === rule) ids.add(id);
+      }
+    }
+  }
+  return ids;
 }
 
 function getPendingPokemonIds(editSession: EditSession | null) {

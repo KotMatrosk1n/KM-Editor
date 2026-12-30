@@ -13,9 +13,10 @@ internal static partial class SvTeraBlastMainPatcher
     private const int Effectiveness = 0x2D1C190;
     private const uint Nop = 0xD503201F;
 
-    internal static SvTeraBlastSettings Read(byte[] bytes, ProjectGame? game)
+    internal static SvTeraBlastSettings Read(byte[] bytes, ProjectGame? game) => Read(NsoFile.Inspect(bytes), game);
+
+    internal static SvTeraBlastSettings Read(NsoFile nso, ProjectGame? game)
     {
-        var nso = NsoFile.Parse(bytes);
         ValidateBuild(nso, game);
         var text = nso.Text.DecompressedData;
         if (Matches(text, Originals)) return SvTeraBlastSettings.Default;
@@ -41,8 +42,8 @@ internal static partial class SvTeraBlastMainPatcher
     internal static byte[] Apply(byte[] bytes, SvTeraBlastSettings settings, ProjectGame? game)
     {
         settings.Validate();
-        _ = Read(bytes, game);
         var nso = NsoFile.Parse(bytes);
+        _ = Read(nso, game);
         ValidateDependencies(nso.Text.DecompressedData);
         var text = nso.Text.DecompressedData.ToArray();
         foreach (var (offset, patch) in BuildPatches(settings)) patch.CopyTo(text, offset);
