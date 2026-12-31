@@ -590,6 +590,7 @@ import {
 } from './bridge/fairyGymBoostsContracts';
 import {
   type FashionUnlockAction,
+  type ZaFashionCategory,
   type FashionUnlockWorkflow
 } from './bridge/fashionUnlockContracts';
 import { type FashionCatalogWorkflow } from './bridge/fashionCatalogContracts';
@@ -603,7 +604,7 @@ import {
   getCanonicalFairyGymBoostPendingSelections
 } from './features/fairy-gym-boosts/fairyGymBoostsPending';
 import { FashionUnlockSection } from './features/fashion-unlock/FashionUnlockSection';
-import { getCanonicalFashionUnlockPendingAction } from './features/fashion-unlock/fashionUnlockPending';
+import { formatFashionUnlockPendingValue, getCanonicalFashionUnlockPendingAction } from './features/fashion-unlock/fashionUnlockPending';
 import { GymUniformRemovalSection } from './features/gym-uniform-removal/GymUniformRemovalSection';
 import { getCanonicalGymUniformRemovalPendingAction } from './features/gym-uniform-removal/gymUniformRemovalPending';
 import {
@@ -4613,6 +4614,10 @@ export function App({
   );
   const handleCameraHookDirtyChange = useCallback(
     (isDirty: boolean) => registerEditorDraftDirty('cameraHook', isDirty),
+    [registerEditorDraftDirty]
+  );
+  const handleFashionUnlockDirtyChange = useCallback(
+    (isDirty: boolean) => registerEditorDraftDirty('fashionUnlock', isDirty),
     [registerEditorDraftDirty]
   );
   const handleFashionCatalogDirtyChange = useCallback(
@@ -12708,7 +12713,7 @@ export function App({
     );
   };
 
-  const handleStageFashionUnlock = async (action: FashionUnlockAction) => {
+  const handleStageFashionUnlock = async (action: FashionUnlockAction, categories?: ZaFashionCategory[]) => {
     if (
       fashionUnlockStagingAction !== null ||
       pendingEditSessionMutationTokensRef.current.size > 0
@@ -12727,7 +12732,7 @@ export function App({
             session
           };
           const response = action === 'install'
-            ? await bridge.stageFashionUnlockInstall(request)
+            ? await bridge.stageFashionUnlockInstall(categories ? { ...request, categories } : request)
             : await bridge.stageFashionUnlockUninstall(request);
           const diagnostics = response.diagnostics.slice();
           const expectedFamily = isScarletVioletGame(draftPaths.selectedGame)
@@ -12743,6 +12748,7 @@ export function App({
           );
           const matchesRequestedState =
             returnedAction === action &&
+            (!categories || response.session.pendingEdits[0]?.newValue === categories.join(',')) &&
             expectedFamily !== null &&
             response.workflow.editorFamily === expectedFamily &&
             response.workflow.detectedGame === draftPaths.selectedGame &&
@@ -12799,7 +12805,7 @@ export function App({
     }
   };
 
-  const handleStageFashionUnlockInstall = () => handleStageFashionUnlock('install');
+  const handleStageFashionUnlockInstall = (categories?: ZaFashionCategory[]) => handleStageFashionUnlock('install', categories);
   const handleStageFashionUnlockUninstall = () => handleStageFashionUnlock('uninstall');
 
   const handleOpenGymUniformRemovalWorkflow = async () => {
@@ -22751,6 +22757,7 @@ export function App({
             ) : (
               <FashionUnlockSection
                 editSession={getEditSessionForSection('fashionUnlock')}
+                onDirtyChange={handleFashionUnlockDirtyChange}
                 isChangePlanApplying={isChangePlanApplying}
                 isChangePlanCreating={isChangePlanCreating}
                 {...(isPokemonLegendsZAProject
@@ -37364,7 +37371,7 @@ function getPendingEditDisplayDetails(
         fieldLabel: edit.field === 'install' ? 'Install' : 'Uninstall',
         newValueLabel:
           edit.recordId === 'fashion-unlock-v1-install'
-            ? 'Unlock fashion ownership checks'
+            ? formatFashionUnlockPendingValue(edit.newValue, translateLiteral)
             : 'Restore base bytes',
         recordLabel: 'Fashion Unlock'
       });

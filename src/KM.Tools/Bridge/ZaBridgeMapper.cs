@@ -107,7 +107,7 @@ public static class ZaBridgeMapper
                 ProjectBridgeMapper.ToDto(workflow.Provenance.SourceLayer), ProjectBridgeMapper.ToDto(workflow.Provenance.FileState)),
             new FashionUnlockWorkflowStatsDto(workflow.Stats.ReservedMainTextRegionCount,
                 workflow.Stats.SourceFileCount, workflow.Stats.OwnedByteCount),
-            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+            workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.UnlockedCategories);
 
     public static LoadZaBehaviorWorkflowResponse ToDto(ZaBehaviorWorkflow workflow) => new(ToBehaviorDto(workflow));
     public static UpdateZaBehaviorResponse ToDto(ZaBehaviorEditResult result) => new(ToBehaviorDto(result.Workflow),

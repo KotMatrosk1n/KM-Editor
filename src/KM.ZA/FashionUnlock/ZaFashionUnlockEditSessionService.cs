@@ -37,7 +37,8 @@ public sealed class ZaFashionUnlockEditSessionService
         this.fashionUnlockWorkflowService = fashionUnlockWorkflowService ?? new ZaFashionUnlockWorkflowService();
     }
 
-    public ZaFashionUnlockEditResult StageInstall(ProjectPaths paths, EditSession? session)
+    public ZaFashionUnlockEditResult StageInstall(ProjectPaths paths, EditSession? session,
+        IReadOnlyList<string>? categories = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
@@ -68,9 +69,16 @@ public sealed class ZaFashionUnlockEditSessionService
             return new ZaFashionUnlockEditResult(workflow, currentSession, diagnostics);
         }
 
+        if (categories is not null && !ZaFashionUnlockCategories.IsValid(categories))
+        {
+            diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error,
+                "Choose at least one valid Fashion Unlock category in display order."));
+            return new ZaFashionUnlockEditResult(workflow, currentSession, diagnostics);
+        }
+        var payload = categories is null ? "true" : string.Join(",", categories);
         var updatedSession = currentSession with
         {
-            PendingEdits = [CreatePendingInstallEdit(CreatePendingSources(project, isUninstall: false))],
+            PendingEdits = [CreatePendingInstallEdit(CreatePendingSources(project, false, payload), payload)],
         };
         diagnostics.Add(CreateDiagnostic(
             DiagnosticSeverity.Info,
@@ -119,14 +127,17 @@ public sealed class ZaFashionUnlockEditSessionService
         return new ZaFashionUnlockEditResult(workflow, updatedSession, diagnostics);
     }
 
-    public ZaEditSessionValidation Validate(ProjectPaths paths, EditSession session)
+    public ZaEditSessionValidation Validate(ProjectPaths paths, EditSession session) =>
+        Validate(paths, session, out _);
+
+    private ZaEditSessionValidation Validate(ProjectPaths paths, EditSession session, out ZaFashionUnlockWorkflow workflow)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(session);
 
         projectWorkspaceService.ClearMemoryCache();
         var project = projectWorkspaceService.Open(paths);
-        var workflow = fashionUnlockWorkflowService.Load(project);
+        workflow = fashionUnlockWorkflowService.Load(project);
         var diagnostics = new List<ValidationDiagnostic>();
 
         if (!ZaFashionUnlockWorkflowService.IsSupportedGame(paths.SelectedGame))
@@ -198,7 +209,7 @@ public sealed class ZaFashionUnlockEditSessionService
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(session);
 
-        var validation = Validate(paths, session);
+        var validation = Validate(paths, session, out var workflow);
         var diagnostics = validation.Diagnostics.ToList();
         if (outputMode is not (ZaOutputMode.Standalone or ZaOutputMode.ZaRecomp))
         {
@@ -220,28 +231,34 @@ public sealed class ZaFashionUnlockEditSessionService
         var project = projectWorkspaceService.Open(paths);
         var edit = session.PendingEdits[0];
         var isUninstall = IsCanonicalUninstallIdentity(edit);
-        var writes = new List<PlannedFileWrite>
+        var selection = isUninstall ? [] : ZaFashionUnlockCategories.Resolve(edit.NewValue!, workflow.UnlockedCategories);
+        var mask = ZaFashionUnlockCategories.WardrobeMask(selection);
+        var writes = new List<PlannedFileWrite>();
+        if (mask != ZaFashionUnlockCategories.WardrobeMask(workflow.UnlockedCategories)
+            || (mask != 0 && outputMode == ZaOutputMode.ZaRecomp))
         {
-            new(
+            writes.Add(new PlannedFileWrite(
                 ZaExeFsMainFileResolver.OutputRelativePath(outputMode),
-                CreatePendingSources(project, isUninstall),
+                CreatePendingSources(project, isUninstall, edit.NewValue!),
                 File.Exists(targetPath),
-                isUninstall ? UninstallReason : InstallReason),
-        };
+                mask == 0 ? UninstallReason : InstallReason));
+        }
         var salon = ZaFashionUnlockSalon.Read(project);
-        if (isUninstall ? salon.HasUnlockedStyles : !salon.IsUnlocked || outputMode == ZaOutputMode.ZaRecomp)
+        if (salon.CreateOutput(selection) is not null
+            || (outputMode == ZaOutputMode.ZaRecomp && selection.Any(ZaFashionUnlockCategories.Salon.Contains)))
         {
             var sources = new List<ProjectFileReference>
             {
                 new(ProjectFileLayer.Base, $"romfs/{ZaFashionUnlockSalon.VirtualPath}"),
+                CreatePendingPayloadSource(isUninstall, edit.NewValue!),
             };
             var effective = new ProjectFileReference(salon.Effective.SourceLayer, salon.Effective.RelativePath);
             if (!sources.Contains(effective))
                 sources.Add(effective);
             var target = ZaWorkflowFileSource.CreatePlannedWrite(paths, ZaFashionUnlockSalon.VirtualPath, sources, outputMode);
             writes.Add(new PlannedFileWrite(target.TargetRelativePath, target.Sources, target.ReplacesExistingOutput,
-                isUninstall ? "Restore the five original quest hairstyle conditions in the Hair Salon."
-                    : "Unlock five quest hairstyles in both Hair Salon lineups."));
+                isUninstall ? "Restore the original salon and makeup requirements."
+                    : "Update the selected salon and makeup options."));
             if (outputMode == ZaOutputMode.Standalone)
             {
                 var descriptor = ZaWorkflowFileSource.CreateDescriptorPlannedWrite(paths);
@@ -292,7 +309,8 @@ public sealed class ZaFashionUnlockEditSessionService
         var executableContext = context with { OwnerId = new OwnershipOwnerId("workflow.za.fashion-unlock") };
         try
         {
-            var uninstall = IsCanonicalUninstallIdentity(session.PendingEdits.Single());
+            var edit = session.PendingEdits.Single();
+            var uninstall = IsCanonicalUninstallIdentity(edit);
             transaction = ZaWorkflowFileSource.ApplyHybridMixedBatch(
                 paths, outputMode, isolateTrinityModManagerRomFs: false,
                 () =>
@@ -306,18 +324,26 @@ public sealed class ZaFashionUnlockEditSessionService
                     var baseBytes = File.ReadAllBytes(basePath);
                     var effectiveBytes = source.ReadBytes();
                     EnsureVerifiedVanillaBase(ZaFashionUnlockMainPatcher.Analyze(baseBytes, paths.SelectedGame));
-                    EnsureEditableEffectiveSource(ZaFashionUnlockMainPatcher.Analyze(effectiveBytes, paths.SelectedGame));
+                    var analysis = ZaFashionUnlockMainPatcher.Analyze(effectiveBytes, paths.SelectedGame);
+                    EnsureEditableEffectiveSource(analysis);
                     ZaFashionUnlockMainPatcher.EnsureCompatibleExecutableIdentity(baseBytes, effectiveBytes);
-                    var output = uninstall
-                        ? ZaFashionUnlockMainPatcher.RestoreFromBase(effectiveBytes, baseBytes, paths.SelectedGame)
-                        : ZaFashionUnlockMainPatcher.Apply(effectiveBytes, paths.SelectedGame);
-                    byte[]? outputBytes = uninstall && ZaExeFsMainComparison.IsSemanticallyEquivalentToBase(output, baseBytes)
-                        ? null : output;
                     var salon = ZaFashionUnlockSalon.Read(project);
-                    var salonBytes = salon.CreateOutput(uninstall);
-                    if (!uninstall && outputMode == ZaOutputMode.ZaRecomp)
+                    var selection = uninstall ? [] : ZaFashionUnlockCategories.Resolve(edit.NewValue!, salon.UnlockedCategories);
+                    var mask = ZaFashionUnlockCategories.WardrobeMask(selection);
+                    var mutations = new List<ZaStandaloneOutputMutation>();
+                    if (currentPlan.Writes.Any(write => write.TargetRelativePath == ZaExeFsMainFileResolver.OutputRelativePath(outputMode)))
+                    {
+                        var output = mask == 0
+                            ? ZaFashionUnlockMainPatcher.RestoreFromBase(effectiveBytes, baseBytes, paths.SelectedGame)
+                            : ZaFashionUnlockMainPatcher.Apply(effectiveBytes, paths.SelectedGame, mask);
+                        byte[]? outputBytes = mask == 0 && ZaExeFsMainComparison.IsSemanticallyEquivalentToBase(output, baseBytes)
+                            ? null : output;
+                        mutations.Add(ZaExeFsMainFileResolver.CreateMutation(paths, outputMode, outputBytes, baseBytes, executableContext));
+                    }
+                    var salonBytes = salon.CreateOutput(selection);
+                    if (outputMode == ZaOutputMode.ZaRecomp && selection.Any(ZaFashionUnlockCategories.Salon.Contains))
                         salonBytes ??= salon.Effective.Bytes;
-                    var deleteSalon = outputMode == ZaOutputMode.Standalone && uninstall && salonBytes is not null && salon.CanDeleteOutput(paths, salonBytes);
+                    var deleteSalon = outputMode == ZaOutputMode.Standalone && salonBytes is not null && salon.CanDeleteOutput(paths, salonBytes);
                     IReadOnlyList<string> salonDeletes = deleteSalon ? [ZaFashionUnlockSalon.VirtualPath] : [];
                     var descriptorPreview = deleteSalon
                         ? ZaWorkflowFileSource.CreateStandaloneDescriptorPreview(paths, [], salonDeletes)
@@ -327,7 +353,7 @@ public sealed class ZaFashionUnlockEditSessionService
                     return new ZaStandaloneMixedBatch(
                         salonBytes is not null && !deleteSalon ? [new(ZaFashionUnlockSalon.VirtualPath, salonBytes)] : [],
                         salonDeletes,
-                        [ZaExeFsMainFileResolver.CreateMutation(paths, outputMode, outputBytes, baseBytes, executableContext)],
+                        mutations,
                         descriptorPreview,
                         deleteDescriptor);
                 },
@@ -407,18 +433,8 @@ public sealed class ZaFashionUnlockEditSessionService
         {
             diagnostics.Add(CreateDiagnostic(
                 DiagnosticSeverity.Error,
-                "Fashion Unlock uninstall requires exact installed wardrobe instructions in generated exefs/main.",
+                "Fashion Unlock requires a verified installation before removal.",
                 expected: "Exact Fashion Unlock install in the configured output root"));
-            return false;
-        }
-
-        if (ZaExeFsMainFileResolver.ResolveEffective(project)?.Reference.Layer != ProjectFileLayer.Layered)
-        {
-            diagnostics.Add(CreateDiagnostic(
-                DiagnosticSeverity.Error,
-                "Fashion Unlock uninstall can only restore a generated LayeredFS exefs/main.",
-                file: ZaFashionUnlockWorkflowService.ExeFsMainPath,
-                expected: "Fashion Unlock installed in the configured output root"));
             return false;
         }
 
@@ -437,7 +453,7 @@ public sealed class ZaFashionUnlockEditSessionService
         }
     }
 
-    private static PendingEdit CreatePendingInstallEdit(IReadOnlyList<ProjectFileReference> sources)
+    private static PendingEdit CreatePendingInstallEdit(IReadOnlyList<ProjectFileReference> sources, string payload)
     {
         return new PendingEdit(
             FashionUnlockEditDomain,
@@ -445,7 +461,7 @@ public sealed class ZaFashionUnlockEditSessionService
             sources,
             InstallRecordId,
             InstallField,
-            "true");
+            payload);
     }
 
     private static PendingEdit CreatePendingUninstallEdit(IReadOnlyList<ProjectFileReference> sources)
@@ -490,38 +506,37 @@ public sealed class ZaFashionUnlockEditSessionService
                 expected: expectedSummary));
         }
 
-        if (!string.Equals(edit.NewValue, "true", StringComparison.Ordinal))
+        if (edit.NewValue != "true" && (isUninstall || edit.NewValue is null
+            || !ZaFashionUnlockCategories.IsValid(edit.NewValue.Split(','))))
         {
-            diagnostics.Add(CreateDiagnostic(
-                DiagnosticSeverity.Error,
-                "Pending Fashion Unlock action payload must be exactly true.",
-                field: expectedField,
-                expected: "true"));
+            diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Error,
+                "The staged Fashion Unlock selection is invalid. Stage the selection again.", field: expectedField));
+            return;
         }
 
         ValidateCanonicalSources(
             edit.Sources,
-            CreatePendingSources(project, isUninstall),
+            CreatePendingSources(project, isUninstall, edit.NewValue),
             expectedField,
             diagnostics);
     }
 
     private IReadOnlyList<ProjectFileReference> CreatePendingSources(
         OpenedProject project,
-        bool isUninstall)
+        bool isUninstall, string payload = "true")
     {
         return fashionUnlockWorkflowService
             .GetPlanSources(project)
-            .Append(CreatePendingPayloadSource(isUninstall))
+            .Append(CreatePendingPayloadSource(isUninstall, payload))
             .Distinct()
             .OrderBy(source => source.Layer)
             .ThenBy(source => source.RelativePath, StringComparer.Ordinal)
             .ToArray();
     }
 
-    private static ProjectFileReference CreatePendingPayloadSource(bool isUninstall)
+    private static ProjectFileReference CreatePendingPayloadSource(bool isUninstall, string payload)
     {
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("true")));
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         var action = isUninstall ? "uninstall" : "install";
         return new ProjectFileReference(
             ProjectFileLayer.Pending,

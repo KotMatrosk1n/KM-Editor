@@ -12,14 +12,20 @@ internal sealed class ZaFashionUnlockSalon
 {
     internal const string VirtualPath = ZaDataPaths.ShopHairMakeLineupArray;
 
-    private static readonly string[] TargetLineups = ["hairsalon_normal_lineup", "hairsalon_special_lineup"];
-    private static readonly (uint Item, string Quest)[] Styles =
+    private static ZaFashionLineupConditionData Quest(int number) =>
+        new(0, true, "work_condition", true, 1, true, [$"SYS_WORK_QUEST_{number}", "255"]);
+
+    private static ZaFashionLineupConditionData Flag(string color) =>
+        new(0, true, "flag_condition", true, 1, true, [$"flag_Ev_sub_089_010_{color}"]);
+
+    // The same color gates occur in five different item ranges. Eyebrow colors
+    // appear in both salons and in makeup, so update all three together.
+    private static readonly (uint Item, ZaFashionLineupConditionData Gate)[] Colors =
     [
-        (15, "SYS_WORK_QUEST_161"),
-        (16, "SYS_WORK_QUEST_164"),
-        (17, "SYS_WORK_QUEST_162"),
-        (18, "SYS_WORK_QUEST_163"),
-        (19, "SYS_WORK_QUEST_165"),
+        (110, Flag("red")), (111, Quest(90)), (113, Flag("blue")), (114, Quest(90)),
+        (116, Quest(90)), (117, Quest(90)), (119, Quest(89)), (120, Quest(90)),
+        (122, Flag("orange")), (123, Quest(90)), (125, Quest(90)), (126, Quest(90)),
+        (128, Quest(90)), (129, Flag("white")), (130, Quest(89)), (131, Quest(89)), (132, Flag("yellow")),
     ];
 
     private static readonly ZaFashionLineupConditionData Unlocked =
@@ -28,7 +34,7 @@ internal sealed class ZaFashionUnlockSalon
     private readonly ZaFashionLineupCatalogDocument document;
     private readonly string baseRevision;
     private readonly byte[] baseBytes;
-    private readonly Dictionary<(int Lineup, int Entry), ZaFashionLineupConditionData> vanilla = [];
+    private readonly Dictionary<(int Lineup, int Entry), (string Category, ZaFashionLineupConditionData Gate, bool Open)> slots = [];
 
     private ZaFashionUnlockSalon(ZaWorkflowFile baseline, ZaWorkflowFile effective)
     {
@@ -37,32 +43,55 @@ internal sealed class ZaFashionUnlockSalon
         baseRevision = baseDocument.CreateStructureRevision();
         baseBytes = baseline.Bytes;
         document = ReferenceEquals(effective, baseline) ? baseDocument : Parse(effective.Bytes);
-        foreach (var lineup in TargetLineups)
+        foreach (var lineup in new[] { "hairsalon_normal_lineup", "hairsalon_special_lineup" })
         {
-            foreach (var (item, quest) in Styles)
-            {
-                var baseEntry = FindEntry(baseDocument, lineup, item);
-                var baseCondition = new ZaFashionLineupConditionData(
-                    0, true, "work_condition", true, 1, true, [quest, "255"]);
-                if (!Matches(baseEntry.Entry, baseCondition))
-                    throw new InvalidDataException($"The base Hair Salon condition for item {item} in {lineup} is unsupported.");
+            AddQuests(lineup, "hairstyles", 15, [161, 164, 162, 163, 165]);
+            AddColors(lineup, "hairColor", 0);
+            AddColors(lineup, "colorBlocking", 201);
+            AddColors(lineup, "balayage", 301);
+            AddColors(lineup, "eyebrowColor", 900);
+        }
+        const string makeup = "makeup_normal_lineup";
+        AddQuests(makeup, "contacts", 650, [86, 86, 85, 85, 87, 87]);
+        AddColors(makeup, "eyelashColor", 700);
+        AddColors(makeup, "eyebrowColor", 900);
 
-                var entry = FindEntry(document, lineup, item);
-                if (!Matches(entry.Entry, Unlocked) && !Matches(entry.Entry, baseCondition))
-                    throw new InvalidDataException($"The Hair Salon condition for item {item} in {lineup} has conflicting edits.");
+        UnlockedCategories = slots.Values.GroupBy(slot => slot.Category)
+            .Where(group => group.All(slot => slot.Open)).Select(group => group.Key).ToArray();
 
-                vanilla.Add((entry.Lineup, entry.Entry.PhysicalIndex), baseCondition);
-            }
+        void AddQuests(string lineup, string category, uint start, int[] quests)
+        {
+            foreach (var quest in quests)
+                Add(lineup, category, start++, Quest(quest));
         }
 
-        var unlockedCount = vanilla.Keys.Count(key => Matches(document.Lineups[key.Lineup].Entries[key.Entry], Unlocked));
-        IsUnlocked = unlockedCount == vanilla.Count;
-        HasUnlockedStyles = unlockedCount != 0;
+        void AddColors(string lineup, string category, uint offset)
+        {
+            foreach (var (item, gate) in Colors)
+                Add(lineup, category, item + offset, gate);
+        }
+
+        void Add(string lineup, string category, uint item, ZaFashionLineupConditionData gate)
+        {
+            var original = FindEntry(baseDocument, lineup, item);
+            if (!Matches(original.Entry, gate))
+                throw new InvalidDataException($"The base condition for item {item} in {lineup} is unsupported.");
+
+            // Fashion Catalog edits item IDs. Conditions belong to the original slot.
+            var current = document.Lineups.SingleOrDefault(row => row.LineupId == lineup);
+            if (current is null || current.Entries.Count != baseDocument.Lineups[original.Lineup].Entries.Count)
+                throw new InvalidDataException($"The layout of {lineup} has changed.");
+            var entry = current.Entries[original.Entry.PhysicalIndex];
+            var open = Matches(entry, Unlocked);
+            if (!open && !Matches(entry, gate))
+                throw new InvalidDataException($"The condition for item {item} in {lineup} has conflicting edits.");
+
+            slots.Add((current.PhysicalIndex, entry.PhysicalIndex), (category, gate, open));
+        }
     }
 
     internal ZaWorkflowFile Effective { get; }
-    internal bool IsUnlocked { get; }
-    internal bool HasUnlockedStyles { get; }
+    internal IReadOnlyList<string> UnlockedCategories { get; }
 
     internal static ZaFashionUnlockSalon Read(OpenedProject project)
     {
@@ -74,15 +103,16 @@ internal sealed class ZaFashionUnlockSalon
         return new ZaFashionUnlockSalon(baseline, effective);
     }
 
-    internal byte[]? CreateOutput(bool uninstall)
+    internal byte[]? CreateOutput(IReadOnlyList<string> selection)
     {
-        var replacements = vanilla
-            .Where(pair => !Matches(document.Lineups[pair.Key.Lineup].Entries[pair.Key.Entry],
-                uninstall ? pair.Value : Unlocked))
+        // Preserve a third-party partial unlock unless this category was selected.
+        var replacements = slots
+            .Where(pair => selection.Contains(pair.Value.Category)
+                ? !pair.Value.Open : UnlockedCategories.Contains(pair.Value.Category))
             .ToDictionary(
                 pair => pair.Key,
                 pair => (IReadOnlyList<ZaFashionLineupConditionGroupData>)
-                    [new(0, [new(0, [uninstall ? pair.Value : Unlocked])])]);
+                    [new(0, [new(0, [pair.Value.Open ? pair.Value.Gate : Unlocked])])]);
         if (replacements.Count == 0)
             return null;
 

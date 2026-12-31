@@ -11,7 +11,8 @@ public sealed record LoadFashionUnlockWorkflowRequest(ProjectPathsDto Paths);
 
 public sealed record StageFashionUnlockInstallRequest(
     ProjectPathsDto Paths,
-    EditSessionDto? Session);
+    EditSessionDto? Session,
+    IReadOnlyList<string>? Categories = null);
 
 public sealed record StageFashionUnlockUninstallRequest(
     ProjectPathsDto Paths,
@@ -50,7 +51,9 @@ public sealed record FashionUnlockWorkflowDto(
     IReadOnlyList<FashionUnlockReservedRegionDto> ReservedRegions,
     FashionUnlockProvenanceDto Provenance,
     FashionUnlockWorkflowStatsDto Stats,
-    IReadOnlyList<ApiDiagnostic> Diagnostics);
+    IReadOnlyList<ApiDiagnostic> Diagnostics,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? UnlockedCategories = null);
 
 public sealed record LoadFashionUnlockWorkflowResponse(FashionUnlockWorkflowDto Workflow);
 

@@ -211,31 +211,15 @@ public sealed class ZaFashionUnlockWorkflowService
             }
         }
 
-        var installStatus = effectiveAnalysis.Kind switch
-        {
-            _ when salon is null => "blocked",
-            ZaFashionUnlockInstallKind.Installed when salon.IsUnlocked => "installed",
-            ZaFashionUnlockInstallKind.Installed => summary.Availability == ZaWorkflowAvailability.Available
-                ? "available"
-                : "readOnly",
-            ZaFashionUnlockInstallKind.NotInstalled => summary.Availability == ZaWorkflowAvailability.Available
-                ? "available"
-                : "readOnly",
-            _ => "blocked",
-        };
-        var canUninstall = summary.Availability == ZaWorkflowAvailability.Available
-            && effectiveAnalysis.Kind == ZaFashionUnlockInstallKind.Installed
-            && salon is not null
-            && effectiveSource.Reference.Layer == ProjectFileLayer.Layered;
-
-        var installMessage = effectiveAnalysis.Kind == ZaFashionUnlockInstallKind.Installed
-            ? salon switch
-            {
-                { IsUnlocked: true } => "Fashion Unlock is installed for the wardrobe and the five Hair Salon quest hairstyles.",
-                { IsUnlocked: false } => "Wardrobe unlock is installed. Stage an install to add the five quest hairstyles to the Hair Salon.",
-                _ => effectiveAnalysis.Message,
-            }
-            : effectiveAnalysis.Message;
+        var categories = ZaFashionUnlockCategories.Selection(effectiveAnalysis.WardrobeMask, salon?.UnlockedCategories ?? []);
+        var editable = summary.Availability == ZaWorkflowAvailability.Available;
+        var installStatus = salon is null ? "blocked" : categories.Length > 0 ? "installed"
+            : editable ? "available" : "readOnly";
+        var canUninstall = editable && installStatus == "installed"
+            && (effectiveAnalysis.WardrobeMask == 0 || effectiveSource.Reference.Layer == ProjectFileLayer.Layered);
+        var installMessage = installStatus == "installed"
+            ? "Fashion Unlock is installed for the selected categories."
+            : salon is null ? effectiveAnalysis.Message : "Fashion Unlock is not installed.";
         return CreateWorkflow(
             summary,
             installStatus,
@@ -245,7 +229,7 @@ public sealed class ZaFashionUnlockWorkflowService
             provenance,
             sourceFileCount,
             diagnostics,
-            canUninstall);
+            canUninstall) with { UnlockedCategories = categories };
     }
 
     internal IReadOnlyList<ProjectFileReference> GetPlanSources(OpenedProject project)
@@ -420,7 +404,7 @@ public sealed class ZaFashionUnlockWorkflowService
         return new ZaWorkflowSummary(
             ZaWorkflowIds.FashionUnlock,
             "Fashion Unlock",
-            "Makes Z-A clothing available in the wardrobe and unlocks quest hairstyles at the Hair Salon.",
+            "Unlock clothing, hairstyles, colors, and contacts in Z-A.",
             availability,
             diagnostics);
     }

@@ -88,11 +88,25 @@ const svFashionUnlockWorkflowSchema = z.strictObject({
   ])
 });
 
+export const zaClothingTypes = [
+  'tops', 'bottoms', 'allInOne', 'headwear', 'eyewear', 'gloves', 'legwear', 'footwear', 'satchels', 'earrings'
+] as const;
+export const zaSalonCategories = [
+  'hairstyles', 'hairColor', 'colorBlocking', 'balayage', 'eyebrowColor', 'eyelashColor', 'contacts'
+] as const;
+export const zaFashionCategories = [...zaClothingTypes, ...zaSalonCategories] as const;
+export type ZaFashionCategory = typeof zaFashionCategories[number];
+export const zaFashionSelectionSchema = z.array(z.enum(zaFashionCategories)).refine(
+  selection => zaFashionCategories.filter(id => selection.includes(id)).join(',') === selection.join(','),
+  'Fashion Unlock categories must be unique and in display order.'
+);
+
 const zaFashionUnlockWorkflowSchema = z.strictObject({
   ...commonFashionUnlockWorkflowShape,
   detectedGame: z.literal('za').nullable(),
   directGetterOffsetHex: z.literal(''),
   editorFamily: z.literal('za'),
+  unlockedCategories: zaFashionSelectionSchema,
   mappedGetterOffsetHex: z.literal(''),
   ownershipCheckOffsetHex: z.string(),
   provenance: fashionUnlockProvenanceSchema.extend({ sourceFile: zaEffectiveMainPathSchema }),
@@ -119,8 +133,17 @@ export const loadFashionUnlockWorkflowResponseSchema = z.strictObject({
 });
 
 export const stageFashionUnlockInstallRequestSchema = z
-  .strictObject({ paths: projectPathsSchema, session: editSessionSchema.nullable() })
-  .superRefine(validateFashionUnlockRequestGame);
+  .strictObject({
+    paths: projectPathsSchema,
+    session: editSessionSchema.nullable(),
+    categories: zaFashionSelectionSchema.optional()
+  })
+  .superRefine((request, context) => {
+    validateFashionUnlockRequestGame(request, context);
+    if (request.categories && (!request.categories.length || request.paths.selectedGame !== 'za')) {
+      addIssue(context, ['categories'], 'Choose at least one category for a Z-A project.');
+    }
+  });
 
 export const stageFashionUnlockInstallResponseSchema = z.strictObject({
   diagnostics: z.array(apiDiagnosticSchema),
@@ -477,6 +500,8 @@ function validateSwShFashionUnlockWorkflow(
 }
 
 const zaReservedRegions = [
+  { label: 'Wardrobe clothing type filter', length: 28, offsetLabel: 'text+0x2BB29FC..0x2BB2A17',
+    regionId: 'fashion-unlock-za-filter', rule: 'do-not-overwrite', startOffset: 0x02bb29fc },
   { label: 'Wardrobe clothing ownership check', length: 4, offsetLabel: 'text+0x2BB2A44..0x2BB2A47',
     regionId: 'fashion-unlock-za-ownership', rule: 'do-not-overwrite', startOffset: 0x02bb2a44 },
   { label: 'Wardrobe menu availability', length: 4, offsetLabel: 'text+0x41125C..0x41125F',
@@ -501,7 +526,7 @@ function validateZaFashionUnlockWorkflow(
   }
 
   if (!hasExactRegions(workflow.reservedRegions, zaReservedRegions) ||
-      workflow.stats.reservedMainTextRegionCount !== 4 || workflow.stats.ownedByteCount !== 16) {
+      workflow.stats.reservedMainTextRegionCount !== zaReservedRegions.length || workflow.stats.ownedByteCount !== 44) {
     addIssue(context, ['reservedRegions'], 'Z-A Fashion Unlock owned instructions are not canonical.');
   }
 
@@ -514,20 +539,16 @@ function validateZaFashionUnlockWorkflow(
   }
 
   const hasWardrobePatch = workflow.stubKind === 'wardrobe access patches';
+  const installed = workflow.unlockedCategories.length > 0;
+  const hasClothing = zaClothingTypes.some(id => workflow.unlockedCategories.includes(id));
+  if (loaded && (installed !== (workflow.installStatus === 'installed') ||
+      hasClothing !== hasWardrobePatch ||
+      (hasClothing ? workflow.provenance.sourceLayer !== 'layered' : workflow.stubKind !== 'vanilla wardrobe checks'))) {
+    addIssue(context, ['unlockedCategories'], 'Z-A Fashion Unlock selections do not match the installed output.');
+  }
   if (workflow.canUninstall !== (workflow.summary.availability === 'available' &&
-      (workflow.installStatus === 'installed' || workflow.installStatus === 'available') &&
-      hasWardrobePatch && workflow.provenance.sourceLayer === 'layered' &&
-      workflow.provenance.fileState === 'layeredOverride')) {
-    addIssue(context, ['canUninstall'], 'Z-A Fashion Unlock uninstall requires a verified generated installation.');
-  }
-  if (workflow.installStatus === 'installed' &&
-      (!hasWardrobePatch || workflow.provenance.sourceLayer !== 'layered')) {
-    addIssue(context, ['stubKind'], 'Installed Z-A Fashion Unlock requires all four wardrobe access patches in generated main.');
-  }
-  if (['available', 'readOnly'].includes(workflow.installStatus) &&
-      workflow.stubKind !== 'vanilla wardrobe checks' &&
-      !(hasWardrobePatch && workflow.provenance.sourceLayer === 'layered')) {
-    addIssue(context, ['stubKind'], 'Available Z-A Fashion Unlock requires verified wardrobe instructions.');
+      workflow.installStatus === 'installed' && installed)) {
+    addIssue(context, ['canUninstall'], 'Z-A Fashion Unlock uninstall requires a verified installation.');
   }
 }
 

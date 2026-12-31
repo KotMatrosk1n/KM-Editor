@@ -20,11 +20,12 @@ internal sealed record ZaFashionUnlockAnalysis(
     string Message,
     string BuildId,
     string StubKind,
-    ProjectGame? DetectedGame);
+    ProjectGame? DetectedGame,
+    int WardrobeMask = 0);
 
 internal static class ZaFashionUnlockMainPatcher
 {
-    public const int OwnedByteCount = 16;
+    public const int OwnedByteCount = 44;
     public const string BuildId = "B1F12FD919EAE86AB8A978317677E64BCE443D1F000000000000000000000000";
 
     // Keep ownership filtering local to the wardrobe. Shared ownership queries
@@ -36,6 +37,23 @@ internal static class ZaFashionUnlockMainPatcher
         new(0x02BC3F0C, [0x85, 0x07, 0x57, 0x97], [0x20, 0x00, 0x80, 0x52]),
         new(0x00183D70, [0xEC, 0x07, 0x00, 0x94], [0x20, 0x00, 0x80, 0x52]),
     ];
+
+    // For a subset, fold the two catalog pointer loads into a pair load. Branch over
+    // the four freed words on entry. Only the wardrobe loop calls this local filter:
+    // MOV W8, mask / LSR W8,W8,W1 / TBNZ W8,0,accept / B nativeOwnership.
+    // W1 is the mapped save category. Unselected items keep the original getter and LR.
+    private const int FilterOffset = 0x02BB29FC;
+    private const int MaskOffset = 12;
+    private static readonly byte[] OriginalLoads = Convert.FromHexString(
+        "093180522801889A170140F968420691093280522801889A1B0140F9");
+    private static readonly byte[] FilterCall = [0xF1, 0xFF, 0xFF, 0x97];
+
+    private static byte[] Filter(int mask)
+    {
+        var bytes = Convert.FromHexString("E803939A17ED58A905000014080080520825C11AE801003786ADF517");
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(MaskOffset), 0x52800008 | (mask << 5));
+        return bytes;
+    }
 
     public static ZaFashionUnlockAnalysis Analyze(byte[] mainBytes, ProjectGame? expectedGame = null)
     {
@@ -67,13 +85,20 @@ internal static class ZaFashionUnlockMainPatcher
                 throw new InvalidDataException("Fashion Unlock instruction ranges are outside the supported code segment.");
             }
 
-            var vanilla = Patches.All(patch => text.AsSpan(patch.Offset, 4).SequenceEqual(patch.Original));
-            var installed = Patches.All(patch => text.AsSpan(patch.Offset, 4).SequenceEqual(patch.Installed));
-            if (installed)
+            var loads = text.AsSpan(FilterOffset, OriginalLoads.Length);
+            var original = loads.SequenceEqual(OriginalLoads);
+            var vanilla = original && Patches.All(patch => text.AsSpan(patch.Offset, 4).SequenceEqual(patch.Original));
+            var call = text.AsSpan(Patches[0].Offset, 4);
+            var mask = (System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(loads[MaskOffset..]) >> 5)
+                & ZaFashionUnlockCategories.FullWardrobe;
+            var full = original && call.SequenceEqual(Patches[0].Installed);
+            var subset = mask is > 0 and < ZaFashionUnlockCategories.FullWardrobe
+                && call.SequenceEqual(FilterCall) && loads.SequenceEqual(Filter(mask));
+            if ((full || subset) && Patches.Skip(1).All(patch => text.AsSpan(patch.Offset, 4).SequenceEqual(patch.Installed)))
             {
                 return new(ZaFashionUnlockInstallKind.Installed,
-                    "Fashion Unlock is installed. Clothing is available in the wardrobe with its opening story gates bypassed.",
-                    buildId, "wardrobe access patches", detectedGame);
+                    "Fashion Unlock is installed for the selected clothing types.",
+                    buildId, "wardrobe access patches", detectedGame, full ? ZaFashionUnlockCategories.FullWardrobe : mask);
             }
 
             if (vanilla)
@@ -93,8 +118,11 @@ internal static class ZaFashionUnlockMainPatcher
         }
     }
 
-    public static byte[] Apply(byte[] mainBytes, ProjectGame? expectedGame = null)
+    public static byte[] Apply(byte[] mainBytes, ProjectGame? expectedGame = null,
+        int mask = ZaFashionUnlockCategories.FullWardrobe)
     {
+        if (mask is <= 0 or > ZaFashionUnlockCategories.FullWardrobe)
+            throw new ArgumentOutOfRangeException(nameof(mask));
         var analysis = Analyze(mainBytes, expectedGame);
         if (analysis.Kind is not (ZaFashionUnlockInstallKind.NotInstalled or ZaFashionUnlockInstallKind.Installed))
         {
@@ -104,7 +132,10 @@ internal static class ZaFashionUnlockMainPatcher
         var nso = NsoFile.Parse(mainBytes);
         var text = nso.Text.DecompressedData.ToArray();
         foreach (var patch in Patches) patch.Installed.CopyTo(text.AsSpan(patch.Offset, 4));
-        return WriteVerified(nso, text, expectedGame, ZaFashionUnlockInstallKind.Installed);
+        var full = mask == ZaFashionUnlockCategories.FullWardrobe;
+        (full ? OriginalLoads : Filter(mask)).CopyTo(text, FilterOffset);
+        if (!full) FilterCall.CopyTo(text, Patches[0].Offset);
+        return WriteVerified(nso, text, expectedGame, ZaFashionUnlockInstallKind.Installed, mask);
     }
 
     public static byte[] RestoreFromBase(byte[] currentMainBytes, byte[] baseMainBytes, ProjectGame? expectedGame = null)
@@ -124,6 +155,7 @@ internal static class ZaFashionUnlockMainPatcher
             baseline.Text.DecompressedData.AsSpan(patch.Offset, 4).CopyTo(text.AsSpan(patch.Offset, 4));
         }
 
+        OriginalLoads.CopyTo(text, FilterOffset);
         return WriteVerified(current, text, expectedGame, ZaFashionUnlockInstallKind.NotInstalled);
     }
 
@@ -141,7 +173,7 @@ internal static class ZaFashionUnlockMainPatcher
         return ZaExeFsReservedRegionLedger.MainTextRegionsForOwner(ZaExeFsReservedRegionLedger.OwnerFashionUnlock);
     }
 
-    private static byte[] WriteVerified(NsoFile before, byte[] text, ProjectGame? expectedGame, ZaFashionUnlockInstallKind expectedKind)
+    private static byte[] WriteVerified(NsoFile before, byte[] text, ProjectGame? expectedGame, ZaFashionUnlockInstallKind expectedKind, int expectedMask = 0)
     {
         var output = before.Write(textDecompressedData: text);
         var after = NsoFile.Parse(output);
@@ -154,21 +186,23 @@ internal static class ZaFashionUnlockMainPatcher
             throw new InvalidDataException("Fashion Unlock changed an unowned segment or segment size.");
         }
 
-        var ranges = Patches.OrderBy(patch => patch.Offset).ToArray();
+        var ranges = ReservedMainTextRegions().OrderBy(region => region.StartOffset);
         var start = 0;
-        foreach (var patch in ranges)
+        foreach (var region in ranges)
         {
-            if (!before.Text.DecompressedData.AsSpan(start, patch.Offset - start)
-                .SequenceEqual(after.Text.DecompressedData.AsSpan(start, patch.Offset - start)))
+            var offset = region.StartOffset!.Value;
+            if (!before.Text.DecompressedData.AsSpan(start, offset - start)
+                .SequenceEqual(after.Text.DecompressedData.AsSpan(start, offset - start)))
             {
                 throw new InvalidDataException("Fashion Unlock changed code outside its owned instructions.");
             }
 
-            start = patch.Offset + 4;
+            start = offset + region.Length!.Value;
         }
 
+        var analysis = Analyze(output, expectedGame);
         if (!before.Text.DecompressedData.AsSpan(start).SequenceEqual(after.Text.DecompressedData.AsSpan(start))
-            || Analyze(output, expectedGame).Kind != expectedKind)
+            || analysis.Kind != expectedKind || analysis.WardrobeMask != expectedMask)
         {
             throw new InvalidDataException("Fashion Unlock output verification failed.");
         }
