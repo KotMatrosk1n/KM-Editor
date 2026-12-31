@@ -39,8 +39,12 @@ internal sealed partial class SharedGameplayMenuApplicationService
         loaded.ExternalDependencies = loaded.ExternalDependencies.AddRange(templateResolution.ExternalSourceDependencies ?? []);
         var template = GameplayBundleArchive.Read(entry.ArchiveBytes, GameplaySettingsFamily.SwordShield);
         var prefix = $"atmosphere/contents/{loaded.TitleId:X16}/";
-        if (!runtime.Bytes.AsSpan().SequenceEqual(template.ImmutableComponents[prefix + runtime.Path.Value].AsSpan()))
-            throw RecognitionFailure(runtime, "shared-runtime-unrecognized");
+        var currentRuntime = template.ImmutableComponents[prefix + runtime.Path.Value];
+        var version = runtime.Bytes.AsSpan().SequenceEqual(currentRuntime.AsSpan())
+            ? ToDto(entry).PackageVersion
+            : RecognizePreviousRuntime(runtime);
+        // Only the module can differ from the current build. Use its verified bytes
+        // to undo the installation, then independently rebuild every other file.
         var files = new List<SharedGameplayMenuFile>();
         foreach (var path in paths)
         {
@@ -54,9 +58,10 @@ internal sealed partial class SharedGameplayMenuApplicationService
                 before = (await InGameSettingsPackageApplicationService.ReviewTargetAsync(root, new(path[6..]), MaximumBytes, token)
                     .ConfigureAwait(false)).Bytes.ToArray();
             }
-            files.Add(new(path, true, before, template.ImmutableComponents[prefix + path].ToArray()));
+            files.Add(new(path, true, before, path == runtime.Path.Value
+                ? runtime.Bytes.ToArray() : template.ImmutableComponents[prefix + path].ToArray()));
         }
-        var receipt = new SharedGameplayMenuReceipt(1, InGameSettingsPackageApplicationService.ToDto(entry),
+        var receipt = new SharedGameplayMenuReceipt(1, ToDto(entry) with { PackageVersion = version },
             template.SettingsJournal.ToArray(), files.ToArray(), loaded.Targets[loaded.JournalPath.CanonicalKey].Exists, features);
         Dictionary<string, byte[]?> normalized;
         try { normalized = receipt.RemoveFrom(paths.ToDictionary(path => path, path => (byte[]?)loaded.Targets[new RelativeOutputPath(path).CanonicalKey].Bytes.ToArray())); }
@@ -69,16 +74,54 @@ internal sealed partial class SharedGameplayMenuApplicationService
         var rebuilt = GameplayBundleArchive.Read(rebuiltEntry.ArchiveBytes, GameplaySettingsFamily.SwordShield);
         foreach (var path in paths)
         {
+            if (path == runtime.Path.Value) continue; // Already verified against the exact build above.
             var current = loaded.Targets[new RelativeOutputPath(path).CanonicalKey];
             if (!ComponentMatches(path, rebuilt.ImmutableComponents[prefix + path].AsSpan(), current.Bytes.AsSpan()))
                 throw RecognitionFailure(current, "shared-installation-content-conflict");
         }
         loaded.Registrations.Add(runtime.Path.CanonicalKey);
-        var recognizedReceipt = receipt with { Package = InGameSettingsPackageApplicationService.ToDto(rebuiltEntry),
+        var recognizedReceipt = receipt with { Package = ToDto(rebuiltEntry) with { PackageVersion = version },
             Files = files.Select(file => file with { Before = normalized[file.Path],
                 After = loaded.Targets[new RelativeOutputPath(file.Path).CanonicalKey].Bytes.ToArray() }).ToArray() };
         return new(recognizedReceipt, normalized, resolution);
     }
+
+    // Full SHA-256 of the shipped Sword/Shield module after ConfigureSwShFeatures,
+    // in mask order. The marker and NSO checksums alone cannot identify a KM build.
+    // Two different builds shipped as 2.5.10. Registration preserves the installed build.
+    private static InGameSettingsPackageVersionDto RecognizePreviousRuntime(ReviewedTarget runtime) =>
+        runtime.State.Sha256 switch
+        {
+            // df87a2ab, masks 1 to 7
+            "68306a9b6afc3cfc33e7f602c617c51133f21fdb2ac2e06b783c6a2cb9dc4b10" or
+            "fedd7b173939bed1694bc17998d201209ed50f28ed276b4a5c2adf5bb96e58bc" or
+            "63a6dfbc1e0183ca6a7328f56f3648636f8ff12bf11c3d4767f2950a4c661897" or
+            "3f4d0651bd7bd2470a1c128a0d3a01659c4ba1936a22193e2897f529b932ef6b" or
+            "a67deda5a26a26f9c97ee10aa452e8ada628416225a62bf66d3f66578aa0405c" or
+            "cf75a70484d4dd2264d274c47d3f1c64b4a8cfa01224fc0e0a6f698fd1f6f765" or
+            "64b1ddb63fba11463f3c711789b9e17c5b702bfdf1cbe700dce38f0ec03d6de8" => new(2, 5, 10),
+            // 2b32c664, masks 1 to 7
+            "31fe7ee8a5820b2d4f599c43389c70f28f47a1a027e2cc0089eb2a60ce34c8f3" or
+            "7926286d427b45bb42f06e721e57921b7da24472ec847b8c4369245d50300fb9" or
+            "41ed6f63beca99b9f3f31208fcb85e9620c5b134017fe631b1e8395e2cd240c5" or
+            "39d6209f6a9ba3e36aadc9989979cf16f66f5e0f0b7d8878314c4911643771f5" or
+            "e905525f3d6461533e44f19b931bedbe4ed95454c9654753df03046a12c9184a" or
+            "edeebd7a9a20fe0214549c4c3e9e3f1f7be2de70891c86dd83e4d081b4ac4c92" or
+            "cfdaf71fd2ded8183a000f5114d0f7aa9a9bf148208eb5f8b03d133cc3aa9d51" => new(2, 5, 10),
+            // d15b84e7, masks 1 to 7
+            "36bc1049ad6b1e05221fd46c27438a64180b0c978b1b31ef8736ff2a8b64f223" or
+            "cdc2666dd2441e843b11bca48cd959290665658c59db15cecb126da32ffbd0fe" or
+            "4b7f2a26d5d521dccf0c4f982fb33c6a1833f9ff97a1be3007e39237d0611d62" or
+            "fd63a0651a4d5c5d5dca7dae1078e491a0d25b671a6fcc527abf8f80d7d43e74" or
+            "5adfa005c550cf0379676139fbe58060d8078abcb0e6eaa557cd4fc2ba311eca" or
+            "e1d31d32a92ba144b2cef73f64f6f1be97c035fd168b0429c0e373348aeb22ff" or
+            "3be8cf43e5bbac2c8739e4931be8aa52979b2560441bca0d86a8c40cb342e747" => new(2, 5, 9),
+            // 3288bc18, masks 1 to 3
+            "2cf4bbaf7f395ba1d151f4ed6e1f208c0a33c6739d3276281d4e6a2d190b320b" or
+            "66701ed3443a848fc3e813531b414b228a47f48d073148e8754ebb02b88139a5" or
+            "9a4e1fcdca671bb8bdb6332c8287a53b8cc686116e1123ce0584ac67267ab537" => new(2, 5, 8),
+            _ => throw RecognitionFailure(runtime, "shared-runtime-unrecognized")
+        };
 
     private static void RequireUnregistered(Loaded loaded, ReviewedTarget target)
     {

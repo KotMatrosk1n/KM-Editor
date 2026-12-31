@@ -181,10 +181,13 @@ extern "C" void km_swsh_options_ctor(uintptr_t view, uintptr_t parent,
     auto& count = Field<uint32_t>(view, CountOffset);
     if (count > StockCount) return;
     LoadDraft(view);
-    // Keep the row map stable until this view closes, even if storage becomes
-    // available later. Reopening Options can expose the newly usable toggle.
+    // No set to On and Yes hidden locks Battle Items off even with a saved Yes.
+    // Only change the visible rows. The installed feature still guards the Bag.
+    const auto yes = ChoiceState(20, 1);
+    const bool battle_items_locked_off = ChoiceState(20, 0) == 1 && (yes == 4 || yes == 6);
+    // Keep the row map stable until this view closes, even if storage becomes available later.
     Field<uint32_t>(view, VisibleFeaturesOffset) = km_swsh_installed_features()
-        & (km_swsh_settings_ready() ? 7U : 3U);
+        & (km_swsh_settings_ready() && !battle_items_locked_off ? 7U : 3U);
     auto* map = reinterpret_cast<uint32_t*>(view + MapOffset);
     for (uint32_t index = StockCount; index < TotalCount; ++index)
         if (RowVisible(view, index)) map[count++] = index;

@@ -78,6 +78,10 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
           <p>{t('gameOptions.help')}</p>
           <p>{t('gameOptions.saveHelp')}</p>
           {((workflow?.installedFeatures ?? 0) & 5) !== 0 ? <p>{t('gameOptions.nativeSaveHelp')}</p> : null}
+          {((workflow?.installedFeatures ?? 0) & 4) !== 0 ? <>
+            <p>{t('battleItems.instructions')}</p>
+            <p>{t('battleItems.optionsHelp')}</p>
+          </> : null}
           <p>{t('gameOptions.packageHelp')}</p>
         </ContextHelp>
         <button className="secondary-button compact-button" type="button" onClick={onRefresh}

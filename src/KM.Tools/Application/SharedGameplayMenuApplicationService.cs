@@ -335,8 +335,11 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
                     if (before.Length == 0) throw new InvalidDataException("A required shared output base file is missing.");
                 }
                 var previous = sourceReceipt?.Files.SingleOrDefault(file => file.Path == path);
+                // Upgrading a shared module need not recompress an identical executable.
+                var keepMain = !loaded.IsScarletViolet && previous is not null && path == "exefs/main"
+                    && current.Exists && ComponentMatches(path, component.Value.AsSpan(), current.Bytes.AsSpan());
                 generated.Add(new(path, previous?.Existed ?? current.Exists, before,
-                    registrationRequired ? current.Bytes.ToArray() : component.Value.ToArray()));
+                    registrationRequired || keepMain ? current.Bytes.ToArray() : component.Value.ToArray()));
             }
             if (loaded.IsScarletViolet && loaded.SvOutputMode != ChangePlanOutputModeDto.TrinityModManager
                 && (sourceReceipt is not null || svOutputMode is not null))
