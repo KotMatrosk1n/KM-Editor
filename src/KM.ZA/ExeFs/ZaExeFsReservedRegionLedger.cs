@@ -46,6 +46,8 @@ internal static class ZaExeFsReservedRegionLedger
         .. new KM.Formats.Executable.BattleEffectsPatch("ZA").ReservedWords.Select(at => new ZaExeFsReservedRegion(
             "Battle Effects", $"battle-effects-{at:X}", ExeFsMainPath, "main.text", at, 4,
             "Battle effects and move selections", "do-not-overwrite")),
+        new(OwnerFashionUnlock, "fashion-unlock-za-filter", ExeFsMainPath, "main.text",
+            0x02BB29FC, 28, "Wardrobe clothing type filter", "do-not-overwrite"),
         new(OwnerFashionUnlock, "fashion-unlock-za-ownership", ExeFsMainPath, "main.text",
             0x02BB2A44, 4, "Wardrobe clothing ownership check", "do-not-overwrite"),
         new(OwnerFashionUnlock, "fashion-unlock-za-menu", ExeFsMainPath, "main.text",

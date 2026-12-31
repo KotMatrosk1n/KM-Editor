@@ -38,7 +38,10 @@ public sealed record ZaFashionUnlockWorkflow(
     IReadOnlyList<ZaFashionUnlockReservedRegion> ReservedRegions,
     ZaFashionUnlockProvenance Provenance,
     ZaFashionUnlockWorkflowStats Stats,
-    IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    IReadOnlyList<ValidationDiagnostic> Diagnostics)
+{
+    public IReadOnlyList<string> UnlockedCategories { get; init; } = [];
+}
 
 public sealed record ZaFashionUnlockEditResult(
     ZaFashionUnlockWorkflow Workflow,

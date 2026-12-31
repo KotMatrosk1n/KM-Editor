@@ -1496,8 +1496,9 @@ public sealed class ZaWorkflowService
         return fashionUnlockWorkflowService.Load(projectWorkspaceService.Open(paths));
     }
 
-    public ZaFashionUnlockEditResult StageFashionUnlockInstall(ProjectPaths paths, EditSession? session)
-        => fashionUnlockEditSessionService.StageInstall(paths, session);
+    public ZaFashionUnlockEditResult StageFashionUnlockInstall(ProjectPaths paths, EditSession? session,
+        IReadOnlyList<string>? categories = null)
+        => fashionUnlockEditSessionService.StageInstall(paths, session, categories);
 
     public ZaFashionUnlockEditResult StageFashionUnlockUninstall(ProjectPaths paths, EditSession? session)
         => fashionUnlockEditSessionService.StageUninstall(paths, session);

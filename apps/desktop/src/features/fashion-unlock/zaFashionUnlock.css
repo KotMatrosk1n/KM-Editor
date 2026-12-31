@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.za-fashion-unlock .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.za-fashion-unlock .form-actions button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.za-fashion-unlock .form-actions [role="status"] {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.za-fashion-note, .za-fashion-choice > span {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: .875rem;
+}
+.za-fashion-clothing {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.za-fashion-choice, .za-fashion-choice label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.za-fashion-choice {
+  justify-content: space-between;
+  padding-block: 6px;
+}
+.za-fashion-choice label {
+  cursor: pointer;
+  color: var(--color-text);
+}
+.za-fashion-choice input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent);
+}
+.za-fashion-unlock .editor-section-status svg {
+  color: var(--color-accent);
+  flex-shrink: 0;
+}

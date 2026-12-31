@@ -2,10 +2,42 @@
 
 import { type EditSession } from '../../bridge/contracts';
 import {
+  zaFashionSelectionSchema,
+  type ZaFashionCategory,
   type FashionUnlockAction,
   type FashionUnlockWorkflow
 } from '../../bridge/fashionUnlockContracts';
 import { calculatePendingPayloadSha256 } from '../../utils/pendingPayloadHash';
+
+export const zaFashionCategoryLabels: Record<ZaFashionCategory, string> = {
+  tops: 'Tops',
+  bottoms: 'Bottoms',
+  allInOne: 'All-in-one outfits',
+  headwear: 'Headwear',
+  eyewear: 'Eyewear',
+  gloves: 'Gloves',
+  legwear: 'Legwear',
+  footwear: 'Footwear',
+  satchels: 'Satchels',
+  earrings: 'Earrings',
+  hairstyles: 'Hairstyles',
+  hairColor: 'Hair color',
+  colorBlocking: 'Color blocking',
+  balayage: 'Balayage',
+  eyebrowColor: 'Eyebrow color',
+  eyelashColor: 'Eyelash color',
+  contacts: 'Contacts'
+};
+
+export function formatFashionUnlockPendingValue(
+  payload: string | null | undefined,
+  translateLiteral: (literal: string) => string
+): string {
+  const selection = zaFashionSelectionSchema.safeParse(payload?.split(','));
+  return selection.success
+    ? selection.data.map(id => translateLiteral(zaFashionCategoryLabels[id])).join(', ')
+    : 'Unlock fashion ownership checks';
+}
 
 const fashionUnlockDomain = 'workflow.fashionUnlock';
 const fashionUnlockSourcePath = 'exefs/main';
@@ -46,9 +78,11 @@ export function getCanonicalFashionUnlockPendingAction(
   if (
     edit.domain !== fashionUnlockDomain ||
     edit.field !== definition.field ||
-    edit.newValue !== 'true' ||
+    !edit.newValue ||
+    (edit.newValue !== 'true' && !(workflow.editorFamily === 'za' && action === 'install' &&
+      zaFashionSelectionSchema.safeParse(edit.newValue.split(',')).success)) ||
     edit.summary !== definition.summary ||
-    !hasCanonicalSources(workflow, action, edit.sources)
+    !hasCanonicalSources(workflow, action, edit.sources, edit.newValue)
   ) {
     return null;
   }
@@ -71,10 +105,11 @@ function getPendingAction(recordId: string | null | undefined): FashionUnlockAct
 function hasCanonicalSources(
   workflow: FashionUnlockWorkflow,
   action: FashionUnlockAction,
-  sources: EditSession['pendingEdits'][number]['sources']
+  sources: EditSession['pendingEdits'][number]['sources'],
+  payload: string
 ) {
   const expectedSources = workflow.editorFamily === 'swsh' || workflow.editorFamily === 'za'
-    ? getVerifiedBaseSources(workflow, action)
+    ? getVerifiedBaseSources(workflow, action, payload)
     : getSvSources(workflow, action);
 
   return (
@@ -90,7 +125,8 @@ function hasCanonicalSources(
 
 function getVerifiedBaseSources(
   workflow: Extract<FashionUnlockWorkflow, { editorFamily: 'swsh' | 'za' }>,
-  action: FashionUnlockAction
+  action: FashionUnlockAction,
+  payload: string
 ) {
   if (
     workflow.provenance.sourceLayer !== 'base' &&
@@ -106,7 +142,7 @@ function getVerifiedBaseSources(
       : []),
     {
       layer: 'pending' as const,
-      relativePath: `pending/fashion-unlock/${action}/${calculatePendingPayloadSha256('true')}`
+      relativePath: `pending/fashion-unlock/${action}/${calculatePendingPayloadSha256(payload)}`
     }
   ];
 }
