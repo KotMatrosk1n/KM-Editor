@@ -14,7 +14,8 @@ struct Entry {
     uint8_t code[16];
     uint8_t listed;
     uint8_t unlockEvent;
-    uint8_t reserved[6];
+    uint8_t randomForm;
+    uint8_t reserved[5];
     uint64_t quest;
     uint8_t card[712];
 };
@@ -42,6 +43,8 @@ bool ValidCatalog() {
     for (size_t i = 0; i < Count(); ++i) {
         const auto& gift = Gift(i);
         auto id = Field<uint32_t>(reinterpret_cast<uintptr_t>(gift.card), 8);
+        if (gift.randomForm > 1 || (gift.randomForm && (gift.card[17] != 1 ||
+            Field<uint16_t>(reinterpret_cast<uintptr_t>(gift.card), 0x270) != 665))) return false;
         if (gift.unlockEvent > 3 || (gift.unlockEvent && (id == 2004 || id == 2002 || id == 2003)) ||
             !id || id >= 2048 || gift.card[16] != 1 || gift.card[17] < 1 || gift.card[17] > 6 ||
             gift.card[18] || gift.card[19] || (!gift.listed && !gift.code[0])) return false;
@@ -279,6 +282,25 @@ void DrawNotice(uintptr_t panel, const Name* key) {
     Native<void>(0xFDEE40, layout, &target, &output);
 }
 
+// Roll only after the game has accepted the original entry. Keep the catalog
+// and the menu copy immutable so cancellation or a failed grant can be retried.
+bool GrantSpewpa(uintptr_t manager, uintptr_t card) {
+    constexpr uint8_t patterns[] = {0, 1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18};
+    alignas(8) uint8_t reward[0x2F8];
+    km::MemoryCopy(reward, reinterpret_cast<const void*>(card), sizeof(reward));
+    uint64_t tick;
+    asm volatile("mrs %0, cntpct_el0" : "=r"(tick));
+    reward[0x272] = patterns[(tick ^ (tick >> 11) ^ (tick >> 23)) & 15];
+    uint16_t sum = 0xffff;
+    for (size_t i = 0; i < 712; ++i) {
+        if (i != 0x2C0 && i != 0x2C1) sum ^= uint16_t(reward[i]) << 8;
+        for (int bit = 0; bit < 8; ++bit)
+            sum = (sum << 1) ^ ((sum & 0x8000) ? 0x1021 : 0);
+    }
+    Field<uint16_t>(uintptr_t(reward), 0x2C0) = sum;
+    return Native<bool>(0x2DBFFE8, manager, uintptr_t(reward));
+}
+
 bool Grant(uintptr_t model, uint32_t index) {
     if (__atomic_test_and_set(&granting, __ATOMIC_ACQUIRE)) return false;
     struct Unlock { ~Unlock() { __atomic_clear(&granting, __ATOMIC_RELEASE); } } unlock;
@@ -295,7 +317,7 @@ bool Grant(uintptr_t model, uint32_t index) {
     for (size_t i = 0; i < Count(); i++) {
         if (km::MemoryCompare(Gift(i).card + 8, reinterpret_cast<const void*>(card + 8), 704)) continue;
         if (!Available(Gift(i)) || !Native<bool>(0x2DC02F0, manager, card) || CheckReward(model, card) != Status::Ready
-            || !Native<bool>(0x2DBFFE8, manager, card)) return false;
+            || !(Gift(i).randomForm ? GrantSpewpa(manager, card) : Native<bool>(0x2DBFFE8, manager, card))) return false;
         if (auto event = Gift(i).unlockEvent) {
             const auto flag = EventFlag(event);
             Native<bool>(0x9D0114, base + progress, &flag, 1u);
@@ -305,10 +327,48 @@ bool Grant(uintptr_t model, uint32_t index) {
     }
     return false;
 }
+// The gift parser fills four ribbon words, but the Z-A constructor does not
+// transfer them. Finish the new gift before it enters the party or a Box.
+// This factory is called only by the Mystery Gift Pokemon grant.
+void ApplyRibbons(uintptr_t pokemon, uintptr_t parameters) {
+    auto low = Field<uint64_t>(parameters, 0x70);
+    auto high = Field<uint64_t>(parameters, 0x78);
+    if (!(low | high)) return;
+    auto entity = Field<uintptr_t>(pokemon, 0x50);
+    auto editor = entity ? Field<uintptr_t>(entity, 0x70) : 0;
+    if (!editor) return;
+    const bool editing = Native<bool>(0xE47A14, editor);
+    if (!editing) Native<void>(0xE480E0, editor);
+    const auto record = Field<uintptr_t>(editor, 0x10);
+    if (record && !(Field<uint16_t>(record, 4) & 4)) {
+        // Block A has two sets of 64 flags separated by the memory counts.
+        const auto order = (Field<uint32_t>(record) >> 13) & 31;
+        const auto block = record + 8 + 0x50 * Field<uint8_t>(base + 0x3303AB0, order * 4);
+        for (unsigned i = 0; i < 8; ++i) {
+            Field<uint8_t>(block, 0x2C + i) |= uint8_t(low >> (8 * i));
+            Field<uint8_t>(block, 0x38 + i) |= uint8_t(high >> (8 * i));
+        }
+    }
+    if (!editing) Native<void>(0xE48250, editor);
+}
+
+// A nontrivial return object keeps the game's indirect result ABI. The
+// caller owns the reference created by the native smart pointer constructor.
+struct GiftPokemon {
+    uintptr_t value;
+    explicit GiftPokemon(uintptr_t raw) { Native<void>(0x826D90, this, raw); }
+    ~GiftPokemon() {}
+};
+GiftPokemon CreateGiftPokemon(uintptr_t allocator, uintptr_t parameters) {
+    auto pokemon = Native<uintptr_t>(0x2A56020, allocator, parameters);
+    if (pokemon && __atomic_load_n(&granting, __ATOMIC_ACQUIRE)) ApplyRibbons(pokemon, parameters);
+    return GiftPokemon(pokemon);
+}
+
 struct Jump { uint32_t load, branch; uintptr_t target; };
 void Install() {
-    const uintptr_t offsets[] = {0x2C6A5EC, 0x2C69F80, 0x2C660D8, 0x2C704D8, 0x2C6D32C, 0x2C66324, 0x2C6FC8C, 0x2C751A0};
-    const uintptr_t targets[] = {uintptr_t(Start), uintptr_t(LocalListActive), uintptr_t(List), uintptr_t(AfterKeyboard), uintptr_t(ConfirmLocal), uintptr_t(Grant), uintptr_t(Select), uintptr_t(DrawNotice)};
+    const uintptr_t offsets[] = {0x2C6A5EC, 0x2C69F80, 0x2C660D8, 0x2C704D8, 0x2C6D32C, 0x2C66324, 0x2C6FC8C, 0x2C751A0, 0x2A55BEC};
+    const uintptr_t targets[] = {uintptr_t(Start), uintptr_t(LocalListActive), uintptr_t(List), uintptr_t(AfterKeyboard), uintptr_t(ConfirmLocal), uintptr_t(Grant), uintptr_t(Select), uintptr_t(DrawNotice), uintptr_t(CreateGiftPokemon)};
     constexpr size_t count = sizeof(offsets) / sizeof(*offsets);
     Jump old[count], jumps[count];
     km::ExecutablePatch patches[count];
@@ -336,6 +396,10 @@ extern "C" void km_runtime_initialize() {
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2C65000), 0x10000) != 0xAC153C5E02D37801ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2C751A0), 0x54) != 0xD24751D7AC466EA8ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2DB7000), 0x10000) != 0x63C42297ADC3F38FULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0x2A5597C), 0x780) != 0xA6F88BA993E5E8FDULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0xE47A14), 0x9A0) != 0xD2516E502060FE79ULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0x3303AB0), 0x80) != 0x2410C17002EBB6E3ULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0x826D90), 0x70) != 0xE3684776C215A209ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2A54A00), 0x800) != 0x9678A3BC52D9D6C9ULL) return;
         Install();
         return;

@@ -15,7 +15,7 @@
 .za-gift-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  align-items: center;
+  align-items: end;
   gap: 12px;
 }
 .za-gift-grid > *, .za-gift-reward-row > * { min-width: 0; }
@@ -24,7 +24,22 @@
 .za-gift-grid .za-gift-switch { display: flex; align-items: center; gap: 8px; }
 .za-gift-reward-row > .za-gift-field { flex: 1 1 9rem; }
 .za-gift-reward-row > label { flex: 0 1 6rem; }
-.za-gift-body summary { cursor: pointer; margin-bottom: 10px; }
+.za-gift-body details {
+  min-width: 0;
+  border-top: 1px solid var(--color-border);
+  padding-top: 12px;
+}
+.za-gift-body summary { cursor: pointer; font-weight: 600; }
+.za-gift-body details[open] > summary, .za-gift-iv { margin-bottom: 12px; }
+.za-gift-body details > .za-gift-grid + .za-gift-grid { margin-top: 12px; }
+.za-gift-body .catalog-field { min-width: 0; display: grid; gap: 5px; }
+.za-gift-ribbons > .catalog-field { max-width: 28rem; }
+.za-gift-tags, .za-gift-iv { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.za-gift-tags:not(:empty) { margin-top: 10px; }
+.za-gift-tags > button { max-width: 100%; white-space: normal; }
+.za-gift-tags svg { flex-shrink: 0; }
+.za-gift-iv > .catalog-field { flex: 1 1 16rem; }
+.za-gift-iv > p { flex: 2 1 18rem; font-size: .875rem; }
 
 .za-gift-progress { align-content: start; }
 .za-gift-start {

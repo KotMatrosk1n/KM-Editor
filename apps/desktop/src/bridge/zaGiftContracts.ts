@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { EditSession } from './contracts';
 
 const variant = z.strictObject({
-  key: z.string(), card: z.string().length(952), original: z.string().length(952).nullable()
+  key: z.string(), card: z.string().length(952), original: z.string().length(952).nullable(), randomForm: z.literal(true).optional()
 });
 export const missionLimits = { main: 42, hyperspace: 14, side: 200, extra: 3 } as const;
 const mission = z.string().refine(value => {
@@ -35,9 +35,9 @@ export const zaGiftLibrarySchema = z.strictObject({
 const labels = z.record(z.string(), z.string());
 export const zaGiftChangeSchema = z.strictObject({ revision: z.string(), library: zaGiftLibrarySchema });
 export const zaGiftWorkflowSchema = zaGiftChangeSchema.extend({
-  receiverIssue: z.string().nullable(), eventIssues: z.array(z.string().nullable()).length(3),
+  receiverIssue: z.string().nullable(), receiverUpdateAvailable: z.boolean(), eventIssues: z.array(z.string().nullable()).length(3),
   choices: z.strictObject({ items: labels, moves: labels, species: labels, fashion: labels, titles: labels, natures: z.array(z.string()),
-    missions: labels, forms: z.record(z.string(), z.array(z.int())) })
+    missions: labels, ribbons: labels, locations: labels, forms: z.record(z.string(), z.array(z.int())) })
 });
 export type ZaGiftWorkflow = z.infer<typeof zaGiftWorkflowSchema>;
 export type ZaGiftChange = z.infer<typeof zaGiftChangeSchema>;

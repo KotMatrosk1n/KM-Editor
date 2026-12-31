@@ -9,7 +9,8 @@ using static System.Buffers.Binary.BinaryPrimitives;
 
 namespace KM.ZA.MysteryGifts;
 
-public sealed record ZaGiftVariant(Guid Key, byte[] Card, byte[]? Original = null);
+public sealed record ZaGiftVariant(Guid Key, byte[] Card, byte[]? Original = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RandomForm = false);
 public sealed record ZaLocalGift(string Key, int Claim, string Name, bool Enabled, bool Listed, string Code,
     int Selected, ZaGiftVariant[] Variants,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AfterMission = null,
@@ -23,9 +24,9 @@ public sealed record ZaGiftLibrary(int Version, int[] Access, Dictionary<string,
 
 public sealed record ZaGiftChoices(Dictionary<int, string> Items, Dictionary<int, string> Moves,
     Dictionary<int, string> Species, Dictionary<int, int[]> Forms, Dictionary<uint, string> Fashion, Dictionary<int, string> Titles, IReadOnlyList<string> Natures,
-    Dictionary<string, string> Missions);
+    Dictionary<string, string> Missions, Dictionary<int, string> Ribbons, Dictionary<int, string> Locations);
 public sealed record ZaMysteryGiftWorkflow(string Revision, bool CanEdit, ZaGiftLibrary Library, ZaGiftChoices Choices,
-    string? ReceiverIssue, string?[] EventIssues, IReadOnlyList<ValidationDiagnostic> Diagnostics);
+    string? ReceiverIssue, string?[] EventIssues, IReadOnlyList<ValidationDiagnostic> Diagnostics, bool ReceiverUpdateAvailable = false);
 
 internal static class ZaGiftCards
 {
@@ -80,9 +81,43 @@ internal static class ZaGiftCards
     }
 
     private static void Sign(byte[] card) => WriteUInt16LittleEndian(card.AsSpan(0x2C0), Checksum(card));
-    internal static byte[] Resolve(ZaLocalGift gift)
+    // A named OT needs a language even when the nickname is empty. The game also
+    // uses it for the species name. Keep intentional cross-language overrides.
+    private static bool RepairLanguages(byte[] card)
+    {
+        if (card[17] != 1) return false;
+        bool changed = false;
+        ReadOnlySpan<byte> languages = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11];
+        for (int i = 0; i < languages.Length; ++i)
+        {
+            int at = 0x140 + i * 28;
+            if (ReadUInt16LittleEndian(card.AsSpan(at)) == 0 || card[at + 26] != 0) continue;
+            card[at + 26] = languages[i];
+            changed = true;
+        }
+        return changed;
+    }
+
+    internal static ZaGiftLibrary RepairNames(ZaGiftLibrary library)
+    {
+        ZaGiftVariant Repair(ZaGiftVariant variant)
+        {
+            var card = variant.Card.ToArray();
+            if (!RepairLanguages(card)) return variant;
+            Sign(card);
+            return variant with { Card = card };
+        }
+        return library with
+        {
+            Gifts = library.Gifts.Select(g => KnownImports.Contains(g.Claim) ? g :
+                g with { Variants = g.Variants.Select(Repair).ToArray() }).ToArray(),
+        };
+    }
+
+    internal static byte[] Resolve(ZaLocalGift gift, bool repairNames)
     {
         var bytes = gift.Variants[gift.Selected].Card.ToArray();
+        if (repairNames) RepairLanguages(bytes);
         WriteInt32LittleEndian(bytes.AsSpan(8), gift.Claim);
         bytes[16] = 1;
         bytes[18] = bytes[19] = bytes[20] = 0;
@@ -158,6 +193,10 @@ internal static class ZaGiftCards
                 if (variant is null || variant.Key == Guid.Empty || !variants.Add(variant.Key) || variants.Count > 384
                     || !Valid(variant.Card) || variant.Original is { } original && !Valid(original)) throw Invalid();
                 var card = variant.Card;
+                if (variant.RandomForm && (preset || card[17] != 1 || ReadUInt16LittleEndian(card.AsSpan(0x270)) != 665 ||
+                    imported && (variant != gift.Variants[gift.Selected] || !HasSpewpaSet(gift))))
+                    throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-REWARD-INVALID",
+                        "Choose a custom Spewpa or import all 16 matching Spewpa patterns to use random form.", "customGift");
                 if (preset)
                 {
                     if (!card.AsSpan().SequenceEqual(Event(gift.Claim))) throw Invalid();
@@ -178,6 +217,18 @@ internal static class ZaGiftCards
         if (library.Gifts.Any(g => g.Claim == 2002 && g.StartAfterMission == "extra:2")
             && library.Gifts.Any(g => g.Claim == 2003 && g.StartAfterMission == "extra:1"))
             throw new InvalidDataException("The Diancie and Mewtwo missions cannot require each other.");
+    }
+
+    private static bool HasSpewpaSet(ZaLocalGift gift)
+    {
+        if (gift.Claim != 1615 || gift.Variants.Length != 16) return false;
+        HashSet<byte> patterns = [0, 1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+        var selected = gift.Variants[gift.Selected].Card;
+        // Imported variants must be identical except for the form and its checksum.
+        return gift.Variants.All(v => v?.Card is { Length: Size } card && patterns.Remove(card[0x272])
+            && card.AsSpan(0, 0x272).SequenceEqual(selected.AsSpan(0, 0x272))
+            && card.AsSpan(0x273, 0x2C0 - 0x273).SequenceEqual(selected.AsSpan(0x273, 0x2C0 - 0x273))
+            && card.AsSpan(0x2C2).SequenceEqual(selected.AsSpan(0x2C2)));
     }
 
     private static bool Valid(byte[]? card) => card is { Length: Size } && card[17] is >= 1 and <= 6

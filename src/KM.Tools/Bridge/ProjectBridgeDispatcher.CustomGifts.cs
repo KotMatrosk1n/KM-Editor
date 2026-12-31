@@ -25,7 +25,7 @@ public sealed partial class ProjectBridgeDispatcher
         var workflow = zaWorkflowService.LoadMysteryGifts(paths);
         return new(workflow.CanEdit, "za", false, null, [],
             workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(),
-            JsonSerializer.SerializeToElement(new { workflow.Revision, workflow.Library, workflow.Choices, workflow.ReceiverIssue, workflow.EventIssues },
+            JsonSerializer.SerializeToElement(new { workflow.Revision, workflow.Library, workflow.Choices, workflow.ReceiverIssue, workflow.ReceiverUpdateAvailable, workflow.EventIssues },
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 
