@@ -158,10 +158,24 @@ export function deliveryInvalid(gift: ZaGift, all: ZaGift[]) {
     !!gift.code && (!/^[A-HJ-NP-Z0-9]{5,16}$/.test(gift.code) || all.some(g => g !== gift && g.code === gift.code));
 }
 
+// A complete imported set can roll between its original cards without changing any card data.
+export function hasSpewpaSet(gift: ZaGift) {
+  if (gift.claim !== 1615 || gift.variants.length !== 16) return false;
+  const patterns = new Set([0, 1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  const first = decodeCard(gift.variants[0].card);
+  return first.getUint8(17) === 1 && first.getUint16(0x270, true) === 665 && gift.variants.every(v => {
+    const card = new Uint8Array(decodeCard(v.card).buffer);
+    return patterns.delete(card[0x272]) && card.every((value, i) =>
+      i === 0x272 || i === 0x2c0 || i === 0x2c1 || first.getUint8(i) === value);
+  });
+}
+
 export function invalidReward(gift: ZaGift) {
   return gift.variants.some(variant => {
     const view = decodeCard(variant.card);
     const type = view.getUint8(17);
+    if (variant.randomForm && (type !== 1 || view.getUint16(0x270, true) !== 665 ||
+      (gift.key.startsWith('import-') && (variant !== gift.variants[gift.selected] || !hasSpewpaSet(gift))))) return true;
     if (type === 1) {
       let total = 0;
       for (let i = 0; i < 6; i++) total += view.getUint8(0x2a1 + i);
@@ -189,6 +203,38 @@ export function readName(card: DataView, at: number) {
   return result;
 }
 
+const languages = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11];
+
+function setTrainerLanguage(card: DataView, slot: number) {
+  const at = 0x140 + slot * 28;
+  if (!card.getUint16(at, true) || card.getUint8(at + 26)) return false;
+  card.setUint8(at + 26, languages[slot]);
+  return true;
+}
+
+// Run only on validated drafts. Keep original files and locked imports byte-for-byte.
+export function repairGiftNames(library: ZaGiftLibrary) {
+  let changed = false;
+  const gifts = library.gifts.map(gift => {
+    if (gift.key.startsWith('import-')) return gift;
+    const variants = gift.variants.map(variant => {
+      const card = decodeCard(variant.card);
+      if (card.getUint8(17) !== 1) return variant;
+      let repaired = false;
+      for (let i = 0; i < languages.length; ++i) if (setTrainerLanguage(card, i)) repaired = true;
+      if (!repaired) return variant;
+      changed = true;
+      return { ...variant, card: encodeCard(card) };
+    });
+    return { ...gift, variants };
+  });
+  return changed ? { ...library, gifts } : library;
+}
+
 export function writeName(card: DataView, at: number, text: string) {
   for (let i = 0; i <= 12; i++) card.setUint16(at + i * 2, i < 12 ? text.charCodeAt(i) || 0 : 0, true);
+  if (at >= 0x140) {
+    if (text) setTrainerLanguage(card, (at - 0x140) / 28);
+    else card.setUint8(at + 26, 0);
+  }
 }

@@ -52,7 +52,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         try { return Read(workspace.Open(paths)).Workflow; }
         catch (Exception ex) when (Expected(ex))
         {
-            return new("", false, ZaGiftCards.Empty(), new([], [], [], [], [], [], [], []), null, new string?[3], [Error(ex, SourceUnavailable)]);
+            return new("", false, ZaGiftCards.Empty(), new([], [], [], [], [], [], [], [], [], []), null, new string?[3], [Error(ex, SourceUnavailable)]);
         }
     }
 
@@ -69,8 +69,10 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         static Dictionary<int, string> Options(int count, Func<int, string> label) =>
             Enumerable.Range(1, Math.Max(0, count - 1)).ToDictionary(i => i, label)
                 .Where(x => !string.IsNullOrWhiteSpace(x.Value) && !x.Value.Contains("???")).ToDictionary();
+        var details = ZaTextLabelLookup.GiftDetails(project, files, diagnostics);
         return new(Options(names.ItemNameCount, names.Item), Options(names.MoveNameCount, names.Move), species, forms, fashion,
-            ZaTextLabelLookup.GiftTitles(project, files, diagnostics), ZaNatureLabels.NamesWithStatEffects, ZaGiftProgress.Titles(names));
+            ZaTextLabelLookup.GiftTitles(project, files, diagnostics), ZaNatureLabels.NamesWithStatEffects, ZaGiftProgress.Titles(names),
+            details.Ribbons, details.Locations);
     }
 
     private Source Read(OpenedProject project)
@@ -117,11 +119,12 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         }
         byte[]? module = null, metadata = null, required = null;
         string? issue = null;
+        bool updateAvailable = false;
         var library = ZaGiftCards.Empty();
         try
         {
             module = Output(ZaGiftReceiver.Slot);
-            if (module != null) library = ZaGiftReceiver.Read(module);
+            if (module != null) library = ZaGiftReceiver.Read(module, out updateAvailable);
             metadata = Output(ZaGiftReceiver.Metadata);
             required = ZaGiftReceiver.Check(project, metadata, module != null);
         }
@@ -136,7 +139,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         }).ToArray();
         var workflow = new ZaMysteryGiftWorkflow(Convert.ToHexString(revision.GetHashAndReset()),
             CreateSummary(project).Availability == ZaWorkflowAvailability.Available,
-            library with { Access = access, Gifts = gifts }, Choices(project), issue, eventIssues, []);
+            library with { Access = access, Gifts = gifts }, Choices(project), issue, eventIssues, [], updateAvailable);
         return new(workflow, tables.ToArray(), module, metadata, required);
     }
 
@@ -228,8 +231,10 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             }
 
             failure = InvalidLibrary;
-            var module = ZaGiftReceiver.Write(library);
-            if (!module.AsSpan().SequenceEqual(ZaGiftReceiver.Write(previous)))
+            // Keep story-only edits in RomFS. An unchanged library can explicitly upgrade delivery.
+            bool deliveryChanged = !ZaGiftReceiver.Write(library).AsSpan().SequenceEqual(ZaGiftReceiver.Write(previous));
+            bool updateReceiver = source.Workflow.ReceiverUpdateAvailable && writes.Count + deletes.Count == 0;
+            if (updateReceiver || deliveryChanged)
             {
                 string Kind() => ZaGiftCards.ChangedKind(previous, library);
                 if (source.Workflow.ReceiverIssue is { } issue)
@@ -237,7 +242,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
                 if (mode == ZaOutputMode.ZaRecomp)
                     throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-OUTPUT-UNSUPPORTED",
                         "ZA Recomp supports event access only. Choose another output for local gifts.", Kind());
-                mutations.Add(new(ZaGiftReceiver.Slot, module));
+                mutations.Add(new(ZaGiftReceiver.Slot, ZaGiftReceiver.Write(ZaGiftCards.RepairNames(library))));
                 if (library.Gifts.Any(x => x.Enabled))
                 {
                     if (source.Metadata == null) mutations.Add(new(ZaGiftReceiver.Metadata, source.Required));

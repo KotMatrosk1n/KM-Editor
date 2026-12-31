@@ -13,8 +13,8 @@ import { WorkflowPanelOutputSections } from '../../components/workflowPanels';
 import { useLocalization } from '../../localization';
 import type { CustomGiftSection } from './CustomGiftSection';
 import {
-  appendGift, decodeCard, deliveryInvalid, encodeCard, eventIds, exportLibrary, freeClaims, importLibrary, invalidReward,
-  newCard, readName, removeGift, retiredClaims, rewardKinds, type RewardKind
+  appendGift, decodeCard, deliveryInvalid, encodeCard, eventIds, exportLibrary, freeClaims, hasSpewpaSet, importLibrary, invalidReward,
+  newCard, readName, removeGift, repairGiftNames, retiredClaims, rewardKinds, type RewardKind
 } from './zaCards';
 import { rewardSummary, ZaGiftReward } from './ZaGiftReward';
 import './ZaMysteryGiftSection.css';
@@ -45,6 +45,14 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
   const file = useRef<HTMLInputElement>(null);
   const baseline = pending ?? data.library;
   const library = draft ?? baseline;
+  const repaired = useMemo(() => {
+    const fixed = repairGiftNames(library);
+    if (fixed === library || library === data.library) return fixed;
+    // Leaving delivery untouched must keep a story-only edit usable in RomFS-only projects.
+    const deliveryData = (value: ZaGiftLibrary) => JSON.stringify(value, (key, item) =>
+      key === 'access' || key === 'startAfterMission' ? undefined : item);
+    return deliveryData(library) === deliveryData(data.library) ? library : fixed;
+  }, [library, data.library]);
   const available = useMemo(() => freeClaims(library), [library.reservations]);
   const idOptions = useMemo(() => available.map(value => ({ value, label: String(value) })), [available]);
   const nextId = requested && available.includes(requested) ? requested : available[0];
@@ -55,8 +63,11 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
   const reward = card.getUint8(17);
   const event = eventIds.indexOf(selected.claim);
   const imported = selected.key.startsWith('import-');
+  const rollVariants = useMemo(() => imported && hasSpewpaSet(selected), [imported, selected]);
   const editable = isEditing && !reading && !isLoading && !isStaging && !!workflow?.canEdit;
   const delivery = editable && !data.receiverIssue;
+  const updateDelivery = delivery && !pending && data.receiverUpdateAvailable;
+  const needsRepair = delivery && repaired !== library;
   const invalid = library.gifts.find(g => deliveryInvalid(g, library.gifts));
   const badReward = useMemo(() => library.gifts.find(invalidReward), [library]);
   const eventIssue = data.eventIssues[event];
@@ -119,8 +130,9 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
       {value && <strong>{requirements[kind as keyof typeof missionLimits]} {number} · {choices.missions[value]}</strong>}
     </>;
   }
-  function changeCard(value: string) {
-    change({ variants: selected.variants.map(v => v === variant ? { ...v, card: value } : v) });
+  function changeCard(value: string, randomForm = !!variant.randomForm) {
+    change({ variants: selected.variants.map(v => v === variant
+      ? { ...v, card: value, randomForm: randomForm ? true : undefined } : v) });
   }
   function add(copy: boolean) {
     try {
@@ -129,6 +141,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
       const result = appendGift(library, name, input, false, nextId);
       if (copy) {
         const duplicate = result.library.gifts.find(g => g.key === result.selection)!;
+        if (variant.randomForm) duplicate.variants[0].randomForm = true;
         duplicate.afterMission = selected.afterMission;
         duplicate.unlockEvent = selected.unlockEvent;
       }
@@ -158,7 +171,7 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
     finally { setReading(false); }
   }
   async function stage() {
-    if (await onStage({ revision: data.revision, library })) { setDraft(null); setError(''); }
+    if (await onStage({ revision: data.revision, library: delivery ? repaired : library })) { setDraft(null); setError(''); }
   }
 
   return <FocusedEditorWorkspace>
@@ -172,11 +185,11 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
         <EditorSessionBar canEdit={!!workflow?.canEdit} isEditing={isEditing} isStarting={isEditStarting}
           label={title} onStart={onStartEditSession} readOnlyReason={t('zaGifts.readOnly')} />
         {isEditing && <EditorSessionBarActions>
-          <button className="primary-button" type="button" disabled={!editable || !dirty || !!invalid || !!badReward} onClick={() => void stage()}>
+          <button className="primary-button" type="button" disabled={!editable || (!dirty && !needsRepair && !updateDelivery) || !!invalid || !!badReward} onClick={() => void stage()}>
             <Save size={16} />{tr(isStaging ? 'Staging' : 'Stage')}</button>
           <button className="danger-button" type="button" disabled={isStaging || reading} onClick={() => onCancelEditSession(() => { setDraft(null); setError(''); })}>
             <X size={16} />{tr('Cancel')}</button>
-          <span className="draft-action-summary">{t(dirty ? 'customGifts.draft' : pending ? 'customGifts.staged' : 'customGifts.clean')}</span>
+          <span className="draft-action-summary">{t(needsRepair ? 'zaGifts.repairNames' : updateDelivery && !dirty ? 'zaGifts.updateDelivery' : dirty ? 'customGifts.draft' : pending ? 'customGifts.staged' : 'customGifts.clean')}</span>
         </EditorSessionBarActions>}
       </>} browserControls={<>
         <div className="za-gift-tools">
@@ -260,12 +273,17 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
                   options={[...new Set([...titleOptions, card.getUint8(21)])].map(value => ({ value, label: displayTitle(value) }))}
                   onChange={choiceValue => { card.setUint8(21, +choiceValue); changeCard(encodeCard(card)); }} />
                 {selected.variants.length > 1 && <CatalogOptionInput site="za-gift-variant" label={t('zaGifts.variant')} showLabel
-                  value={selected.selected} disabled={!delivery}
-                  options={selected.variants.map((v, value) => ({ value, label: (value + 1) + ' · ' + tr('Form') + ' ' + decodeCard(v.card).getUint8(0x272) }))}
-                  onChange={choiceValue => change({ selected: +choiceValue })} />}
+                  value={rollVariants && variant.randomForm ? 'random' : selected.selected} disabled={!delivery}
+                  options={[...(rollVariants ? [{ value: 'random', label: tr('Random') }] : []),
+                    ...selected.variants.map((v, value) => ({ value, label: (value + 1) + ' · ' + tr('Form') + ' ' + decodeCard(v.card).getUint8(0x272) }))]}
+                  onChange={value => {
+                    if (value === 'random') changeCard(variant.card, true);
+                    else change({ selected: +value, variants: rollVariants
+                      ? selected.variants.map(v => ({ ...v, randomForm: undefined })) : selected.variants });
+                  }} />}
               </div>
               {imported && <p>{t('zaGifts.copy')}</p>}
-              <ZaGiftReward card={card} choices={choices} disabled={!delivery || imported} onChange={changeCard} />
+              <ZaGiftReward card={card} randomForm={variant.randomForm} choices={choices} disabled={!delivery || imported} onChange={changeCard} />
             </>}
           </div>
         </EditorWorkspaceSection>

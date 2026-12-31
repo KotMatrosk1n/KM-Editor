@@ -403,6 +403,28 @@ internal sealed class ZaTextLabelLookup
         return (-1, "Trainer");
     }
 
+    internal static (Dictionary<int, string> Ribbons, Dictionary<int, string> Locations) GiftDetails(
+        OpenedProject project, ZaWorkflowFileSource files, ICollection<ValidationDiagnostic> diagnostics)
+    {
+        var language = ZaGameTextLanguage.Resolve(project.Paths);
+        Dictionary<int, string> Labels(string table, int start, int count) =>
+            LoadIndexedTableWithFallback(project, files, language,
+                lang => $"ik_message/dat/{lang}/common/{table}.dat", table, diagnostics)
+            .Take(count).Select((label, index) => (Id: start + index, Label: label))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Label) && !x.Label.StartsWith("[~", StringComparison.Ordinal))
+            .ToDictionary(x => x.Id, x => x.Label);
+
+        // Local place names use direct indices. The three special tables start at one.
+        var locations = Labels("place_name", 0, 284);
+        foreach (var id in locations.Keys.Where(id => id == 0 || id is > 235 and < 273).ToArray())
+            locations.Remove(id);
+        foreach (var pair in Labels("place_name_spe", 30001, 35)
+            .Concat(Labels("place_name_out", 40001, 70)).Concat(Labels("place_name_per", 60001, 5)))
+            locations.Add(pair.Key, pair.Value);
+        // Name 110 is a placeholder, followed by descriptions rather than names.
+        return (Labels("ribbon", 0, 110), locations);
+    }
+
     internal static Dictionary<int, string> GiftTitles(OpenedProject project, ZaWorkflowFileSource files,
         ICollection<ValidationDiagnostic> diagnostics)
     {

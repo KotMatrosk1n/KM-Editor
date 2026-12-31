@@ -19,6 +19,9 @@ internal static class ZaGiftReceiver
     private const int Capacity = 262144;
     private const int EntrySize = 744;
     private const int LegacyEntrySize = 736;
+    private const string PreviousBuild = "FB367310755E55D8812EC0C031DAB561623D4F8F000000000000000000000000";
+    private const int PreviousTemplateSize = 12510;
+    private const string PreviousTemplateHash = "7E8D2EAA80F529DF1D3F5406D1E5CECF75FDB1AA7B72C6933644D9F9ABD4D40F";
     private const string LegacyBuild = "B058A0BC68B3FDC627DE2676F66A295777073D36000000000000000000000000";
     private const int LegacyTemplateSize = 11812;
     private const string LegacyTemplateHash = "F65737B75DA3366D2641927B6E1CC32FEFB1AB56CDED65F31EB64F63BC630768";
@@ -49,9 +52,9 @@ internal static class ZaGiftReceiver
         return hash;
     }
 
-    public static byte[]? Write(ZaGiftLibrary library) => Write(library, Template.Value, Offset, false);
+    public static byte[]? Write(ZaGiftLibrary library) => Write(library, Template.Value, Offset, legacy: false, repairNames: true);
 
-    private static byte[]? Write(ZaGiftLibrary library, NsoFile template, int offset, bool legacy)
+    private static byte[]? Write(ZaGiftLibrary library, NsoFile template, int offset, bool legacy, bool repairNames)
     {
         // Event access is encoded by RomFS alone, even for a project without ExeFS.
         var project = library with
@@ -86,25 +89,27 @@ internal static class ZaGiftReceiver
             if (!legacy)
             {
                 entry[17] = (byte)(Array.IndexOf(ZaGiftCards.Events, enabled[i].UnlockEvent) + 1);
+                entry[18] = enabled[i].Variants[enabled[i].Selected].RandomForm ? (byte)1 : (byte)0;
                 if (enabled[i].AfterMission is { } mission)
                     BinaryPrimitives.WriteUInt64LittleEndian(entry[24..], ZaGiftProgress.Missions[mission].Work);
             }
-            ZaGiftCards.Resolve(enabled[i]).CopyTo(entry[(size - 712)..]);
+            ZaGiftCards.Resolve(enabled[i], repairNames).CopyTo(entry[(size - 712)..]);
         }
         compressed.ToArray().CopyTo(payload[start..]);
         BinaryPrimitives.WriteUInt64LittleEndian(payload[16..], Digest(payload));
         return template.Write(dataDecompressedData: data);
     }
 
-    public static ZaGiftLibrary Read(byte[] bytes)
+    public static ZaGiftLibrary Read(byte[] bytes, out bool updateAvailable)
     {
         if (bytes.Length is > 1024 * 1024 or < 96) throw Occupied();
         var build = bytes.AsSpan(0x40, 32);
         var legacy = Convert.ToHexString(build) == LegacyBuild;
-        if (!legacy && !build.SequenceEqual(Template.Value.BuildId)) throw Occupied();
+        bool previous = Convert.ToHexString(build) == PreviousBuild;
+        if (!legacy && !previous && !build.SequenceEqual(Template.Value.BuildId)) throw Occupied();
         var module = NsoFile.Parse(bytes);
         var data = module.Data.DecompressedData;
-        int offset = legacy ? 0 : Offset;
+        int offset = legacy || previous ? 0 : Offset;
         if (offset + Capacity > data.Length) throw Occupied();
         var payload = data.AsSpan(offset, Capacity);
         int count = BinaryPrimitives.ReadInt32LittleEndian(payload[8..]);
@@ -116,23 +121,27 @@ internal static class ZaGiftReceiver
         if (!BrotliDecoder.TryDecompress(payload.Slice(start, length), json, out var written)) throw Occupied();
         var library = ZaGiftCards.Parse(Encoding.UTF8.GetString(json, 0, written));
         var template = Template.Value;
-        if (legacy)
+        if (legacy || previous)
         {
             // Reconstruct the previous clean receiver and authenticate the entire template
             // before checking the exact catalog bytes. Never trust an arbitrary subsdk8.
-            if (library.Gifts.Any(g => g.AfterMission != null || g.UnlockEvent != 0)) throw Occupied();
+            if (library.Gifts.Any(g => g.Variants.Any(v => v.RandomForm))) throw Occupied();
+            if (legacy && library.Gifts.Any(g => g.AfterMission != null || g.UnlockEvent != 0)) throw Occupied();
             var clean = data.ToArray();
             clean.AsSpan(0, Capacity).Clear();
             "KMZAGF00"u8.CopyTo(clean);
             var original = module.Write(dataDecompressedData: clean);
             // Rewriting a populated module can append alignment padding. Use the exact
             // original length, then compare the entire regenerated export below.
-            if (original.Length < LegacyTemplateSize ||
-                Convert.ToHexString(SHA256.HashData(original.AsSpan(0, LegacyTemplateSize))) != LegacyTemplateHash)
+            int size = legacy ? LegacyTemplateSize : PreviousTemplateSize;
+            string hash = legacy ? LegacyTemplateHash : PreviousTemplateHash;
+            if (original.Length < size ||
+                Convert.ToHexString(SHA256.HashData(original.AsSpan(0, size))) != hash)
                 throw Occupied();
-            template = NsoFile.Parse(original[..LegacyTemplateSize]);
+            template = NsoFile.Parse(original[..size]);
         }
-        if (!bytes.AsSpan().SequenceEqual(Write(library, template, offset, legacy))) throw Occupied();
+        if (!bytes.AsSpan().SequenceEqual(Write(library, template, offset, legacy, repairNames: !legacy && !previous))) throw Occupied();
+        updateAvailable = (legacy || previous) && library.Gifts.Any(g => g.Enabled && g.Variants[g.Selected].Card[17] == 1);
         return library;
     }
 

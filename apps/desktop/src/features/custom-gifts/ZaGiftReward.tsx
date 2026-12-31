@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { X } from 'lucide-react';
 import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { NumberDraftInput } from '../../components/NumberDraftInput';
 import { useMemo, useState } from 'react';
@@ -33,8 +34,8 @@ export function rewardSummary(card: DataView, choices: Choices) {
   }
 }
 
-export function ZaGiftReward({ card, choices, disabled, onChange }: {
-  card: DataView; choices: Choices; disabled: boolean; onChange: (card: string) => void;
+export function ZaGiftReward({ card, choices, disabled, onChange, randomForm = false }: {
+  card: DataView; choices: Choices; disabled: boolean; randomForm?: boolean; onChange: (card: string, randomForm?: boolean) => void;
 }) {
   const { t, translateLiteral: tr } = useLocalization();
   const kind = card.getUint8(17);
@@ -45,13 +46,14 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
   const labels = useMemo(() => ({
     items: options(choices.items), species: options(choices.species), moves: options(choices.moves),
     outfits: kind === 4 ? options(choices.fashion) : [],
+    locations: options(choices.locations), ribbons: options(choices.ribbons),
     balls: options(choices.items).filter(x => +x.value <= 26)
   }), [choices, kind]);
   const word = (offset: number) => card.getUint16(offset, true);
-  const update = (action: (next: DataView) => void) => {
+  const update = (action: (next: DataView) => void, rollForm = randomForm) => {
     const next = new DataView(card.buffer.slice(0));
     action(next);
-    onChange(encodeCard(next));
+    onChange(encodeCard(next), rollForm && next.getUint16(0x270, true) === 665);
   };
   const picker = (name: string, list: keyof typeof labels, at: number, required = false) => {
     const outfit = list === 'outfits';
@@ -64,7 +66,7 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
           const id = raw ? Number(raw) : empty;
           if (outfit) next.setUint32(at, id, true);
           else next.setUint16(at, id, true);
-          if (list === 'species') next.setUint8(0x272, choices.forms[id]?.[0] ?? 0);
+          if (list === 'species' && id !== value) next.setUint8(0x272, choices.forms[id]?.[0] ?? 0);
           if (kind === 2) next.setUint16(at + 2, id ? word(at + 2) || 1 : 0, true);
         })} />
     </div>;
@@ -99,10 +101,22 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
     </div>)}
   </div>;
   if (kind !== 1) return null;
+  const species = word(0x270);
+  const ribbons = Array.from(new Uint8Array(card.buffer, 0x27a, 32)).filter(n => n !== 255);
+  function setRibbons(ids: number[]) {
+    update(next => new Uint8Array(next.buffer, 0x27a, 32).fill(255).set(ids));
+  }
+  const marker = rows.map(i => card.getUint8(0x29a + i)).find(v => v >= 252 && v <= 254);
+  const randomSize = word(0x2ac) === 256;
   return <>
     <div className="za-gift-grid">
       {picker(tr('Pokemon'), 'species', 0x270, true)}
-      {select(tr('Form'), 0x272, choices.forms[word(0x270)] ?? [0])}
+      <CatalogOptionInput site="za-gift-form" label={tr('Form')} showLabel disabled={disabled}
+        options={[...(species === 665 ? [{ value: 'random', label: tr('Random') }] : []),
+          ...(choices.forms[species] ?? [0]).map(value => ({ value, label: String(value) }))]}
+        value={randomForm ? 'random' : card.getUint8(0x272)}
+        onChange={value => value === 'random' ? onChange(encodeCard(card), true)
+          : update(next => next.setUint8(0x272, +value), false)} />
       {number(tr('Level'), 0x274, 1, 100)}
       {picker(tr('Ball'), 'balls', 0x25c, true)}
       {picker(tr('Held item'), 'items', 0x25e)}
@@ -112,10 +126,32 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
         ['1', '2', tr('Hidden'), '1 / 2', '1 / 2 / ' + tr('Hidden')])}
       {select(tr('Shiny'), 0x278, [0, 1, 2, 3], [tr('Never'), tr('Random'), tr('Always') + ' ★', tr('Always') + ' ◇', tr('Fixed')])}
       {select(tr('Alpha'), 0x2ae, [0, 1], [tr('No'), tr('Yes')])}
-      {number(tr('Scale'), 0x2ac, 0, 256)}
+      <CatalogOptionInput site="za-gift-scale" label={tr('Scale')} showLabel disabled={disabled}
+        value={randomSize ? 'random' : 'fixed'}
+        options={[{ value: 'fixed', label: tr('Fixed') }, { value: 'random', label: tr('Random') }]}
+        onChange={value => update(next => next.setUint16(0x2ac, value === 'random' ? 256 : randomSize ? 128 : word(0x2ac), true))} />
+      {!randomSize && <label>{t('zaGifts.fixedScale')}<NumberDraftInput integer min={0} max={255} disabled={disabled}
+        value={word(0x2ac)} onChange={value => update(next => next.setUint16(0x2ac, value, true))} /></label>}
+    </div>
+    {randomForm && <p className="za-gift-gate">{t('zaGifts.rollHelp')}</p>}
+    <div className="za-gift-grid">
+      {picker(t('zaGifts.location'), 'locations', 0x25a, true)}
       {number(tr('Met level'), 0x279, 1, 100)}
     </div>
     <div className="za-gift-grid">{[0, 1, 2, 3].map(i => <div key={i}>{picker(tr('Move') + ' ' + (i + 1), 'moves', 0x260 + i * 2)}</div>)}</div>
+    <details className="za-gift-ribbons"><summary>{t('zaGifts.ribbons')} ({ribbons.length}/32)</summary>
+      <CatalogOptionInput site="za-gift-ribbon" key={ribbons.join(',')} label={t('zaGifts.addRibbon')} showLabel
+        value="" disabled={disabled || ribbons.length >= 32}
+        options={labels.ribbons.filter(x => !ribbons.includes(+x.value))}
+        onChange={value => { if (value && !ribbons.includes(+value)) setRibbons([...ribbons, +value]); }} />
+      <div className="za-gift-tags">
+        {ribbons.map((id, i) => <button key={i} type="button" className="secondary-button compact-button"
+          aria-label={t('zaGifts.removeRibbon', { name: choices.ribbons[id] ?? String(id) })} disabled={disabled}
+          onClick={() => setRibbons(ribbons.filter((_, index) => i !== index))}>
+          {choices.ribbons[id] ?? '#' + id}<X size={15} aria-hidden />
+        </button>)}
+      </div>
+    </details>
     <details><summary>{t('zaGifts.names')}</summary>
       <div className="za-gift-grid">
         <CatalogOptionInput site="za-gift-language" label={tr('Language')} showLabel
@@ -156,11 +192,24 @@ export function ZaGiftReward({ card, choices, disabled, onChange }: {
       <p>{t('zaGifts.namesHelp')}</p>
     </details>
     <details><summary>{tr('Stats')} / {tr('Relearn moves')}</summary>
+      <div className="za-gift-iv">
+        <CatalogOptionInput site="za-gift-perfect" label={t('zaGifts.ivMode')} showLabel disabled={disabled}
+          value={marker ?? 0} options={[{ value: 0, label: t('zaGifts.byStat') },
+            ...[1, 2, 3].map(count => ({ value: 251 + count, label: t('zaGifts.perfect', { count }) }))]}
+          onChange={value => update(next => {
+            if (+value === (marker ?? 0)) return;
+            new Uint8Array(next.buffer, 0x29a, 6).fill(255);
+            if (+value) next.setUint8(0x29a, +value);
+          })} />
+        <p>{t('zaGifts.ivHelp')}</p>
+      </div>
       <div className="za-gift-grid">
         {['HP', 'Attack', 'Defense', 'Speed', 'Sp. Atk', 'Sp. Def'].map((stat, i) => <div key={stat}>
-          {select(tr(stat) + ' IV', 0x29a + i, [255, ...Array.from({ length: 32 }, (_, n) => n)], { 255: tr('Random'), 252: '1 × 31', 253: '2 × 31', 254: '3 × 31' })}
+          {!marker && select(tr(stat) + ' IV', 0x29a + i, [255, ...Array.from({ length: 32 }, (_, n) => n)], { 255: tr('Random') })}
           {number(tr(stat) + ' EV', 0x2a1 + i, 0, 252)}
         </div>)}
+      </div>
+      <div className="za-gift-grid">
         {[0, 1, 2, 3].map(i => <div key={i}>{picker(tr('Relearn moves') + ' ' + (i + 1), 'moves', 0x268 + i * 2)}</div>)}
       </div>
     </details>
