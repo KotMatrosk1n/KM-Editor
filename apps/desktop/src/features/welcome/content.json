@@ -2,6 +2,270 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.7.9",
+      "summary": {
+        "en": "KM Editor 2.7.9 brings 131 moves to Sword and Shield. You can also tune battle effects in Scarlet and Violet, customize gifts in Legends Z-A, and edit dialogue right in the preview.",
+        "de": "KM Editor 2.7.9 bringt 131 Attacken nach Schwert und Schild. Außerdem kannst du in Karmesin und Purpur Kampfeffekte anpassen, in Legenden Z-A Geschenke gestalten und Dialoge direkt in der Vorschau bearbeiten.",
+        "es": "KM Editor 2.7.9 incorpora 131 movimientos a Espada y Escudo. También puedes ajustar efectos de combate en Escarlata y Púrpura, personalizar regalos en Leyendas Z-A y editar diálogos en la vista previa.",
+        "fr": "KM Editor 2.7.9 ajoute 131 capacités à Épée et Bouclier. Vous pouvez aussi ajuster les effets en combat dans Écarlate et Violet, personnaliser les cadeaux dans Légendes Z-A et modifier les dialogues dans l’aperçu.",
+        "ru": "KM Editor 2.7.9 добавляет 131 приём в Sword и Shield. Теперь можно настраивать боевые эффекты в Scarlet и Violet, менять подарки в Legends Z-A и редактировать диалоги прямо в окне предпросмотра.",
+        "uk": "KM Editor 2.7.9 додає 131 прийом до Sword і Shield. Тепер можна налаштовувати бойові ефекти в Scarlet і Violet, змінювати подарунки в Legends Z-A і редагувати діалоги прямо у вікні попереднього перегляду.",
+        "zh": "KM Editor 2.7.9 为《剑／盾》带来 131 个招式。你还可以调整《朱／紫》的对战效果，自定义《传说 Z-A》的礼物，并直接在预览中编辑对话。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Sword and Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑与盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Search Restore Missing Moves by name, ID, or source game. Thirteen moves use your project files. The other 118 list the game files they need. Edit restored moves in Moves and assign them to individual pokemon and forms.",
+                "de": "Suche in der Attackenwiederherstellung nach Name, ID oder Quellspiel. 13 Attacken nutzen die Projektdateien. Bei den übrigen 118 siehst du, welche Dateien du brauchst. Bearbeite die Attacken und weise sie einzelnen pokemon und Formen zu.",
+                "es": "Busca por nombre, ID o juego de origen al restaurar movimientos. 13 usan los archivos del proyecto y los otros 118 indican qué archivos necesitan. Edítalos en Movimientos y asígnalos a cada pokemon y forma.",
+                "fr": "Recherchez les capacités à restaurer par nom, identifiant ou jeu source. 13 utilisent les fichiers du projet. Les 118 autres indiquent les fichiers requis. Modifiez les capacités restaurées et attribuez-les à chaque pokemon et à ses formes.",
+                "ru": "Ищите приёмы для восстановления по имени, ID или исходной игре. Для 13 приёмов достаточно файлов проекта, для остальных 118 указаны нужные файлы. Восстановленные приёмы можно менять и назначать отдельным покемонам и формам.",
+                "uk": "Шукайте прийоми для відновлення за назвою, ID або грою. Для 13 прийомів достатньо файлів проєкту, а для решти 118 вказано потрібні файли. Відновлені прийоми можна змінювати й призначати окремим покемонам та формам.",
+                "zh": "在恢复缺失招式时可按名称、编号或来源游戏搜索。13 个招式只需项目文件，其余 118 个会列出所需的游戏文件。恢复后可在招式编辑器中修改，并分配给指定的宝可梦和形态。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Battle Items now appears in Advanced Editors. Enable Save with the game in Game Options to keep each player's choice in their save. To disable ordinary Bag items and hide the menu entry, set No to On and hide Yes.",
+                "de": "Kampfitems findest du jetzt unter den erweiterten Editoren. Aktiviere in den Spieloptionen das Speichern im Spielstand. Um normale Beutelitems zu sperren und den Menüeintrag auszublenden, setze Nein auf Ein und blende Ja aus.",
+                "es": "Objetos de combate está en Editores avanzados. Activa Guardar con la partida en Opciones del juego para recordar la elección de cada jugador. Para bloquear los objetos normales de la Bolsa y ocultar la opción, activa No y oculta Sí.",
+                "fr": "Objets de combat figure dans les éditeurs avancés. Dans les options du jeu, enregistrez le choix de chaque joueur dans sa sauvegarde. Pour bloquer les objets ordinaires du Sac et masquer cette ligne, activez Non et masquez Oui.",
+                "ru": "Предметы в бою теперь находятся в расширенных редакторах. В параметрах игры включите запись выбора игрока в сохранение. Чтобы запретить обычные предметы из сумки и убрать строку из меню, включите «Нет» и скройте «Да».",
+                "uk": "Предмети в бою тепер доступні в розширених редакторах. У параметрах гри ввімкніть запис вибору гравця до збереження. Щоб заборонити звичайні предмети із сумки та прибрати рядок меню, увімкніть «Ні» й приховайте «Так».",
+                "zh": "对战道具现已移至高级编辑器。在游戏选项中启用随游戏保存，即可将玩家的选择写入各自的存档。要禁用背包中的普通道具并隐藏该菜单项，请启用“否”并隐藏“是”。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Choose which moves gain power or accuracy in each weather or benefit from Mega Launcher. Set type bonuses for 39 held items and activation chances for 12 abilities.",
+                "de": "Wähle, welche Attacken bei welchem Wetter stärker oder genauer werden oder von Megawumme profitieren. Passe Typboni für 39 getragene Items und die Auslösechance von 12 Fähigkeiten an.",
+                "es": "Elige qué movimientos ganan potencia o precisión según el clima o se benefician de Megadisparador. Ajusta las bonificaciones de tipo de 39 objetos equipados y la probabilidad de activación de 12 habilidades.",
+                "fr": "Choisissez les capacités dont la puissance ou la précision augmente selon la météo et celles qui bénéficient de Méga Blaster. Réglez les bonus de type de 39 objets tenus et les chances d’activation de 12 talents.",
+                "ru": "Выберите, какие приёмы получают бонус к силе или точности от погоды, а какие усиливает Mega Launcher. Настройте бонусы по типам для 39 предметов и вероятность срабатывания 12 способностей.",
+                "uk": "Виберіть, які прийоми отримують бонус до сили чи точності від погоди, а які підсилює Mega Launcher. Налаштуйте бонуси за типами для 39 предметів та ймовірність спрацювання 12 здібностей.",
+                "zh": "选择哪些招式在特定天气下提升威力或命中率，以及哪些招式受超级发射器加成。可调整 39 种携带道具的属性加成和 12 种特性的触发概率。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed restorations for Magcargo and 12 other pokemon and forms. If Frigibax, Arctibax, Baxcalibur, or Gholdengo has a blank name in battle, select it in the restoration list and use Update Asset.",
+                "de": "Magcargo und 12 weitere pokemon und Formen lassen sich wiederherstellen. Fehlt bei Frospino, Cryospino, Espinodon oder Monetigo der Name im Kampf, wähle den Eintrag in der Wiederherstellungsliste und aktualisiere die Ressource.",
+                "es": "Se corrigió la restauración de Magcargo y otros 12 pokemon y formas. Si Frigibax, Arctibax, Baxcalibur o Gholdengo aparece sin nombre en combate, selecciónalo en la lista de restauración y actualiza el recurso.",
+                "fr": "La restauration de Volcaropod et de 12 autres pokemon et formes fonctionne à nouveau. Si Frigodo, Cryodo, Glaivodo ou Gromago apparaît sans nom au combat, sélectionnez-le dans la liste de restauration et mettez à jour la ressource.",
+                "ru": "Исправлено восстановление Magcargo и ещё 12 покемонов и форм. Если в бою у Frigibax, Arctibax, Baxcalibur или Gholdengo нет имени, выберите запись в списке восстановления и обновите ресурс.",
+                "uk": "Виправлено відновлення Magcargo та ще 12 покемонів і форм. Якщо в бою у Frigibax, Arctibax, Baxcalibur чи Gholdengo немає імені, виберіть запис у списку відновлення й оновіть ресурс.",
+                "zh": "修复了熔岩蜗牛及另外 12 个宝可梦和形态的恢复问题。如果凉脊龙、冻脊龙、戟脊龙或赛富豪在对战中没有名字，请在恢复列表中选择它并更新资源。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Restored moves now use attack motions suited to their category. Fixed missing attack animations for restored Mega forms. Weatherman also works alongside Shaking Trees, and restoring moves no longer blocks shared menu upgrades.",
+                "de": "Wiederhergestellte Attacken nutzen Bewegungen ihrer Kategorie. Fehlende Angriffe bei wiederhergestellten Megaformen wurden korrigiert. Der Wettermann funktioniert mit geschüttelten Bäumen. Nach der Wiederherstellung bleiben Menüupdates möglich.",
+                "es": "Los movimientos restaurados usan animaciones de su categoría. Se corrigieron ataques de las formas Mega restauradas. El meteorólogo funciona con los árboles de bayas editados y restaurar movimientos ya no bloquea las actualizaciones del menú compartido.",
+                "fr": "Les capacités restaurées utilisent des animations adaptées à leur catégorie. Les attaques manquantes des formes Méga restaurées sont corrigées. Le météorologue fonctionne avec les arbres à Baies modifiés et la restauration des capacités ne bloque plus la mise à jour du menu commun.",
+                "ru": "Анимация восстановленных приёмов соответствует их категории. Исправлены пропуски анимаций атак восстановленных мегаформ. Метеоролог совместим с правками ягодных деревьев, а восстановление приёмов не мешает обновлению общего меню.",
+                "uk": "Анімація відновлених прийомів відповідає їхній категорії. Виправлено відсутні анімації атак відновлених мегаформ. Метеоролог сумісний зі змінами ягідних дерев, а відновлення прийомів не заважає оновленню спільного меню.",
+                "zh": "恢复的招式会使用符合其分类的动作。修复了恢复的超级形态缺少攻击动作的问题。天气预报员可与摇树设置共用，恢复招式也不会再阻止共享菜单升级。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Scarlet and Violet",
+            "de": "Karmesin und Purpur",
+            "es": "Escarlata y Púrpura",
+            "fr": "Écarlate et Violet",
+            "ru": "Scarlet и Violet",
+            "uk": "Scarlet і Violet",
+            "zh": "朱与紫"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Choose weather and Mega Launcher bonuses for individual moves. Adjust the types and power bonuses of 35 held items and the activation chances of 13 abilities, including Toxic Chain.",
+                "de": "Lege Wetterboni und die Wirkung von Megawumme pro Attacke fest. Passe Typen und Stärke von 35 getragenen Items sowie die Auslösechancen von 13 Fähigkeiten wie Giftkette an.",
+                "es": "Elige las bonificaciones del clima y de Megadisparador por movimiento. Ajusta los tipos y la potencia de 35 objetos equipados y la probabilidad de activar 13 habilidades, incluida Cadena Tóxica.",
+                "fr": "Réglez les bonus de météo et de Méga Blaster par capacité. Ajustez les types et les bonus de puissance de 35 objets tenus et les chances d’activation de 13 talents, dont Chaîne Toxique.",
+                "ru": "Настройте бонусы погоды и Mega Launcher для каждого приёма. Меняйте типы и усиление для 35 предметов и вероятность срабатывания 13 способностей, включая Toxic Chain.",
+                "uk": "Налаштуйте бонуси погоди й Mega Launcher для кожного прийому. Змінюйте типи й підсилення для 35 предметів та ймовірність спрацювання 13 здібностей, зокрема Toxic Chain.",
+                "zh": "可为每个招式设置天气和超级发射器的加成。可调整 35 种携带道具增强的属性和威力，以及包括毒锁链在内的 13 种特性的触发概率。"
+              },
+              "audience": [
+                "sv"
+              ]
+            },
+            {
+              "body": {
+                "en": "Loaded Dice can now make eligible moves attempt five hits. An attack can still end early if the target faints.",
+                "de": "Mit dem gezinkten Würfel können passende Attacken fünf Treffer versuchen. Wird das Ziel besiegt, endet die Attacke früher.",
+                "es": "El Dado Trucado puede hacer que los movimientos compatibles intenten dar cinco golpes. Si el objetivo se debilita, el ataque puede terminar antes.",
+                "fr": "Le Dé Pipé peut faire en sorte que les capacités compatibles tentent cinq frappes. L’attaque peut s’arrêter plus tôt si la cible tombe K.O.",
+                "ru": "С Loaded Dice подходящие приёмы могут выполнять пять ударов. Атака может закончиться раньше, если цель потеряет сознание.",
+                "uk": "З Loaded Dice відповідні прийоми можуть завдавати п’яти ударів. Атака може закінчитися раніше, якщо ціль знепритомніє.",
+                "zh": "可让携带机变骰子的宝可梦使用适用招式时尝试攻击五次。若目标失去战斗能力，攻击仍会提前结束。"
+              },
+              "audience": [
+                "sv"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Add up to 32 ribbons and marks to a gift, choose where players met the pokemon, and randomize size or perfect IVs. You can also give players a random Spewpa pattern.",
+                "de": "Vergib bis zu 32 Bänder und Zeichen pro Geschenk, wähle den Begegnungsort und bestimme Größe oder perfekte DV per Zufall. Auch das Muster von Puponcho lässt sich auslosen.",
+                "es": "Añade hasta 32 cintas y emblemas por regalo, elige el lugar del encuentro y asigna al azar el tamaño o los IV perfectos. También puedes dar un Spewpa de motivo aleatorio.",
+                "fr": "Ajoutez jusqu’à 32 rubans et insignes par cadeau, choisissez le lieu de rencontre et tirez au sort la taille ou les IV parfaits. Vous pouvez aussi offrir un Pérégrain au motif aléatoire.",
+                "ru": "Добавляйте до 32 лент и меток на подарок, выбирайте место встречи и задавайте случайный размер или идеальные IV. Узор Spewpa тоже можно выбрать случайно.",
+                "uk": "Додавайте до 32 стрічок і позначок на подарунок, обирайте місце зустрічі та задавайте випадковий розмір або ідеальні IV. Візерунок Spewpa також можна обрати випадково.",
+                "zh": "每份礼物可添加最多 32 个奖章和证章，指定相遇地点，并随机决定体型或满个体值的能力。也可以赠送花纹随机的粉蝶蛹。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Fixed missing Original Trainer names and incorrect pokemon names in Mystery Gift. Open your existing gifts, select Start Editing, then Stage, and apply the changes for future claims.",
+                "de": "Fehlende Namen der Originaltrainer und falsche pokemon-Namen in Geheimgeschenken wurden korrigiert. Öffne vorhandene Geschenke, starte die Bearbeitung, merke sie vor und wende die Änderungen für künftige Abholungen an.",
+                "es": "Se corrigieron los nombres de Entrenador Original ausentes y los nombres de pokemon incorrectos en Regalo Misterioso. Abre los regalos existentes, inicia la edición, prepara los cambios y aplícalos para las próximas entregas.",
+                "fr": "Les noms manquants des Dresseurs d’Origine et les noms de pokemon erronés ont été corrigés dans Cadeau Mystère. Ouvrez les cadeaux existants, lancez la modification, préparez les changements et appliquez-les pour les prochains retraits.",
+                "ru": "Исправлены пропуски имён первых тренеров и ошибки в именах покемонов в таинственных подарках. Откройте существующие подарки, начните редактирование, подготовьте и примените изменения для будущих получений.",
+                "uk": "Виправлено пропуски імен перших тренерів і помилки в іменах покемонів у таємних подарунках. Відкрийте наявні подарунки, почніть редагування, підготуйте й застосуйте зміни для майбутніх отримань.",
+                "zh": "修复了神秘礼物中初训家姓名为空及宝可梦名字错误的问题。打开现有礼物，开始编辑，暂存并应用更改，之后领取的礼物就会使用正确的名字。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Unlock clothing separately from hairstyles and makeup, or use Unlock All for all 17 categories. Set confusion after Petal Dance and Outrage separately.",
+                "de": "Schalte Kleidung unabhängig von Frisuren und Make-up frei oder wähle alle 17 Kategorien. Die Verwirrung nach Blättertanz und Wutanfall lässt sich getrennt einstellen.",
+                "es": "Desbloquea la ropa por separado de los peinados y el maquillaje o desbloquea las 17 categorías a la vez. Ajusta por separado la confusión tras Danza Pétalo y Enfado.",
+                "fr": "Débloquez les vêtements indépendamment des coiffures et du maquillage ou les 17 catégories à la fois. Réglez séparément la confusion après Danse Fleurs et Colère.",
+                "ru": "Открывайте одежду отдельно от причёсок и макияжа или сразу все 17 категорий. Настраивайте замешательство после Petal Dance и Outrage по отдельности.",
+                "uk": "Відкривайте одяг окремо від зачісок і макіяжу або одразу всі 17 категорій. Налаштовуйте спантеличення після Petal Dance та Outrage окремо.",
+                "zh": "可以单独解锁服装，也可以一次解锁全部 17 类服装、发型和彩妆。可分别设置花瓣舞和逆鳞使用后的混乱效果。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Both groups of helpers in the Rogue Mega Barbaracle battle can use all three moves. City encounters outside Wild Zones now respect your Alpha chances once story requirements are met.",
+                "de": "Beide Helfergruppen im Kampf gegen Mega-Thanathora können alle drei Attacken einsetzen. Außerhalb der Wildsektoren gelten deine Chancen auf Elite-pokemon, sobald die Story es zulässt.",
+                "es": "Los dos grupos de apoyo de Mega-Barbaracle pueden usar los tres movimientos. Fuera de las zonas salvajes se respetan las probabilidades de aparición de alfas cuando la historia lo permite.",
+                "fr": "Les deux groupes de renforts de Méga-Golgopathe peuvent utiliser leurs trois capacités. En ville, hors des zones sauvages, vos chances d’apparition de Barons s’appliquent dès que le scénario le permet.",
+                "ru": "Обе группы помощников Mega Barbaracle могут использовать все три приёма. В городе за пределами диких зон заданная вероятность появления альфа-покемонов действует после выполнения сюжетных условий.",
+                "uk": "Обидві групи помічників Mega Barbaracle можуть використовувати всі три прийоми. У місті за межами диких зон задана ймовірність появи альфа-покемонів діє після виконання сюжетних умов.",
+                "zh": "对战失控超级龟足巨铠时，两组帮手都能使用全部三个招式。满足剧情条件后，野生特区以外的市区也会采用你设置的头目出现概率。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Editing and review",
+            "de": "Bearbeiten und Prüfen",
+            "es": "Edición y revisión",
+            "fr": "Modification et vérification",
+            "ru": "Редактирование и проверка",
+            "uk": "Редагування й перевірка",
+            "zh": "编辑和检查"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Edit dialogue in a two line preview in Sword and Shield, Scarlet and Violet, and Legends Z-A. Check how much text may need to shrink before you apply it.",
+                "de": "Bearbeite Dialoge in Schwert und Schild, Karmesin und Purpur sowie Legends Z-A in einer zweizeiligen Vorschau. Prüfe vorab, wie stark der Text verkleinert werden könnte.",
+                "es": "Edita diálogos en una vista previa de dos líneas en Espada y Escudo, Escarlata y Púrpura y Legends Z-A. Comprueba cuánto puede reducirse el texto antes de aplicar los cambios.",
+                "fr": "Modifiez les dialogues sur deux lignes dans Épée et Bouclier, Écarlate et Violet et Legends Z-A. Vérifiez la réduction estimée du texte avant d’appliquer vos modifications.",
+                "ru": "Редактируйте диалоги в двухстрочном окне предпросмотра в Sword и Shield, Scarlet и Violet и Legends Z-A. Оцените степень сжатия текста перед применением изменений.",
+                "uk": "Редагуйте діалоги у дворядному вікні попереднього перегляду в Sword і Shield, Scarlet і Violet та Legends Z-A. Оцініть ступінь стиснення тексту перед застосуванням змін.",
+                "zh": "在《剑／盾》《朱／紫》和《传说 Z-A》中，可直接在双行预览里编辑对话，并在应用前查看预计的文字压缩程度。"
+              },
+              "audience": [
+                "swsh",
+                "sv",
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Search Changes by group and check which files each edit affects. Restoration bug reports now identify the pokemon, form, or move, the source game, and the reason an operation failed.",
+                "de": "Durchsuche Änderungen nach Gruppe und prüfe die betroffenen Dateien. Fehlerberichte zur Wiederherstellung nennen jetzt das pokemon, die Form oder die Attacke, das Quellspiel und die Fehlerursache.",
+                "es": "Busca los cambios por grupo y revisa los archivos afectados. Los informes de errores de restauración indican el pokemon, la forma o el movimiento, el juego de origen y el motivo del fallo.",
+                "fr": "Recherchez les modifications par groupe et vérifiez les fichiers concernés. Les rapports de restauration précisent le pokemon, la forme ou la capacité, le jeu source et la cause de l’échec.",
+                "ru": "Ищите изменения по группам и проверяйте затронутые файлы. Отчёты об ошибках восстановления теперь указывают покемона, форму или приём, исходную игру и причину сбоя.",
+                "uk": "Шукайте зміни за групами й перевіряйте відповідні файли. Звіти про помилки відновлення тепер вказують покемона, форму чи прийом, вихідну гру та причину збою.",
+                "zh": "可按分组搜索更改并查看每项修改涉及的文件。还原错误报告现在会说明涉及的宝可梦、形态或招式、来源游戏及失败原因。"
+              },
+              "audience": [
+                "all"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.8...v2.7.9"
+        }
+      ]
+    },
+    {
       "version": "2.7.8",
       "summary": {
         "en": "KM Editor 2.7.8 lets players choose Gym Leaders and Wild Area weather in Sword and Shield. In Legends Z-A, you can set separate requirements for gifts and side missions. The 3D Model Editor brings keyframes, clips, and game events together across all six games.",
@@ -4055,6 +4319,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "battle-items-2-7-9",
+      "title": {
+        "en": "Let players choose whether to use battle items",
+        "de": "Spieler über den Einsatz von Kampfitems entscheiden lassen",
+        "es": "Deja que los jugadores elijan si usar objetos en combate",
+        "fr": "Laisser le choix des objets en combat aux joueurs",
+        "ru": "Как разрешить игрокам выбирать, использовать ли предметы в бою",
+        "uk": "Як дозволити гравцям обирати, чи використовувати предмети в бою",
+        "zh": "让玩家自行选择是否在对战中使用道具"
+      },
+      "body": {
+        "en": "In Sword and Shield, install or upgrade Battle Items. In Game Options, enable Save with the game for Battle Items. Leave both choices on Default and both Hide boxes clear. Players start with No and can switch to Yes in Options.",
+        "de": "Installiere oder aktualisiere Kampfitems in Schwert und Schild. Aktiviere dafür in den Spieloptionen das Speichern im Spielstand. Lass beide Werte auf Standard und beide Kästchen zum Ausblenden leer. Spieler starten mit Nein und können in den Optionen Ja auswählen.",
+        "es": "Instala o actualiza Objetos en combate en Espada y Escudo. Activa el guardado en la partida para esta opción en Opciones de juego. Deja ambos valores predeterminados sin ocultar ninguno. Los jugadores empiezan con No y pueden elegir Sí en Opciones.",
+        "fr": "Dans Épée et Bouclier, installez ou mettez à jour les objets en combat. Dans les options du jeu, activez la sauvegarde avec la partie pour ce réglage. Conservez les deux valeurs par défaut sans rien masquer. Les joueurs commencent sur Non et peuvent choisir Oui dans les options.",
+        "ru": "В Sword и Shield установите или обновите предметы в бою. В параметрах игры включите сохранение этого выбора вместе с игрой. Оставьте оба варианта по умолчанию и не скрывайте их. Сначала выбрано «Нет», но в настройках можно выбрать «Да».",
+        "uk": "У Sword і Shield установіть або оновіть предмети в бою. У параметрах гри ввімкніть збереження цього вибору разом із грою. Залиште обидва варіанти за замовчуванням і не приховуйте їх. Спочатку вибрано «Ні», але в налаштуваннях можна вибрати «Так».",
+        "zh": "在《剑／盾》中安装或升级对战道具。在游戏选项中为对战道具启用随游戏保存。将两个选项都保留为默认值，且都不要勾选隐藏。玩家最初的设置为“否”，可以在选项中改为“是”。"
+      },
+      "audience": [
+        "swsh"
+      ],
+      "published": "2026-12-31",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Battle Items guide",
+            "de": "Anleitung zu Kampfitems",
+            "es": "Guía de objetos en combate",
+            "fr": "Guide des objets en combat",
+            "ru": "Руководство по предметам в бою",
+            "uk": "Посібник із предметів у бою",
+            "zh": "对战道具指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Battle-Items"
+        }
+      ]
+    },
     {
       "id": "diancite-2-7-8",
       "title": {
