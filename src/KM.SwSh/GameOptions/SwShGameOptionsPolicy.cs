@@ -9,11 +9,16 @@ public static class SwShGameOptionsPolicy
     internal static readonly int[] Shifts = [0, 4, 2, 3, 21, 26, 22, 28, 29, 23, 24, 27, 25, 9, 13, 17];
     internal static int Width(int row) => row is 1 or >= 13 ? 4 : row == 0 ? 2 : 1;
     internal static bool Inverted(int row) => row is 7 or 8;
-    public static int[] Defaults => new int[64];
+    // The first 64 entries are choice states. Legacy sessions omit the
+    // extension rows (60) or the per-save storage flag (64).
+    public const int BattleItemsGameSave = 64;
+    public static int[] Defaults => new int[BattleItemsGameSave + 1];
 
     public static int[] Normalize(IReadOnlyList<int>? selections)
     {
-        if (selections is not { Count: 60 or 64 } || selections.Any(value => value is < 0 or > 6 || (value & 3) == 3))
+        if (selections is not { Count: 60 or 64 or 65 }
+            || selections.Count == 65 && selections[BattleItemsGameSave] > 1
+            || selections.Any(value => value is < 0 or > 6 || (value & 3) == 3))
             throw new InvalidDataException("Each game option selection requires Default, On or Off and a Hide flag.");
         var result = Defaults;
         for (var i = 0; i < selections.Count; i++) result[i] = selections[i];
@@ -42,7 +47,7 @@ public static class SwShGameOptionsPolicy
 
     internal static uint ExtensionStates(ReadOnlySpan<int> selections)
     {
-        uint result = 0;
+        uint result = (uint)selections[BattleItemsGameSave] << 20;
         for (var i = 0; i < 4; i++) result |= (uint)selections[60 + i] << (8 + i * 3);
         return result == 0 ? 0 : result | 0xB1000000;
     }
@@ -50,9 +55,10 @@ public static class SwShGameOptionsPolicy
     internal static uint ReadExtensionStates(uint states, Span<int> selections)
     {
         if ((states & ~0x3FU) == 0) return states;
-        if ((states & 0xFFF000C0U) != 0xB1000000U)
+        if ((states & 0xFFE000C0U) != 0xB1000000U)
             throw new InvalidDataException("Game Options extension metadata is inconsistent.");
         for (var i = 0; i < 4; i++) selections[60 + i] = (int)(states >> (8 + i * 3) & 7);
+        selections[BattleItemsGameSave] = (int)(states >> 20 & 1);
         if (ExtensionStates(selections) != (states & ~0x3FU))
             throw new InvalidDataException("Game Options extension metadata is not canonical.");
         return states & 0x3F;

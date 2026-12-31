@@ -3,6 +3,7 @@
 #include "km_swsh_native_settings.hpp"
 
 namespace km {
+bool SwShBattleItemsUseGameSave();
 void ApplySwShOptionsPolicy(SettingsValues& values, bool initialize = false);
 bool PrepareSwShOptions(const ModuleRange& main, SwShNativeSettingsEdition edition,
                         ExecutablePatch (&patches)[2]);

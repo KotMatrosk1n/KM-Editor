@@ -23,12 +23,15 @@ export const gameOptionsCatalog = [
   { id: 'unlockedCamera', choices: ['no', 'yes'], retail: 0 },
   { id: 'battleItems', choices: ['no', 'yes'], retail: 1 }
 ] as const;
-export const defaultGameOptionsSelections = Array<number>(64).fill(0);
+export const battleItemsGameSaveIndex = 64;
+const selectionCount = battleItemsGameSaveIndex + 1;
+export const defaultGameOptionsSelections = Array<number>(selectionCount).fill(0);
 export const encodeGameOptionsSelections = (values: readonly number[]) => values.join(',');
 
 export function normalizeGameOptionsSelections(values: readonly number[]): number[] | null {
-  if (![60, 64].includes(values.length) || values.some(value => !Number.isInteger(value) || value < 0 || value > 6 || (value & 3) === 3)) return null;
-  const result = [...values, ...Array<number>(64 - values.length).fill(0)];
+  if (![60, 64, selectionCount].includes(values.length) || values[battleItemsGameSaveIndex] > 1
+    || values.some(value => !Number.isInteger(value) || value < 0 || value > 6 || (value & 3) === 3)) return null;
+  const result = [...values, ...Array<number>(selectionCount - values.length).fill(0)];
   let offset = 0;
   for (const option of gameOptionsCatalog) {
     const choices = result.slice(offset, offset + option.choices.length);
@@ -44,14 +47,14 @@ export function normalizeGameOptionsSelections(values: readonly number[]): numbe
   return result;
 }
 
-export const gameOptionsSelectionsSchema = z.array(z.number().int().min(0).max(6)).length(64)
+export const gameOptionsSelectionsSchema = z.array(z.number().int().min(0).max(6)).min(64).max(selectionCount)
   .refine(values => normalizeGameOptionsSelections(values) !== null);
 export const gameOptionsWorkflowSchema = z.strictObject({
   canEdit: z.boolean(), detectedGame: projectGameSchema.nullable(), selections: z.array(z.number().int()),
   sourceLayer: z.enum(['base', 'layered', 'missing']), diagnostics: z.array(apiDiagnosticSchema),
-  installedFeatures: z.number().int().min(0).max(7)
+  installedFeatures: z.number().int().min(0).max(7), supportsBattleItemsGameSave: z.boolean().optional()
 }).refine(workflow => (workflow.selections.length === 0 && !workflow.canEdit || gameOptionsSelectionsSchema.safeParse(workflow.selections).success
-    && encodeGameOptionsSelections(normalizeGameOptionsSelections(workflow.selections)!) === encodeGameOptionsSelections(workflow.selections))
+    && encodeGameOptionsSelections(normalizeGameOptionsSelections(workflow.selections)!.slice(0, workflow.selections.length)) === encodeGameOptionsSelections(workflow.selections))
   && (!workflow.canEdit || (workflow.detectedGame === 'sword' || workflow.detectedGame === 'shield') && workflow.sourceLayer !== 'missing'));
 export const loadGameOptionsRequestSchema = z.strictObject({ paths: projectPathsSchema });
 export const stageGameOptionsRequestSchema = z.strictObject({ paths: projectPathsSchema,
@@ -65,7 +68,7 @@ export type LoadGameOptionsResponse = z.infer<typeof loadGameOptionsResponseSche
 export type StageGameOptionsRequest = z.infer<typeof stageGameOptionsRequestSchema>;
 export type StageGameOptionsResponse = z.infer<typeof stageGameOptionsResponseSchema>;
 
-export function getGameOptionsPendingSelections(session: EditSession | null): number[] | null {
+export function getGameOptionsPendingSelections(session: EditSession | null, current?: readonly number[]): number[] | null {
   const edits = session?.pendingEdits.filter(edit => edit.domain === 'workflow.gameOptions') ?? [];
   if (edits.length !== 1 || !session?.hasPendingChanges || !session.sessionId.trim()) return null;
   const edit = edits[0];
@@ -74,5 +77,7 @@ export function getGameOptionsPendingSelections(session: EditSession | null): nu
   if (!values || edit.newValue !== encodeGameOptionsSelections(values.slice(0, parsed.length)) || edit.recordId !== 'game-options' || edit.field !== 'selections'
     || edit.summary !== 'Stage global game option selections.' || edit.sources.length !== 1 || edit.sources[0].layer !== 'pending'
     || edit.sources[0].relativePath !== `pending/game-options/selections/${calculatePendingPayloadSha256(edit.newValue)}`) return null;
+  if (current?.length === selectionCount && parsed.length < selectionCount)
+    return [...parsed, ...current.slice(parsed.length)];
   return values;
 }

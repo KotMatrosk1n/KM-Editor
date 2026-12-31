@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, RotateCcw, Save, Settings2, X } from 'lucide-react';
 import { type EditSession } from '../../bridge/contracts';
-import { defaultGameOptionsSelections, encodeGameOptionsSelections, gameOptionsCatalog, getGameOptionsPendingSelections,
+import { battleItemsGameSaveIndex, defaultGameOptionsSelections, encodeGameOptionsSelections, gameOptionsCatalog, getGameOptionsPendingSelections,
   normalizeGameOptionsSelections, type GameOptionsWorkflow } from '../../bridge/gameOptionsContracts';
 import { ContextHelp } from '../../components/ContextHelp';
 import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
@@ -26,13 +26,15 @@ type Props = {
 export function GameOptionsSection({ workflow, session, isEditing, isEditStarting, isStaging, isLoading,
   onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, onRefresh, panelOutput }: Props) {
   const { t, translateLiteral } = useLocalization();
-  const pending = getGameOptionsPendingSelections(session);
-  const clean = pending ?? workflow?.selections ?? [];
+  const currentSelections = normalizeGameOptionsSelections(workflow?.selections ?? []) ?? [];
+  const pending = getGameOptionsPendingSelections(session, currentSelections);
+  const clean = pending ?? currentSelections;
   const [draft, setDraft] = useState<number[] | null>(null);
   const draftRef = useRef(draft); draftRef.current = draft;
   const [failed, setFailed] = useState(false);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const desired = draft ?? clean;
+  const saveWithGame = desired[battleItemsGameSaveIndex] === 1;
   const normalized = normalizeGameOptionsSelections(desired);
   const dirty = draft !== null && encodeGameOptionsSelections(draft) !== encodeGameOptionsSelections(clean);
   const canEdit = workflow?.canEdit === true && isEditing;
@@ -59,7 +61,8 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
 
     const values = desired.slice(start, offset);
     const explicit = values.indexOf(1);
-    const starting = explicit >= 0 ? explicit : values[option.retail] === 0 ? option.retail : values.indexOf(0);
+    const initial = option.id === 'battleItems' && saveWithGame ? 0 : option.retail;
+    const starting = explicit >= 0 ? explicit : values[initial] === 0 ? initial : values.indexOf(0);
     const label = t('gameOptions.option.'+option.id);
     const invalid = values.length === option.choices.length && starting < 0;
     const current = invalid ? t('gameOptions.invalid')
@@ -131,6 +134,21 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
                 </ContextHelp>
               </div>
             ) : null}
+            {option.id === 'battleItems' ? <div className="game-option-storage">
+              <label className="game-option-hide">
+                <input type="checkbox" checked={saveWithGame} aria-describedby="battle-items-storage-help"
+                  disabled={!canEdit || isStaging || (!workflow?.supportsBattleItemsGameSave && !saveWithGame)}
+                  onChange={event => {
+                    const next = [...desired];
+                    next[battleItemsGameSaveIndex] = event.target.checked ? 1 : 0;
+                    setDraft(next);
+                    setFailed(false);
+                  }} />
+                {t('battleItems.saveWithGame')}
+              </label>
+              <span id="battle-items-storage-help">{t(!workflow?.supportsBattleItemsGameSave ? 'battleItems.updateRequired'
+                : saveWithGame ? 'battleItems.gameSaveHelp' : 'battleItems.settingsFileHelp')}</span>
+            </div> : null}
             <div className="game-option-choices">
               {option.choices.map((choice, index) => {
                 const value = values[index] ?? 0;

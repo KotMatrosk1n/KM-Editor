@@ -95,12 +95,12 @@ uint32_t AddedCount(uintptr_t view) {
 uint32_t ChoiceState(uint32_t index, uint32_t choice) {
     if (g_main == 0 || index < 19 || index > 20 || choice > 1) return 0;
     const auto states = Field<uint32_t>(g_main, 0x20736A8 + 48);
-    if ((states & 0xFFF000C0U) != 0xB1000000U) return 0;
+    if ((states & 0xFFE000C0U) != 0xB1000000U) return 0;
     return (states >> (8 + (index - 19) * 6 + choice * 3)) & 7;
 }
 uint32_t PolicyValue(uint32_t index, uint32_t current, bool initialize) {
     if (!RowInstalled(index)) return current;
-    const uint32_t retail = index == 20 ? 1 : 0;
+    const uint32_t retail = index == 20 && !km::SwShBattleItemsUseGameSave() ? 1 : 0;
     const auto first = ChoiceState(index, 0);
     const auto second = ChoiceState(index, 1);
     if (first > 6 || second > 6 || (first & 3) == 3 || (second & 3) == 3) return current;
@@ -187,7 +187,7 @@ extern "C" void km_swsh_options_ctor(uintptr_t view, uintptr_t parent,
     const bool battle_items_locked_off = ChoiceState(20, 0) == 1 && (yes == 4 || yes == 6);
     // Keep the row map stable until this view closes, even if storage becomes available later.
     Field<uint32_t>(view, VisibleFeaturesOffset) = km_swsh_installed_features()
-        & (km_swsh_settings_ready() && !battle_items_locked_off ? 7U : 3U);
+        & (km_swsh_battle_items_ready() && !battle_items_locked_off ? 7U : 3U);
     auto* map = reinterpret_cast<uint32_t*>(view + MapOffset);
     for (uint32_t index = StockCount; index < TotalCount; ++index)
         if (RowVisible(view, index)) map[count++] = index;
@@ -347,6 +347,11 @@ extern "C" bool km_swsh_options_reset_apply(uintptr_t owner) {
 }
 
 namespace km {
+bool SwShBattleItemsUseGameSave() {
+    return g_main != 0 && (km_swsh_installed_features() & 4) != 0
+        && (Field<uint32_t>(g_main, 0x20736A8 + 48) & 0xFFF000C0U) == 0xB1100000U;
+}
+
 void ApplySwShOptionsPolicy(SettingsValues& values, bool initialize) {
     values.unlocked_camera = PolicyValue(19, values.unlocked_camera ? 1 : 0, initialize) != 0;
     values.battle_items_enabled = PolicyValue(20, values.battle_items_enabled ? 1 : 0, initialize) != 0;

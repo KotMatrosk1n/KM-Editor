@@ -6,9 +6,9 @@
 #include "km_swsh_battle_items.hpp"
 
 extern "C" {
-struct SwShFeatureConfiguration { char marker[16]; uint32_t features; };
+struct SwShFeatureConfiguration { char marker[16]; uint32_t features; uint32_t save_version; };
 __attribute__((used, visibility("hidden"))) volatile SwShFeatureConfiguration km_swsh_feature_configuration =
-    {{'K','M','S','W','S','H','F','E','A','T','U','R','E','0','1','!'}, 3};
+    {{'K','M','S','W','S','H','F','E','A','T','U','R','E','0','1','!'}, 3, 0x3153424B};
 __attribute__((visibility("hidden"))) uintptr_t km_swsh_level_cap_continue;
 __attribute__((visibility("hidden"))) volatile uint64_t km_swsh_effective_snapshot;
 }
@@ -267,6 +267,43 @@ LiteralBridge MakeLiteralBridge(uintptr_t bridge_offset,
     };
 }
 
+// In both 1.3.2 builds the vertical camera option uses bit zero of a u32.
+// Only intercept the Options serializer. Keep the game-facing bit intact,
+// and preserve unknown upper bits without adopting or overwriting them.
+constexpr uint32_t VerticalCameraKey = 0x7D249649;
+constexpr uint32_t BattleItemsMarker = 0x4B4D0100;
+constexpr uint32_t BattleItemsYes = 2;
+volatile uint32_t g_saved_upper;
+uintptr_t g_serializer_delta;
+
+bool CanStoreChoice(uint32_t upper) {
+    return upper == 0 || (upper & ~BattleItemsYes) == BattleItemsMarker;
+}
+
+bool StandaloneGameSave() {
+    return km_swsh_installed_features() == 4 && km::SwShBattleItemsUseGameSave();
+}
+
+uint64_t ReadOption(uintptr_t owner, const uint32_t* key) {
+    using Read = uint64_t (*)(uintptr_t, const uint32_t*);
+    const auto read = reinterpret_cast<Read>(g_main_base + 0x1403AE0 + g_serializer_delta);
+    const auto result = read(owner, key);
+    if (*key != VerticalCameraKey) return result;
+
+    const auto value = static_cast<uint32_t>(result >> 32);
+    const bool found = (result & 0xFF) != 0;
+    __atomic_store_n(&g_saved_upper, found ? value & ~1U : 0U, __ATOMIC_RELEASE);
+    return found ? result & 0x1FFFFFFFFULL : result;
+}
+
+uint32_t WriteOption(uintptr_t owner, const uint32_t* key, const uint32_t* value) {
+    using Write = uint32_t (*)(uintptr_t, const uint32_t*, const uint32_t*);
+    const auto write = reinterpret_cast<Write>(g_main_base + 0x140E1C0 + g_serializer_delta);
+    if (*key != VerticalCameraKey || *value > 1) return write(owner, key, value);
+    const uint32_t stored = *value | __atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE);
+    return write(owner, key, &stored);
+}
+
 bool InstallImmutableHooks(const ModuleRange& main,
                            const SwShNativeSettingsProfileView& profile) {
     km::ExecutablePatch options[2]{};
@@ -301,6 +338,18 @@ bool InstallImmutableHooks(const ModuleRange& main,
 
     km_swsh_level_cap_continue = main.base + LevelCapHookOffset + sizeof(uint32_t);
 
+    const bool save = km::SwShBattleItemsUseGameSave();
+    g_serializer_delta = profile.edition == SwShNativeSettingsEdition::Shield ? 0x30 : 0;
+    const auto read_site = main.base + 0x140DCB8 + g_serializer_delta;
+    const auto write_site = main.base + 0x140D6B8 + g_serializer_delta;
+    constexpr uint32_t retail_read = 0x97FFD78A;
+    constexpr uint32_t retail_write = 0x940002C2;
+    const auto read_hook = EncodeRelativeBranch(read_site, reinterpret_cast<uintptr_t>(ReadOption), true);
+    const auto write_hook = EncodeRelativeBranch(write_site, reinterpret_cast<uintptr_t>(WriteOption), true);
+    if (save && (!read_hook || !write_hook
+        || !MatchesWord(main, read_site - main.base, retail_read)
+        || !MatchesWord(main, write_site - main.base, retail_write))) return false;
+
     // One transaction is the entire lifetime executable mutation surface for
     // Sword/Shield. Target words and bridge bodies precede all entry words.
     const km::ExecutablePatch patches[] = {
@@ -327,12 +376,12 @@ bool InstallImmutableHooks(const ModuleRange& main,
         camera[0], camera[1], camera[2], camera[3],
         camera[4], camera[5], camera[6], camera[7], camera[8],
         battle_items,
+        {read_site, &retail_read, &read_hook, sizeof(read_hook)},
+        {write_site, &retail_write, &write_hook, sizeof(write_hook)},
     };
-    if ((km_swsh_installed_features() & 2) == 0) {
-        return km::PatchExecutableTransaction(patches + 9, 12);
-    }
-    return km::PatchExecutableTransaction(
-        patches, sizeof(patches) / sizeof(patches[0]));
+    const size_t first = (km_swsh_installed_features() & 2) == 0 ? 9 : 0;
+    const size_t end = sizeof(patches) / sizeof(patches[0]) - (save ? 0 : 2);
+    return km::PatchExecutableTransaction(patches + first, end - first);
 }
 
 bool TryLoadAndPublishJournal() {
@@ -375,7 +424,7 @@ bool TryLoadAndPublishJournal() {
 }
 
 void EnsureJournalReadiness() {
-    if (!IsActive()
+    if (!IsActive() || StandaloneGameSave()
         || __atomic_load_n(&g_journal_ready, __ATOMIC_ACQUIRE) != 0) {
         return;
     }
@@ -411,6 +460,8 @@ bool CommitAndPublishSnapshot(uint64_t packed_snapshot) {
 
     km::ApplySwShOptionsPolicy(requested);
     const auto& current = g_persisted.values;
+    // A camera or EXP change must leave the previous journal choice intact.
+    if (km::SwShBattleItemsUseGameSave()) requested.battle_items_enabled = current.battle_items_enabled;
     if (current.experience_share == requested.experience_share
         && current.experience_rate_basis_points
             == requested.experience_rate_basis_points
@@ -486,8 +537,25 @@ extern "C" uint32_t km_swsh_installed_features() {
     return features >= 1 && features <= 7 ? features : 0;
 }
 
-extern "C" bool km_swsh_settings_ready() {
-    return IsActive() && __atomic_load_n(&g_journal_ready, __ATOMIC_ACQUIRE) != 0;
+extern "C" bool km_swsh_battle_items_ready() {
+    if (!IsActive()) return false;
+    if (km::SwShBattleItemsUseGameSave()) {
+        return CanStoreChoice(__atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE));
+    }
+    return __atomic_load_n(&g_journal_ready, __ATOMIC_ACQUIRE) != 0;
+}
+
+extern "C" bool km_swsh_battle_items_enabled() {
+    SettingsValues values = km::VanillaSettings;
+    if (km::SwShBattleItemsUseGameSave()) {
+        const auto upper = __atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE);
+        if (!IsActive() || !CanStoreChoice(upper)) return false;
+        values.battle_items_enabled = (upper & BattleItemsYes) != 0;
+        km::ApplySwShOptionsPolicy(values, upper == 0);
+        return values.battle_items_enabled;
+    }
+    const auto snapshot = __atomic_load_n(&km_swsh_effective_snapshot, __ATOMIC_ACQUIRE);
+    return km::UnpackSettingsSnapshot(snapshot, &values) && values.battle_items_enabled;
 }
 
 extern "C" uint64_t km_swsh_read_settings() {
@@ -497,7 +565,7 @@ extern "C" uint64_t km_swsh_read_settings() {
     EnsureJournalReadiness();
     const auto snapshot = __atomic_load_n(
         &km_swsh_effective_snapshot, __ATOMIC_ACQUIRE);
-    if (snapshot != 0) {
+    if (snapshot != 0 && !km::SwShBattleItemsUseGameSave()) {
         return snapshot;
     }
 
@@ -514,13 +582,45 @@ extern "C" uint64_t km_swsh_read_settings() {
         -1,
         false,
     };
-    km::ApplySwShOptionsPolicy(retail_view.values, true);
+    if (snapshot == 0) {
+        km::ApplySwShOptionsPolicy(retail_view.values, true);
+    } else if (!km::UnpackSettingsSnapshot(snapshot, &retail_view.values, &retail_view.presence)) {
+        return 0;
+    }
+    if (km::SwShBattleItemsUseGameSave()) {
+        retail_view.values.battle_items_enabled = km_swsh_battle_items_enabled();
+    }
     return km::PackSettingsSnapshot(retail_view);
 }
 
 extern "C" bool km_swsh_write_settings(uint64_t snapshot) {
     EnsureJournalReadiness();
-    return CommitAndPublishSnapshot(snapshot);
+    if (!km::SwShBattleItemsUseGameSave()) return CommitAndPublishSnapshot(snapshot);
+
+    // The menu submits all rows at once. A Battle Items change alone never
+    // needs the journal. Publish it only after any other changes succeed.
+    const auto upper = __atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE);
+    SettingsValues requested{};
+    uint64_t presence = 0;
+    if (!IsActive() || !km::UnpackSettingsSnapshot(snapshot, &requested, &presence)
+        || presence != RequiredPresence) return false;
+    const auto current = km_swsh_read_settings();
+    SettingsValues visible{};
+    if (!km::UnpackSettingsSnapshot(current, &visible)) return false;
+    km::ApplySwShOptionsPolicy(requested);
+    const bool changed = requested.battle_items_enabled != visible.battle_items_enabled;
+    if (changed && !CanStoreChoice(upper)) return false;
+
+    SettingsState other{SettingsFamily::SwordShield, g_profile->title_id, 0,
+                        presence, requested, -1, false};
+    other.values.battle_items_enabled = visible.battle_items_enabled;
+    if (km::PackSettingsSnapshot(other) != current && !CommitAndPublishSnapshot(snapshot)) return false;
+    if (!changed) return true;
+
+    auto expected = upper;
+    const auto next = BattleItemsMarker | (requested.battle_items_enabled ? BattleItemsYes : 0U);
+    return __atomic_compare_exchange_n(&g_saved_upper, &expected, next, false,
+                                       __ATOMIC_RELEASE, __ATOMIC_RELAXED);
 }
 
 extern "C" uint32_t km_swsh_share_callback() {
@@ -579,7 +679,7 @@ extern "C" uint32_t km_swsh_apply_level_cap(
 namespace km {
 
 void PollSwShSettings() {
-    if (!IsActive() || __atomic_load_n(&g_journal_ready, __ATOMIC_ACQUIRE) != 0) return;
+    if (!IsActive() || StandaloneGameSave() || __atomic_load_n(&g_journal_ready, __ATOMIC_ACQUIRE) != 0) return;
     // Retry unavailable storage on the existing field thread at a bounded
     // cadence. Options and successful camera construction try immediately.
     if (__atomic_fetch_add(&g_journal_retry_callbacks, 1, __ATOMIC_RELAXED)

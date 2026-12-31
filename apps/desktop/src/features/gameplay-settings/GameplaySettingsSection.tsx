@@ -58,6 +58,7 @@ export function GameplaySettingsSection({
   scope
 }: GameplaySettingsSectionProps) {
   const { t } = useLocalization();
+  const showBeta = !cameraHook && !battleItems;
   const HeadingIcon = cameraHook ? Cctv : battleItems ? Pill : cameraControl ? Camera : FlaskConical;
   const [hookStatus, setHookStatus] = useState<CameraHookStatus | null>(null);
   const stableScope = useMemo<OutputSafetyScope | null>(
@@ -89,7 +90,7 @@ export function GameplaySettingsSection({
           <div>
             <div className="gameplay-settings__title-row">
               <h2 id="gameplay-settings-title">{t(cameraHook ? 'cameraHook.title' : battleItems ? 'battleItems.title' : cameraControl ? 'cameraControl.title' : 'gameplaySettings.title')}</h2>
-              {!cameraHook ? <span className="gameplay-settings__beta-badge">{t('gameplaySettings.betaBadge')}</span> : null}
+              {showBeta ? <span className="gameplay-settings__beta-badge">{t('gameplaySettings.betaBadge')}</span> : null}
             </div>
 
           </div>
@@ -110,7 +111,7 @@ export function GameplaySettingsSection({
         </div>
       </details> : null}
 
-      {!cameraHook ? <div className="gameplay-settings__beta-notice" role="note">
+      {showBeta ? <div className="gameplay-settings__beta-notice" role="note">
         <ShieldAlert aria-hidden="true" size={20} />
         <div>
           <p>{t('gameplaySettings.destination.beta')}</p>

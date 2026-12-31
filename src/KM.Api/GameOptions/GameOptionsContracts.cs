@@ -9,6 +9,6 @@ public sealed record LoadGameOptionsRequest(ProjectPathsDto Paths);
 public sealed record StageGameOptionsRequest(ProjectPathsDto Paths, IReadOnlyList<int> Selections, EditSessionDto? Session);
 public sealed record GameOptionsWorkflowDto(bool CanEdit, ProjectGameDto? DetectedGame,
     IReadOnlyList<int> Selections, string SourceLayer, IReadOnlyList<ApiDiagnostic> Diagnostics,
-    int InstalledFeatures = 0);
+    int InstalledFeatures = 0, bool SupportsBattleItemsGameSave = false);
 public sealed record LoadGameOptionsResponse(GameOptionsWorkflowDto Workflow);
 public sealed record StageGameOptionsResponse(GameOptionsWorkflowDto Workflow, EditSessionDto Session, IReadOnlyList<ApiDiagnostic> Diagnostics);
