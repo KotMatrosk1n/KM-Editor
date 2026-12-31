@@ -92,6 +92,14 @@ internal sealed partial class SharedGameplayMenuApplicationService
     private static InGameSettingsPackageVersionDto RecognizePreviousRuntime(ReviewedTarget runtime) =>
         runtime.State.Sha256 switch
         {
+            // 47338258, masks 1 to 7
+            "27978b0710b64095e2fc9d0ddeb47832e8db1aa4493664d65ae1febb2169a748" or
+            "acba42c3d0d7b44e8a71d4c1e0ccdad609b0fb2649852c3958ebde22c628b0cb" or
+            "f5023c0544c4744486a8c05e2ae5874b7a6ee948208c615c2263b51c6e49b5a1" or
+            "ea70918ae4ef4f2834b6dc8acfcaea0f3aa9fee9c9806dadedc3933f38b717c5" or
+            "b119245a6bc00a41e680e3e1654e739486adb40ad0d859f73829915b434b97a8" or
+            "87b88bd73cc5b65dea2c1dbcc1d4b482a265408d80a03b1987439d5f5ca81018" or
+            "81bc5d49d4ec7043036a3d2b73763c676156d1a52bbf54d2bfc5bdafbbb02778" => new(2, 5, 11),
             // df87a2ab, masks 1 to 7
             "68306a9b6afc3cfc33e7f602c617c51133f21fdb2ac2e06b783c6a2cb9dc4b10" or
             "fedd7b173939bed1694bc17998d201209ed50f28ed276b4a5c2adf5bb96e58bc" or

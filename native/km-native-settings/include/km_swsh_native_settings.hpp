@@ -2,7 +2,8 @@
 #pragma once
 
 extern "C" unsigned int km_swsh_installed_features();
-extern "C" bool km_swsh_settings_ready();
+extern "C" bool km_swsh_battle_items_ready();
+extern "C" bool km_swsh_battle_items_enabled();
 
 #include "km_settings.hpp"
 

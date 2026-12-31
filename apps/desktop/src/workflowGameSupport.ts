@@ -173,6 +173,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'shakingTrees',
   'restoreMissingPokemon',
       'heldItemChance',
+      'battleItems',
       'gameOptions',
       'gameplayRules',
       'gameplaySettings',
@@ -186,7 +187,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     id: 'betaEditors',
     label: 'Beta Editors',
     labelKey: 'workbench.navigation.betaEditors',
-    sectionIds: ['cameraControl', 'battleItems', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper', 'summaryStats']
+    sectionIds: ['cameraControl', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper', 'summaryStats']
   }
 ];
 

@@ -17,6 +17,7 @@ using KM.SwSh.HeldItemChance;
 using KM.SwSh.GameOptions;
 using KM.SwSh.MoveRestoration;
 using KM.SwSh.Obedience;
+using KM.SwSh.Restoration;
 using KM.Formats.SwSh;
 using KM.SwSh.DynamaxAdventures;
 using KM.SwSh.TrainerDynamax;
@@ -122,6 +123,7 @@ public static class SwShKnownExecutableCompositionVerifier
                 recognizedTransformation = true;
             }
             if (!NormalizeSpecies(retail, ref normalized, expectedGame, ref recognizedTransformation)
+                || !NormalizeRestorationAssets(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeItemEvolutionLevels(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeBattleHeap(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeMegaItems(retail, ref normalized, expectedGame, ref recognizedTransformation)
@@ -190,6 +192,21 @@ public static class SwShKnownExecutableCompositionVerifier
         if (!KM.SwSh.Restoration.SwShRestorationSpeciesPatcher.Read(normalized, game).Installed) return true;
         normalized = KM.SwSh.Restoration.SwShRestorationSpeciesPatcher.RestoreFromBase(retail, normalized, game);
         recognizedTransformation = true;
+        return true;
+    }
+
+    private static bool NormalizeRestorationAssets(byte[] retail, ref byte[] normalized, ProjectGame game, ref bool recognizedTransformation)
+    {
+        if (SwShRestorationCryPatcher.Read(normalized, game).Species.Length != 0)
+        {
+            normalized = SwShRestorationCryPatcher.Apply(retail, normalized, game, []);
+            recognizedTransformation = true;
+        }
+        if (SwShRestorationSamplerPatcher.Read(normalized, game).Installed)
+        {
+            normalized = SwShRestorationSamplerPatcher.RestoreFromBase(retail, normalized, game);
+            recognizedTransformation = true;
+        }
         return true;
     }
 

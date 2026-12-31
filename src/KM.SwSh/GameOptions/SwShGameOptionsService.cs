@@ -19,7 +19,7 @@ namespace KM.SwSh.GameOptions;
 
 public sealed record SwShGameOptionsWorkflow(bool CanEdit, ProjectGame? DetectedGame,
     IReadOnlyList<int> Selections, string SourceLayer, IReadOnlyList<ValidationDiagnostic> Diagnostics,
-    int InstalledFeatures = 0);
+    int InstalledFeatures = 0, bool SupportsBattleItemsGameSave = false);
 public sealed record SwShGameOptionsResult(SwShGameOptionsWorkflow Workflow, EditSession Session,
     IReadOnlyList<ValidationDiagnostic> Diagnostics);
 
@@ -44,8 +44,9 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
     {
         var diagnostics = new List<ValidationDiagnostic>();
         var state = Read(paths, diagnostics);
+        var features = ReadInstalledFeatures(paths, out var supportsGameSave);
         return new(state?.CanEdit == true, paths.SelectedGame, state?.Selections ?? [],
-            state?.Layer.ToString().ToLowerInvariant() ?? "missing", diagnostics, ReadInstalledFeatures(paths));
+            state?.Layer.ToString().ToLowerInvariant() ?? "missing", diagnostics, features, supportsGameSave);
     }
 
     public SwShGameOptionsResult Stage(ProjectPaths paths, IReadOnlyList<int>? selections, EditSession? session)
@@ -54,8 +55,9 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
         var diagnostics = new List<ValidationDiagnostic>();
         var state = Read(paths, diagnostics);
         RequireEditable(state, diagnostics);
-        try { selections = SwShGameOptionsPolicy.Normalize(selections); }
+        try { selections = NormalizeEdit(selections, state?.Selections); }
         catch (InvalidDataException exception) { diagnostics.Add(Error(SelectionsCode, exception.Message, "selections")); }
+        ValidateStorage(paths, state, selections, diagnostics);
         if (state is not null && !HasErrors(diagnostics))
         {
             var retained = current.PendingEdits.Where(edit => edit.Domain != Domain);
@@ -68,8 +70,9 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
     public SwShEditSessionValidation Validate(ProjectPaths paths, EditSession session)
     {
         var diagnostics = new List<ValidationDiagnostic>();
-        RequireEditable(Read(paths, diagnostics), diagnostics);
-        _ = Decode(session, diagnostics);
+        var state = Read(paths, diagnostics);
+        RequireEditable(state, diagnostics);
+        ValidateStorage(paths, state, Decode(session, diagnostics, state?.Selections), diagnostics);
         return new(session, !HasErrors(diagnostics), diagnostics);
     }
 
@@ -78,7 +81,8 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
         var diagnostics = new List<ValidationDiagnostic>();
         var state = Read(paths, diagnostics);
         RequireEditable(state, diagnostics);
-        var selections = Decode(session, diagnostics);
+        var selections = Decode(session, diagnostics, state?.Selections);
+        ValidateStorage(paths, state, selections, diagnostics);
         if (state is null || HasErrors(diagnostics)) return new(session.Id, [], diagnostics);
         var sources = new ProjectFileReference[] { new(ProjectFileLayer.Base, MainPath) }
             .Append(new(ProjectFileLayer.Generated, "exefs/subsdk9"))
@@ -103,7 +107,7 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
             if (!verified.TryPrepareSnapshotPlan(CreateChangePlan(verified.ApplyPaths, session), out var prepared))
                 return Result(plan, [], [.. prepared.Diagnostics, Error(StaleCode, "Game Options sources changed. Review again.")]);
             var state = Read(verified.ApplyPaths, diagnostics);
-            var selections = Decode(session, diagnostics);
+            var selections = Decode(session, diagnostics, state?.Selections);
             if (state is null || HasErrors(diagnostics)) return Result(plan, [], diagnostics);
             if (prepared.Writes.Count == 0) return verified.Commit(Result(prepared, [], diagnostics));
             var bytes = SwShGameOptionsPatcher.Apply(state.Vanilla, state.Source, paths.SelectedGame, selections);
@@ -157,18 +161,38 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
             "game-options", "selections", payload);
     }
 
-    private static int ReadInstalledFeatures(ProjectPaths paths)
+    private static void ValidateStorage(ProjectPaths paths, State? state, IReadOnlyList<int>? selections,
+        List<ValidationDiagnostic> diagnostics)
     {
+        const int index = SwShGameOptionsPolicy.BattleItemsGameSave;
+        if (state is null || HasErrors(diagnostics) || selections?[index] != 1 || state.Selections[index] == 1) return;
+        ReadInstalledFeatures(paths, out var supported);
+        if (!supported) diagnostics.Add(Error(SelectionsCode, "Install or update Battle Items before enabling save storage."));
+    }
+
+    private static int ReadInstalledFeatures(ProjectPaths paths, out bool supportsGameSave)
+    {
+        supportsGameSave = false;
         try
         {
             var runtime = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, "exefs/subsdk9");
             return runtime is not null && File.Exists(runtime)
-                ? (int)SwShNativeMenuFeatureReader.Read(File.ReadAllBytes(runtime)) : 0;
+                ? (int)SwShNativeMenuFeatureReader.Read(File.ReadAllBytes(runtime), out supportsGameSave) : 0;
         }
         catch (Exception exception) when (IsSourceError(exception)) { return 0; }
     }
 
-    internal static int[] Decode(EditSession session, List<ValidationDiagnostic> diagnostics)
+    // Older sessions cannot express choices introduced after they were staged.
+    // Keep those choices from the reviewed executable, including save storage.
+    private static int[] NormalizeEdit(IReadOnlyList<int>? selections, int[]? current)
+    {
+        var values = SwShGameOptionsPolicy.Normalize(selections);
+        if (current is not null && selections is not null && selections.Count < current.Length)
+            current.AsSpan(selections.Count).CopyTo(values.AsSpan(selections.Count));
+        return values;
+    }
+
+    internal static int[] Decode(EditSession session, List<ValidationDiagnostic> diagnostics, int[]? current = null)
     {
         if (session.PendingEdits.Count != 1) { diagnostics.Add(Error(SessionCode, "Stage game option selections before review.")); return []; }
         var edit = session.PendingEdits[0];
@@ -182,7 +206,7 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
         if (edit.Domain != Domain || edit.RecordId != expected.RecordId || edit.Field != expected.Field
             || edit.NewValue != expected.NewValue || edit.Summary != expected.Summary || !edit.Sources.SequenceEqual(expected.Sources))
             diagnostics.Add(Error(SessionCode, "The staged game option selections are inconsistent. Stage them again."));
-        return SwShGameOptionsPolicy.Normalize(selections);
+        return NormalizeEdit(selections, current);
     }
 
     private static void RequireEditable(State? state, List<ValidationDiagnostic> diagnostics)

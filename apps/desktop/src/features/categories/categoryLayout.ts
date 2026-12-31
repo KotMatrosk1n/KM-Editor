@@ -93,7 +93,10 @@ export function resolveEditorCategories(
     }
     for (const id of definition.sectionIds) {
       if (!assigned.has(id) && !lockedEditors.has(id)) {
-        group.sectionIds.push(id);
+        // Older layouts never saved Battle Items while it was in Beta Editors.
+        const before = id === 'battleItems' ? group.sectionIds.indexOf('gameOptions') : -1;
+        if (before >= 0) group.sectionIds.splice(before, 0, id);
+        else group.sectionIds.push(id);
         assigned.add(id);
       }
     }

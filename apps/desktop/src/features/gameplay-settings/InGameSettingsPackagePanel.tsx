@@ -837,7 +837,8 @@ export function InGameSettingsPackagePanel({
       {snapshot ? <details className="in-game-settings-package__contents">
         <summary>{t('gameplaySettings.destination.details')}</summary>
         <div className="in-game-settings-package__technical">
-          {!settingsOnly ? <p><code>{useSharedOutput ? 'romfs/ · exefs/' : generatedTitleRoot}</code></p> : null}<p><code>{settingsJournalPath}</code></p>
+          {!settingsOnly ? <p><code>{useSharedOutput ? 'romfs/ · exefs/' : generatedTitleRoot}</code></p> : null}
+          {!battleItems ? <p><code>{settingsJournalPath}</code></p> : null}
       <div className="in-game-settings-package__status" aria-live="polite">
         <div>
           <span>{t('gameplaySettings.inGamePackage.statusLabel')}</span>

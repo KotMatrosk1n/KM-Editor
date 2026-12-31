@@ -47,15 +47,20 @@ to their game installation. Emulator output omits duplicate configuration files;
 preparation includes its settings journal for manual placement. Removing prepared output
 preserves other installed features and independent edits.
 
-**Battle Items** is a separate Sword and Shield Beta editor. Installing it alone blocks ordinary
-items selected from the player's battle Bag without requiring a settings file. Balls retain their
-original eligibility, and field use, opposing trainers, and held items retain their normal behavior.
-With a valid shared settings file, **Battle Items** normally appears in Options. Yes allows items
-and No blocks them. In KM's **Game Options**, setting **No** to **On** and checking **Hide** for
-**Yes** removes the entire row and blocks items even if the file contains a saved Yes.
-Without a valid file the row stays hidden and the restriction remains active.
-Fresh Battle Items output omits the settings file; adding or removing it from existing shared output
-preserves the installation's settings delivery choice and saved values.
+**Advanced Editors > Battle Items** lets Sword and Shield players allow or block ordinary
+items from the Bag during battle. Balls retain their original eligibility. Field use, opposing
+trainers, and held items keep their normal behavior.
+
+Install or update Battle Items, then select **Battle Items** in **Game Options** and enable
+**Save with the game**. Leave both choices on **Default** and both **Hide** boxes clear to let
+players choose in Options. The initial choice is No. Saving the game stores the choice in that
+save. Battle Items needs only `romfs` and `exefs` in this mode and ignores any previous choice
+in `settings.bin`. Camera Control and Gameplay Settings still use their shared settings file.
+
+Existing projects keep their settings file behavior until the author enables **Save with the game**.
+With file storage the row requires a valid shared settings file. Without one the row stays hidden
+and the game blocks items. In either mode, setting **No** to **On** and checking **Hide** for
+**Yes** hides the row and blocks items even if the player previously saved Yes.
 
 Camera Control remains a Beta feature. Area geometry and complete scene coverage still
 require verification during gameplay.
@@ -65,8 +70,8 @@ prepares module memory and relocations. During this initialization, it resolves
 the required guest filesystem APIs, recognizes one exact supported executable profile, verifies
 every patch preimage, and installs that title's complete immutable hook set in one transaction.
 Executable code is never patched again during that process. If the KM-owned dual-slot settings
-journal is not readable yet, EXP and camera hooks retain retail-equivalent values, while installed
-Battle Items retains its standalone restriction. Sword and Shield
+journal is not readable yet, EXP and camera hooks retain retail-equivalent values, while Battle Items
+uses the game save when enabled or blocks items in settings file mode. Sword and Shield
 defer all journal access until camera construction or Options callbacks run on initialized game
 threads. Field updates retry unavailable storage at a bounded cadence without a background thread.
 Later menu changes commit and verify the journal,

@@ -17,3 +17,11 @@
 .game-option-choice .searchable-option-input { width: 100%; min-width: 0; }
 .game-option-hide { display: flex; align-items: center; gap: .4rem; }
 .game-option-hide input { flex: 0 0 auto; }
+.game-option-storage {
+  display: grid;
+  gap: .35rem;
+  max-inline-size: 42rem;
+  margin-block-end: .6rem;
+}
+.game-option-storage label { font-weight: 600; }
+.game-option-storage > span { color: var(--color-text-muted); font-size: .9rem; }
