@@ -50,9 +50,10 @@ preserves other installed features and independent edits.
 **Battle Items** is a separate Sword and Shield Beta editor. Installing it alone blocks ordinary
 items selected from the player's battle Bag without requiring a settings file. Balls retain their
 original eligibility, and field use, opposing trainers, and held items retain their normal behavior.
-With a readable shared Camera Hook journal, **Battle Items: Yes / No** appears in Options and uses
-the saved choice: Yes allows items and No blocks them. Without that journal the row is hidden and
-the restriction remains active. Existing saved choices and earlier journal migrations remain unchanged.
+With a valid shared settings file, **Battle Items** normally appears in Options. Yes allows items
+and No blocks them. In KM's **Game Options**, setting **No** to **On** and checking **Hide** for
+**Yes** removes the entire row and blocks items even if the file contains a saved Yes.
+Without a valid file the row stays hidden and the restriction remains active.
 Fresh Battle Items output omits the settings file; adding or removing it from existing shared output
 preserves the installation's settings delivery choice and saved values.
 
