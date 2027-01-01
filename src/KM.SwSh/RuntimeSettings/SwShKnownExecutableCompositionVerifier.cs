@@ -153,10 +153,11 @@ public static class SwShKnownExecutableCompositionVerifier
                 return false;
             }
 
-            // Adventure changes require paired archive proof. Without it, their
-            // remaining bytes cannot pass the final comparison with the base.
-            return recognizedTransformation
-                && NsoRegisteredRegionCompositionVerifier.SemanticallyMatches(retail, normalized);
+            // After removing the other verified changes, only the base image
+            // or the complete Health and Status patch may remain.
+            return (recognizedTransformation
+                    && NsoRegisteredRegionCompositionVerifier.SemanticallyMatches(retail, normalized))
+                || MatchesHealthAndStatus(retail, normalized, expectedGame);
         }
         catch (Exception exception) when (exception is
             ArgumentException or
@@ -165,6 +166,23 @@ public static class SwShKnownExecutableCompositionVerifier
         {
             return false;
         }
+    }
+
+    private static bool MatchesHealthAndStatus(byte[] retail, byte[] normalized, ProjectGame game)
+    {
+        if (retail.Length < NsoFile.HeaderSize
+            || SwShExecutableMergeSupport.GameForBuild(Convert.ToHexString(retail.AsSpan(0x40, 0x20))) != game)
+            return false;
+
+        // Each pair covers the entire decompressed text segment before and
+        // after the patch. No individual instruction range is ignored.
+        var (original, patched) = game == ProjectGame.Sword
+            ? ("82A40B8D3C334DBA1B5D9D1F2F99D5BA6A04D0B1953A069C39C3E9097264A37E",
+               "FE76867BCF5398A23D4D0A9AD24180D3130B1B0EA6D5B266D430716F943CCDC4")
+            : ("88F4650C736FB61E1D0C624BFDFF1718C87A286F2686C7C3CBB9378301F8EB28",
+               "71168563A5C878091AFC5B7745F499B78D196D86260386D8F4DD730454B51DD4");
+        return NsoRegisteredRegionCompositionVerifier.MatchesKnownTextPatch(
+            retail, normalized, Convert.FromHexString(original), Convert.FromHexString(patched));
     }
 
     private static bool NormalizeTrainers(byte[] retail, ref byte[] normalized,

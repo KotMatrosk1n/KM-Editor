@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using K4os.Compression.LZ4;
 
 namespace KM.Formats.Executable;
@@ -20,7 +21,28 @@ public static class NsoRegisteredRegionCompositionVerifier
     /// </summary>
     public static bool SemanticallyMatches(
         ReadOnlySpan<byte> retailMain,
-        ReadOnlySpan<byte> candidateMain)
+        ReadOnlySpan<byte> candidateMain) =>
+        MatchesImage(retailMain, candidateMain, default, default);
+
+    /// <summary>
+    /// Requires the exact original and patched text segments identified by their
+    /// SHA-256 hashes. All other parts of the image must still match retail.
+    /// </summary>
+    public static bool MatchesKnownTextPatch(
+        ReadOnlySpan<byte> retailMain,
+        ReadOnlySpan<byte> candidateMain,
+        ReadOnlySpan<byte> retailTextHash,
+        ReadOnlySpan<byte> patchedTextHash) =>
+        retailTextHash.Length == SHA256.HashSizeInBytes
+        && patchedTextHash.Length == SHA256.HashSizeInBytes
+        && !retailTextHash.SequenceEqual(patchedTextHash)
+        && MatchesImage(retailMain, candidateMain, retailTextHash, patchedTextHash);
+
+    private static bool MatchesImage(
+        ReadOnlySpan<byte> retailMain,
+        ReadOnlySpan<byte> candidateMain,
+        ReadOnlySpan<byte> retailTextHash,
+        ReadOnlySpan<byte> patchedTextHash)
     {
         if (retailMain.IsEmpty || candidateMain.IsEmpty)
         {
@@ -29,7 +51,7 @@ public static class NsoRegisteredRegionCompositionVerifier
 
         if (retailMain.SequenceEqual(candidateMain))
         {
-            return true;
+            return patchedTextHash.IsEmpty;
         }
 
         try
@@ -50,8 +72,13 @@ public static class NsoRegisteredRegionCompositionVerifier
                 && retail.Flags == candidate.Flags
                 && retail.BuildId.AsSpan().SequenceEqual(candidate.BuildId)
                 && NormalizeHeader(retail).AsSpan().SequenceEqual(NormalizeHeader(candidate))
-                && retail.Text.DecompressedData.AsSpan()
-                    .SequenceEqual(candidate.Text.DecompressedData)
+                // The segment checks below validate both declared hashes against
+                // the decoded bytes. A text patch requires those checks enabled.
+                && (patchedTextHash.IsEmpty
+                    ? retail.Text.DecompressedData.AsSpan().SequenceEqual(candidate.Text.DecompressedData)
+                    : retail.Flags.HasFlag(NsoFlags.CheckHashText)
+                        && retail.Text.Hash.AsSpan().SequenceEqual(retailTextHash)
+                        && candidate.Text.Hash.AsSpan().SequenceEqual(patchedTextHash))
                 && retail.Ro.DecompressedData.AsSpan()
                     .SequenceEqual(candidate.Ro.DecompressedData)
                 && retail.Data.DecompressedData.AsSpan()
