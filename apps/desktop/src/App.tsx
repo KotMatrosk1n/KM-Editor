@@ -583,7 +583,7 @@ import {
   type FieldHelpGame
 } from './fieldHelpCatalog';
 import { scopedEditorPanelSectionIds, useScopedEditorPanelOutput } from './components/scopedEditorPanelOutput';
-import { completeSuccessfulApplyResult } from './applyResultDiagnostics';
+import { completeSuccessfulApplyResult, hasAppliedOutputChanges } from './applyResultDiagnostics';
 import { PokemonYieldConfirmationModal } from './components/PokemonYieldConfirmationModal';
 import { PokemonMaterialDropCountModal } from './components/PokemonMaterialDropCountModal';
 import { useModalDialog } from './components/useModalDialog';
@@ -19651,15 +19651,14 @@ export function App({
         response.applyResult,
         planToApply
       );
-      const didWriteFiles =
-        !hasApplyErrors && completedApplyResult.writtenFiles.length > 0;
+      const didApplyChanges = hasAppliedOutputChanges(completedApplyResult);
       const hasApplyWarnings = completedApplyResult.diagnostics.some(
         (diagnostic) => diagnostic.severity === 'warning'
       );
       const shouldRetainApplyResult =
-        !didWriteFiles || hasApplyWarnings || completedApplyResult.outputTransaction !== null;
+        !didApplyChanges || hasApplyWarnings || completedApplyResult.outputTransaction !== null;
 
-      if (didWriteFiles) {
+      if (didApplyChanges) {
         editSessionMutationGenerationRef.current += 1;
         editSessionMutationQueueRef.current = Promise.resolve();
         editSessionRef.current = null;
@@ -19691,19 +19690,19 @@ export function App({
       }
 
       if (!isCurrentProjectOperation()) {
-        if (didWriteFiles || completedApplyResult.outputTransaction !== null) {
+        if (didApplyChanges || completedApplyResult.outputTransaction !== null) {
           await notifyOutputMutation();
         }
         return;
       }
 
-      if (didWriteFiles) {
+      if (didApplyChanges) {
         progress.refresh();
         await refreshLoadedWorkflowsAfterApply(paths, isCurrentProjectOperation, progress.refresh,
           completedApplyResult.writtenFiles, reviewedSession.pendingEdits);
       }
 
-      if (didWriteFiles || completedApplyResult.outputTransaction !== null) {
+      if (didApplyChanges || completedApplyResult.outputTransaction !== null) {
         await notifyOutputMutation();
       }
 
@@ -59787,21 +59786,18 @@ function ChangesSection({
     (edit) => edit.association === null
   );
   const isPendingValidationBusy = isSessionValidating || isChangePlanCreating;
-  const hasWriteErrors =
-    applyResult?.diagnostics.some((diagnostic) => diagnostic.severity === 'error') ?? false;
+  const didApplyChanges = applyResult !== null && hasAppliedOutputChanges(applyResult);
   const progressSteps = [
     {
       complete: pendingEdits.length > 0 || changePlan !== null || applyResult !== null,
       label: 'Staged'
     },
     {
-      complete: Boolean(changePlan?.canApply) ||
-        (applyResult !== null && !hasWriteErrors && applyResult.writtenFiles.length > 0),
+      complete: Boolean(changePlan?.canApply) || didApplyChanges,
       label: 'Review'
     },
     {
-      complete:
-        applyResult !== null && !hasWriteErrors && applyResult.writtenFiles.length > 0,
+      complete: didApplyChanges,
       label: 'Written'
     }
   ];

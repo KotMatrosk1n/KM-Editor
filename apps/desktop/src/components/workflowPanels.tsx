@@ -26,6 +26,7 @@ import {
 import { mergeEditorDiagnostics } from './commonEditorDiagnosticsState';
 import { ReportableDiagnosticIssuesLink } from './ReportableErrorScreen';
 import { BugReportActions } from './BugReportActions';
+import { hasAppliedOutputChanges } from '../applyResultDiagnostics';
 
 export type WorkflowPanelOutput = {
   actionDiagnostics: ApiDiagnostic[];
@@ -79,8 +80,10 @@ export function ApplyResultSection({ applyResult, compact = false }: { applyResu
       ? outputTransaction?.outcome === 'rolledBack'
         ? t('workflowPanels.outputTransaction.outcome.rolledBack')
         : 'Warning'
-      : applyResult.writtenFiles.length > 0
-        ? 'Written'
+      : hasAppliedOutputChanges(applyResult)
+        ? applyResult.writtenFiles.length > 0
+          ? 'Written'
+          : t('workflowPanels.outputTransaction.outcome.committed')
         : 'No changes';
   const ResultIcon = hasErrors ? AlertCircle : hasWarnings ? AlertTriangle : CheckCircle;
 

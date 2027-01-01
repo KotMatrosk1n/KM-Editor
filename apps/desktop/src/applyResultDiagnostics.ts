@@ -1,5 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+import type { ApplyResult } from './bridge/contracts';
+
+export function hasAppliedOutputChanges(result: ApplyResult): boolean {
+  if (result.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
+    return false;
+  }
+  const transaction = result.outputTransaction;
+  return transaction
+    ? transaction.outcome === 'committed' && transaction.targetCount > 0
+    : result.writtenFiles.length > 0;
+}
+
 type DiagnosticShape = {
   code?: string | null;
   domain?: string | null;
