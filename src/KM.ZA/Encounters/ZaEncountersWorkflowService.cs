@@ -419,6 +419,7 @@ internal sealed class ZaEncountersWorkflowService
                                 return slot with
                                 {
                                     CanRevertToVanilla = canRevert,
+                                    CityAlphaRepairId = catalog.GetCityAlphaRepairId(slot.PokemonDataSourceIndex),
                                     RevertToVanillaBlockedReason = canRevert
                                         ? null
                                         : blockedReason,

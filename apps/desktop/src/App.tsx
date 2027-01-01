@@ -1974,6 +1974,7 @@ const zaEncounterShowMapIconFieldName = 'showMapIcon';
 const zaEncounterAppearanceMinCountFieldName = 'appearanceMinCount';
 const zaEncounterAppearanceMaxCountFieldName = 'appearanceMaxCount';
 const zaEncounterAlphaChanceFieldName = 'alphaChancePercent';
+const zaCityAlphaRepairFieldName = 'repairCityAlpha';
 const zaEncounterAlphaLevelBonusFieldName = 'alphaLevelBonus';
 const zaEncounterPlayerPartnerLevelFieldName = 'playerPartnerLevel';
 const zaEncounterTraitFieldNames = new Set<string>([
@@ -38615,9 +38616,14 @@ function getEncounterPendingEditDisplayDetails(
   const tableLocation = table && isZaEncounter && isZaBossEncounterTable(table)
     ? formatZaEncounterBrowserLocation(table, null)
     : table?.location;
+  const cityAlphaRepair = edit.field === zaCityAlphaRepairFieldName;
 
   return createPendingEditDisplayDetails(edit, {
     editorLabel,
+    fieldLocalizationKey: cityAlphaRepair ? 'za.encounters.cityAlpha.field' : undefined,
+    newValueLocalizationKey: cityAlphaRepair ? 'za.encounters.cityAlpha.value' : undefined,
+    summaryLocalizationKey: cityAlphaRepair && slotRecord ? 'za.encounters.cityAlpha.summary' : undefined,
+    summaryLocalizationParams: cityAlphaRepair && slotRecord ? { species: slotRecord.species } : undefined,
     fieldLabel: field?.label,
     newValueLabel: formatPendingEditValue(edit.newValue, field),
     recordLocalizationKey: table && slotRecord
@@ -47616,6 +47622,24 @@ function SelectedEncounterPanel({
   const canSaveEncounterDrafts =
     editSession !== null && canEditEncounters && !isEncounterUpdating && !isEncounterClipboardBusy &&
     encounterStagePlan.updates.length > 0 && encounterStagePlan.invalidFields.length === 0;
+  const cityAlphaRepairs = useMemo(() => {
+    const updates: EncounterSlotFieldUpdate[] = [];
+    if (editorFamily !== 'za' || !canEditEncounters) return updates;
+    // A shared encounter can appear in multiple locations. Ordinary pending
+    // edits of that record already restore its story condition on Apply.
+    const covered = getPendingEncounterRecordIds(editSession);
+    for (const { tableId, slots } of tables) {
+      for (const slot of slots) {
+        const { encounterRecordId, cityAlphaRepairId } = slot;
+        if (!cityAlphaRepairId || !encounterRecordId || covered.has(encounterRecordId)) continue;
+        covered.add(encounterRecordId);
+        updates.push({ tableId, slot: slot.slot, changes: [{ field: zaCityAlphaRepairFieldName, value: cityAlphaRepairId }] });
+      }
+    }
+    return updates;
+  }, [canEditEncounters, editSession, editorFamily, tables]);
+  const hasStagedCityAlphaRepairs = editorFamily === 'za' &&
+    editSession?.pendingEdits.some(edit => edit.field === zaCityAlphaRepairFieldName);
   const workflowHasZaAlphaChanceField = editableFields.some(
     (field) => field.field === zaEncounterAlphaChanceFieldName
   );
@@ -48052,6 +48076,28 @@ function SelectedEncounterPanel({
               records: new Set(encounterStagePlan.updates.map(update => `${update.tableId}:${update.slot}`)).size })}
           </span>
         </EditorSessionBarActions>
+      ) : null}
+      {cityAlphaRepairs.length > 0 ? (
+        <div className="draft-action-row za-city-alpha-repair">
+          <div>
+            <strong>{t('za.encounters.cityAlpha.title')}</strong>
+            <p>{t('za.encounters.cityAlpha.help')}</p>
+          </div>
+          <button
+            className="secondary-button"
+            disabled={!editSession || isEditStarting || isEncounterUpdating || isEncounterClipboardBusy}
+            onClick={() => void onUpdateEncounterSlotUpdates(cityAlphaRepairs)}
+            type="button"
+          >
+            <ShieldCheck aria-hidden="true" size={16} />
+            {t('za.encounters.cityAlpha.stage', { count: cityAlphaRepairs.length })}
+          </button>
+        </div>
+      ) : hasStagedCityAlphaRepairs ? (
+        <div className="draft-action-row za-city-alpha-repair" role="status">
+          <ShieldCheck aria-hidden="true" size={16} />
+          <span>{t('za.encounters.cityAlpha.staged')}</span>
+        </div>
       ) : null}
       <div className="panel-heading">
         <ShieldCheck aria-hidden="true" size={18} />

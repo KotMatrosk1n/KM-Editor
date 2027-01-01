@@ -3324,6 +3324,13 @@
     "za.encounters.phaseConditionsLabel": "Condiciones de fase del generador",
     "za.encounters.time.day": "Día",
     "za.encounters.time.night": "Noche",
+    "za.encounters.cityAlpha.title": "Encuentros Alfa fuera de las zonas salvajes",
+    "za.encounters.cityAlpha.help": "A estos encuentros les falta la condición de la historia que permite la aparición aleatoria de Pokémon Alfa. La reparación conserva las probabilidades actuales.",
+    "za.encounters.cityAlpha.stage": "Preparar todas las reparaciones ({count})",
+    "za.encounters.cityAlpha.staged": "Reparaciones de encuentros Alfa preparadas. Revísalas y aplícalas en Cambios.",
+    "za.encounters.cityAlpha.field": "Condición de la historia para Pokémon Alfa",
+    "za.encounters.cityAlpha.summary": "Reparar encuentros Alfa de {species} en la ciudad",
+    "za.encounters.cityAlpha.value": "Restaurada",
     "za.encounters.revertToVanilla": "Revertir a Vanilla",
     "za.encounters.reverting": "Revirtiendo",
     "za.encounters.revertHelp": "Prepara los valores base verificados del encuentro seleccionado. Los datos compartidos del Pokemon actualizan todas las ubicaciones vinculadas; la configuración del generador solo se aplica a esta ubicación y este generador.",
@@ -5859,6 +5866,7 @@
     "pla.field.baseExperience": "Experiencia base"
   },
   "literals": {
+    "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.": "Los encuentros Alfa de la ciudad han cambiado. Vuelve a cargar Encuentros salvajes y prepara las reparaciones de nuevo.",
     "Battle effects": "Efectos de combate",
     "These settings apply across the game.": "Estos ajustes se aplican a todo el juego.",
     "Weather power": "Potencia según el clima",

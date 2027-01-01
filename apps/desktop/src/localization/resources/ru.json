@@ -3324,6 +3324,13 @@
     "za.encounters.phaseConditionsLabel": "Фазовые условия генератора",
     "za.encounters.time.day": "День",
     "za.encounters.time.night": "Ночь",
+    "za.encounters.cityAlpha.title": "Альфа-покемоны вне диких зон",
+    "za.encounters.cityAlpha.help": "Для этих встреч не задано сюжетное условие случайного появления альфа-покемонов. После исправления шансы появления останутся прежними.",
+    "za.encounters.cityAlpha.stage": "Подготовить все исправления ({count})",
+    "za.encounters.cityAlpha.staged": "Исправления для альфа-покемонов подготовлены. Проверьте и примените их в разделе «Изменения».",
+    "za.encounters.cityAlpha.field": "Сюжетное условие появления альфа-покемонов",
+    "za.encounters.cityAlpha.summary": "Исправить появление {species} в альфа-форме в городе",
+    "za.encounters.cityAlpha.value": "Восстановлено",
     "za.encounters.revertToVanilla": "Вернуть исходные значения",
     "za.encounters.reverting": "Восстановление",
     "za.encounters.revertHelp": "Подготавливает проверенные исходные значения для выбранной встречи. Общие данные Pokemon обновляются во всех связанных размещениях; настройки генератора применяются только к этому размещению и генератору.",
@@ -5859,6 +5866,7 @@
     "pla.field.baseExperience": "Базовый опыт"
   },
   "literals": {
+    "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.": "Встречи с альфа-покемонами в городе изменились. Обновите раздел «Дикие встречи» и снова подготовьте исправления.",
     "Battle effects": "Боевые эффекты",
     "These settings apply across the game.": "Эти настройки действуют во всей игре.",
     "Weather power": "Сила при выбранной погоде",

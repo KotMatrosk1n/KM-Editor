@@ -175,6 +175,9 @@ internal sealed class ZaEncountersEditSessionService
             return new ZaEncountersEditResult(workflow, currentSession, diagnostics);
         }
 
+        if (updates.Any(update => update.Field == ZaCityAlpha.RepairField))
+            return ZaCityAlpha.Stage(workflow, currentSession, updates);
+
         var updatedSession = currentSession;
         var effectiveWorkflow = workflow;
         var sharedLevelRangeSources = new HashSet<int>();
@@ -863,10 +866,23 @@ internal sealed class ZaEncountersEditSessionService
             .Where(sourceIndex => sourceIndex >= 0)
             .ToHashSet();
 
+        var repairs = session.PendingEdits.Where(edit => edit.Field == ZaCityAlpha.RepairField).ToArray();
+        if (repairs.Length > 0)
+        {
+            var targets = workflow.Tables.SelectMany(table => table.Slots)
+                .Where(slot => slot.CityAlphaRepairId is not null)
+                .Select(slot => (slot.EncounterRecordId, slot.CityAlphaRepairId))
+                .ToHashSet();
+            if (repairs.Any(edit => edit.Domain != ZaEditSessionSupport.EncountersDomain
+                || !targets.Remove((edit.RecordId, edit.NewValue))))
+                diagnostics.Add(ZaCityAlpha.StaleTarget());
+        }
         var effectiveWorkflow = workflow;
         var sharedLevelRangeSources = new HashSet<int>();
         foreach (var edit in session.PendingEdits)
         {
+            if (edit.Field == ZaCityAlpha.RepairField) continue;
+
             var errorCount = diagnostics.Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
             ValidatePendingEdit(
                 effectiveWorkflow,
@@ -1294,8 +1310,17 @@ internal sealed class ZaEncountersEditSessionService
             var playerPartnerDocument = playerPartnerSourceBytes is not null
                 ? ZaPokemonDataDocument.Parse(playerPartnerSourceBytes)
                 : null;
+            // Run repairs first so an explicit change to zero still removes the story condition.
+            var repairs = session.PendingEdits.Where(edit => edit.Field == ZaCityAlpha.RepairField).ToArray();
+            if (repairs.Length > 0
+                && !ZaCityAlpha.Apply(encounterDocument!, normalizationState.BaseEncounterDocument, repairs))
+            {
+                diagnostics.Add(ZaCityAlpha.StaleTarget());
+                return ZaEditSessionSupport.CreateApplyResult(applyId, appliedAt, currentPlan, writtenFiles, diagnostics);
+            }
             foreach (var edit in session.PendingEdits)
             {
+                if (edit.Field == ZaCityAlpha.RepairField) continue;
                 if (IsPlayerPartnerEdit(edit))
                 {
                     ApplyPlayerPartnerEdit(playerPartnerDocument!, edit, diagnostics);
@@ -3204,7 +3229,8 @@ internal sealed class ZaEncountersEditSessionService
 
     private static bool AffectsSharedPokemonData(string? field)
     {
-        return field is ZaEncountersWorkflowService.SpeciesIdField
+        return field is ZaCityAlpha.RepairField
+            or ZaEncountersWorkflowService.SpeciesIdField
             or ZaEncountersWorkflowService.FormField
             or ZaEncountersWorkflowService.LevelMinField
             or ZaEncountersWorkflowService.LevelMaxField
@@ -4894,25 +4920,20 @@ internal sealed class ZaEncountersEditSessionService
         UpdateCityAlphaCondition(row, baseDocument, edit.Field);
     }
 
-    // The game skips random Alpha rolls without an activation condition.
-    // Ordinary city encounters with a native chance all use this story gate.
-    private static readonly IReadOnlyList<ZaPokemonDataActivationConditionRecord> CityAlphaCondition =
-        [new([new([new("phase_condition", 5, ["30900"])])])];
-
     private static void UpdateCityAlphaCondition(
         ZaEncounterDataEntry row, ZaEncounterDataDocument baseDocument, string? field)
     {
         if (row.Id?.StartsWith("ect_outzone_", StringComparison.Ordinal) != true)
             return;
 
-        bool enable = row.OyabunProbability is > 0 and < 100 && row.ActivationConditions.Count == 0;
+        bool enable = ZaCityAlpha.MissingCondition(row);
         bool reset = field == ZaEncountersWorkflowService.AlphaChancePercentField
-            && row.OyabunProbability == 0 && ActivationConditionsEqual(row.ActivationConditions, CityAlphaCondition);
+            && row.OyabunProbability == 0 && ActivationConditionsEqual(row.ActivationConditions, ZaCityAlpha.Condition);
         if (!enable && !reset) return;
 
         var original = baseDocument.Entries.FirstOrDefault(entry => entry.SourceIndex == row.SourceIndex);
-        if (original is { OyabunProbability: 0, ActivationConditions.Count: 0 } && original.Id == row.Id)
-            row.ActivationConditions = enable ? CityAlphaCondition : [];
+        if (ZaCityAlpha.IsOrdinaryCityRow(row, original))
+            row.ActivationConditions = enable ? ZaCityAlpha.Condition : [];
     }
 
     private static void ApplyPlayerPartnerEdit(

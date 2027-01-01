@@ -3324,6 +3324,13 @@
     "za.encounters.phaseConditionsLabel": "Conditions de phase du générateur",
     "za.encounters.time.day": "Jour",
     "za.encounters.time.night": "Nuit",
+    "za.encounters.cityAlpha.title": "Rencontres Alpha hors des zones sauvages",
+    "za.encounters.cityAlpha.help": "Il manque à ces rencontres la condition de progression qui permet l’apparition aléatoire de Pokémon Alpha. Les probabilités actuelles seront conservées.",
+    "za.encounters.cityAlpha.stage": "Préparer toutes les réparations ({count})",
+    "za.encounters.cityAlpha.staged": "Réparations des rencontres Alpha prêtes. Vérifiez-les et appliquez-les dans Changements.",
+    "za.encounters.cityAlpha.field": "Condition de progression pour les Pokémon Alpha",
+    "za.encounters.cityAlpha.summary": "Réparer les rencontres Alpha de {species} en ville",
+    "za.encounters.cityAlpha.value": "Rétablie",
     "za.encounters.revertToVanilla": "Revenir à la version Vanilla",
     "za.encounters.reverting": "Rétablissement",
     "za.encounters.revertHelp": "Prépare les valeurs de base vérifiées de la rencontre sélectionnée. Les données Pokemon partagées mettent à jour tous les placements liés; les paramètres du générateur ne s'appliquent qu'à ce placement et ce générateur.",
@@ -5859,6 +5866,7 @@
     "pla.field.baseExperience": "Expérience de base"
   },
   "literals": {
+    "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.": "Les rencontres Alpha en ville ont changé. Rechargez Rencontres sauvages et préparez à nouveau les réparations.",
     "Battle effects": "Effets en combat",
     "These settings apply across the game.": "Ces réglages s’appliquent à tout le jeu.",
     "Weather power": "Puissance selon la météo",

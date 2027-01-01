@@ -3324,6 +3324,13 @@
     "za.encounters.phaseConditionsLabel": "Spawner phase conditions",
     "za.encounters.time.day": "Day",
     "za.encounters.time.night": "Night",
+    "za.encounters.cityAlpha.title": "Alpha encounters outside Wild Zones",
+    "za.encounters.cityAlpha.help": "These encounters are missing the story condition that allows random Alphas to appear. Repairs keep your Alpha chances unchanged.",
+    "za.encounters.cityAlpha.stage": "Stage all repairs ({count})",
+    "za.encounters.cityAlpha.staged": "Alpha repairs staged. Review and apply them in Changes.",
+    "za.encounters.cityAlpha.field": "Alpha story condition",
+    "za.encounters.cityAlpha.summary": "Repair city Alpha encounters for {species}",
+    "za.encounters.cityAlpha.value": "Restored",
     "za.encounters.revertToVanilla": "Revert to Vanilla",
     "za.encounters.reverting": "Reverting",
     "za.encounters.revertHelp": "Stages verified base values for the selected encounter. Shared Pokemon data updates every linked placement; spawner settings apply only to this placement and spawner.",
@@ -5859,6 +5866,7 @@
     "pla.field.baseExperience": "Base experience"
   },
   "literals": {
+    "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.": "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.",
     "Battle effects": "Battle effects",
     "These settings apply across the game.": "These settings apply across the game.",
     "Weather power": "Weather power",

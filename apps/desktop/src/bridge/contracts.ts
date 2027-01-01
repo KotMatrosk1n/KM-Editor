@@ -4698,6 +4698,7 @@ export const encounterSlotRecordSchema = z.strictObject({
   canEditSlotMaxCount: z.boolean().nullable().optional(),
   canEditWeight: z.boolean().nullable().optional(),
   canRevertToVanilla: z.boolean().nullable().optional(),
+  cityAlphaRepairId: z.string().optional(),
   contributesToWildZoneCompletion: z.boolean().nullable().optional(),
   canEditWildZoneCompletion: z.boolean().nullable().optional(),
   encounterDataId: z.string().nullable().optional(),

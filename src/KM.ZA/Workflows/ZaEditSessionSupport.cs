@@ -6,6 +6,7 @@ using KM.Core.Editing;
 using KM.Core.Files;
 using KM.Core.Output;
 using KM.Core.Projects;
+using KM.ZA.Encounters;
 
 namespace KM.ZA.Workflows;
 
@@ -95,7 +96,7 @@ internal static class ZaEditSessionSupport
     public static EditSession ReplacePendingEdit(EditSession session, PendingEdit pendingEdit)
     {
         var pendingEdits = session.PendingEdits
-            .Where(edit => !IsSamePendingEdit(edit, pendingEdit))
+            .Where(edit => !IsSupersededBy(edit, pendingEdit))
             .Append(pendingEdit)
             .ToArray();
 
@@ -360,10 +361,12 @@ internal static class ZaEditSessionSupport
         };
     }
 
-    private static bool IsSamePendingEdit(PendingEdit existing, PendingEdit candidate)
+    private static bool IsSupersededBy(PendingEdit existing, PendingEdit candidate)
     {
+        // A direct edit to the shared encounter already handles its final Alpha chance.
         return string.Equals(existing.Domain, candidate.Domain, StringComparison.Ordinal)
             && string.Equals(existing.RecordId, candidate.RecordId, StringComparison.Ordinal)
-            && string.Equals(existing.Field, candidate.Field, StringComparison.Ordinal);
+            && (string.Equals(existing.Field, candidate.Field, StringComparison.Ordinal)
+                || (existing.Domain == EncountersDomain && existing.Field == ZaCityAlpha.RepairField));
     }
 }

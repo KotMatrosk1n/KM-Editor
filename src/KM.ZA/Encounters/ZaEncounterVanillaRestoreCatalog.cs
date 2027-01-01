@@ -115,6 +115,14 @@ internal sealed class ZaEncounterVanillaRestoreCatalog
         }
     }
 
+    public string? GetCityAlphaRepairId(int sourceIndex)
+    {
+        var row = currentEncounterRows[sourceIndex].SingleOrDefault();
+        return row is not null && ZaCityAlpha.NeedsRepair(row, baseEncounterRows[sourceIndex].SingleOrDefault())
+            ? row.Id
+            : null;
+    }
+
     public bool TryResolve(
         ZaEncountersWorkflow workflow,
         ZaEncounterTableRecord table,
