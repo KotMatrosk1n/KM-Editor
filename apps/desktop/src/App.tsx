@@ -4708,34 +4708,6 @@ export function App({
     (isDirty: boolean) => registerEditorDraftDirty('habitatCoordinates', isDirty),
     [registerEditorDraftDirty]
   );
-  const handleGameplaySettingsApplied = useCallback(
-    async (scope: OutputSafetyScope) => {
-      if (!gameplaySettingsScopeIsCurrent(scope)) return;
-      invalidateEditSessionReview();
-      clearVisibleChangePlanRefs();
-      setChangePlan(null);
-      setApplyResult(null);
-      setEditValidationDiagnostics([]);
-      setValidatedEditSessionSignature(null);
-      setChangePlanSessionSignature(null);
-      clearScopedEditorPanelState();
-      clearDynamaxAdventurePanelState();
-      setBridgeDiagnostics([]);
-      await notifyOutputMutation();
-    },
-    [
-      clearDynamaxAdventurePanelState,
-      clearScopedEditorPanelState,
-      clearVisibleChangePlanRefs,
-      gameplaySettingsScopeIsCurrent,
-      invalidateEditSessionReview,
-      notifyOutputMutation,
-      setApplyResult,
-      setBridgeDiagnostics,
-      setChangePlan,
-      setEditValidationDiagnostics
-    ]
-  );
   const handleGameplaySettingsError = useCallback(
     async (
       error: unknown,
@@ -4863,6 +4835,38 @@ export function App({
       });
     },
     [clearDynamaxAdventurePanelState, clearScopedEditorPanelState, evictLoadedWorkflowSections]
+  );
+
+  const handleGameplaySettingsApplied = useCallback(
+    async (scope: OutputSafetyScope) => {
+      if (!gameplaySettingsScopeIsCurrent(scope)) return;
+      invalidateEditSessionReview();
+      clearVisibleChangePlanRefs();
+      setChangePlan(null);
+      setApplyResult(null);
+      setEditValidationDiagnostics([]);
+      setValidatedEditSessionSignature(null);
+      setChangePlanSessionSignature(null);
+      clearScopedEditorPanelState();
+      clearDynamaxAdventurePanelState();
+      setBridgeDiagnostics([]);
+      if (isSwordShieldProject) evictWorkflowPayloads(['gameOptions']);
+      await notifyOutputMutation();
+    },
+    [
+      clearDynamaxAdventurePanelState,
+      clearScopedEditorPanelState,
+      clearVisibleChangePlanRefs,
+      evictWorkflowPayloads,
+      gameplaySettingsScopeIsCurrent,
+      isSwordShieldProject,
+      invalidateEditSessionReview,
+      notifyOutputMutation,
+      setApplyResult,
+      setBridgeDiagnostics,
+      setChangePlan,
+      setEditValidationDiagnostics
+    ]
   );
 
   const evictUnprotectedWorkflowPayloads = useUnprotectedWorkflowEviction({
@@ -19744,6 +19748,10 @@ export function App({
       return;
     }
 
+    // Apply clears the session before React replaces the selector from this render.
+    const getRefreshSession = createEditSessionSectionSelector(
+      editSessionRef.current, editSessionCanBeSharedAcrossNormalEditors, editSessionSection, selectedGame
+    );
     const protectedRefreshSections = getProtectedWorkflowSections();
     const refreshSections = selectWorkflowSectionsToRefresh(
       loadedWorkflowRetentionEntries,
@@ -20228,31 +20236,31 @@ export function App({
     }
     if (bbqRewardsWorkflow && refreshSections.has('bbqRewards')) {
       reloadTasks.set('bbqRewards', async () => {
-        const response = await bridge.loadBlueberry({ editor: 'bbqRewards', paths, session: getEditSessionForSection('bbqRewards') });
+        const response = await bridge.loadBlueberry({ editor: 'bbqRewards', paths, session: getRefreshSession('bbqRewards') });
         if (canCommitRefresh()) setBbqRewardsWorkflow(response.workflow);
       });
     }
     if (supportBoardWorkflow && refreshSections.has('supportBoard')) {
       reloadTasks.set('supportBoard', async () => {
-        const response = await bridge.loadBlueberry({ editor: 'supportBoard', paths, session: getEditSessionForSection('supportBoard') });
+        const response = await bridge.loadBlueberry({ editor: 'supportBoard', paths, session: getRefreshSession('supportBoard') });
         if (canCommitRefresh()) setSupportBoardWorkflow(response.workflow);
       });
     }
     if (snacksworthWorkflow && refreshSections.has('snacksworth')) {
       reloadTasks.set('snacksworth', async () => {
-        const response = await bridge.loadBlueberry({ editor: 'snacksworth', paths, session: getEditSessionForSection('snacksworth') });
+        const response = await bridge.loadBlueberry({ editor: 'snacksworth', paths, session: getRefreshSession('snacksworth') });
         if (canCommitRefresh()) setSnacksworthWorkflow(response.workflow);
       });
     }
     if (starmobilesWorkflow && refreshSections.has('starmobiles')) {
       reloadTasks.set('starmobiles', async () => {
-        const response = await bridge.loadStarmobiles({ paths, session: getEditSessionForSection('starmobiles') });
+        const response = await bridge.loadStarmobiles({ paths, session: getRefreshSession('starmobiles') });
         if (canCommitRefresh()) setStarmobilesWorkflow(response.workflow);
       });
     }
     if (starBarrageWorkflow && refreshSections.has('starBarrage')) {
       reloadTasks.set('starBarrage', async () => {
-        const response = await bridge.loadStarBarrage({ paths, session: getEditSessionForSection('starBarrage') });
+        const response = await bridge.loadStarBarrage({ paths, session: getRefreshSession('starBarrage') });
         if (canCommitRefresh()) setStarBarrageWorkflow(response.workflow);
       });
     }
@@ -20312,13 +20320,13 @@ export function App({
     }
     if (titanSwapperWorkflow && refreshSections.has('titanSwapper')) {
       reloadTasks.set('titanSwapper', async () => {
-        const response = await bridge.loadTitanSwapper({ paths, session: getEditSessionForSection('titanSwapper') });
+        const response = await bridge.loadTitanSwapper({ paths, session: getRefreshSession('titanSwapper') });
         if (canCommitRefresh()) setTitanSwapperWorkflow(response.workflow);
       });
     }
     if (summaryStatsWorkflow && refreshSections.has('summaryStats')) {
       reloadTasks.set('summaryStats', async () => {
-        const response = await bridge.loadSummaryStats({ paths, session: getEditSessionForSection('summaryStats') });
+        const response = await bridge.loadSummaryStats({ paths, session: getRefreshSession('summaryStats') });
         if (canCommitRefresh()) setSummaryStatsWorkflow(response.workflow);
       });
     }
@@ -20335,7 +20343,7 @@ export function App({
               region: page.region,
               search: page.search
             },
-            session: getEditSessionForSection('habitatCoordinates')
+            session: getRefreshSession('habitatCoordinates')
           });
           if (canCommitRefresh()) {
             setHabitatCoordinatesWorkflow(response.workflow);
