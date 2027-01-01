@@ -4,6 +4,7 @@ using KM.Core.Files;
 using KM.Core.Projects;
 using KM.Formats.Models;
 using KM.Formats.SwSh;
+using KM.SwSh.Placement;
 
 namespace KM.SwSh.Gifts;
 
@@ -46,7 +47,7 @@ internal sealed partial class SwShStarterPresentation(OpenedProject project)
             Outputs[path] = SwShStarterPresentationScript.Write(source, script, mapped);
         }
         VerifyModels(values.Where((_, slot) => slots is null || slots.Contains(slot)).ToArray());
-        var pack = SwShGfPackFile.Parse(Read(PlacementPath));
+        var pack = SwShPlacementPack.Open(Read(PlacementPath), Read(PlacementPath, true));
         var members = new[] { "a_0101.bin", "a_t0101_i0101.bin" };
         for (var area = 0; area < 2; area++)
         {

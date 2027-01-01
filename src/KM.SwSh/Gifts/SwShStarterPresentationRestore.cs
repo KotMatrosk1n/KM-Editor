@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using KM.Core.Diagnostics;
 using KM.Formats.SwSh;
+using KM.SwSh.Placement;
 using KM.SwSh.Workflows;
 
 namespace KM.SwSh.Gifts;
@@ -46,7 +47,7 @@ internal sealed partial class SwShStarterPresentation
         if (graph.ContainsKey(PlacementPath))
         {
             var source = Read(PlacementPath);
-            var pack = SwShGfPackFile.Parse(source);
+            var pack = SwShPlacementPack.Open(source, Read(PlacementPath, true));
             var changed = false;
             var members = new[] { "a_0101.bin", "a_t0101_i0101.bin" };
             for (var area = 0; area < members.Length; area++)
