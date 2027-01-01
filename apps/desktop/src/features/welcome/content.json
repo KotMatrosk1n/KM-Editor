@@ -2,6 +2,199 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "2.8.0",
+      "summary": {
+        "en": "KM Editor 2.8.0 lets your lead pokemon follow you across Galar. In Legends Z-A, you can see exact EVs and IVs, customize Mystery Gifts, and give Rogue Megas Plus moves.",
+        "de": "Mit KM Editor 2.8.0 folgt dir das erste pokemon deines Teams durch Galar. In Legenden Z-A kannst du genaue EVs und IVs einsehen, Geheimgeschenke anpassen und wilden Mega-Entwicklungen Plus-Attacken geben.",
+        "es": "Con KM Editor 2.8.0, el primer pokemon de tu equipo puede seguirte por Galar. En Leyendas Z-A puedes ver los EV y los IV exactos, personalizar Regalos Misteriosos y dar movimientos Plus a las megaevoluciones descontroladas.",
+        "fr": "Avec KM Editor 2.8.0, le premier pokemon de ton équipe peut te suivre dans tout Galar. Dans Légendes Z-A, tu peux consulter les EV et IV exacts, personnaliser les Cadeaux Mystère et attribuer des capacités Plus aux Méga-Évolutions Sauvages.",
+        "ru": "В KM Editor 2.8.0 первый покемон в команде может следовать за вами по всему Галару. В Legends Z-A можно посмотреть точные EV и IV, настроить подарки Mystery Gift и назначить усиленные приёмы боссам Rogue Mega.",
+        "uk": "У KM Editor 2.8.0 перший покемон у команді може йти за вами по всьому Галару. У Legends Z-A можна переглянути точні EV та IV, налаштувати подарунки Mystery Gift і призначити посилені прийоми босам Rogue Mega.",
+        "zh": "在 KM Editor 2.8.0 中，队首的宝可梦可以跟随你探索伽勒尔。在传说 Z-A 中，你可以查看准确的努力值和个体值、自定义神秘礼物，还能为暴走超级进化宝可梦指定加强招式。"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Sword and Shield",
+            "de": "Schwert und Schild",
+            "es": "Espada y Escudo",
+            "fr": "Épée et Bouclier",
+            "ru": "Sword и Shield",
+            "uk": "Sword і Shield",
+            "zh": "剑与盾"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Choose Manual control in the follower editor under Advanced Editors. Hold R and tap Up on the D-pad to send out or recall your lead pokemon. Restored pokemon can follow you too, including on the Isle of Armor and in the Crown Tundra.",
+                "de": "Wähle im Begleitereditor unter den erweiterten Editoren die manuelle Steuerung. Halte R gedrückt und drücke kurz nach oben auf dem Steuerkreuz, um dein erstes pokemon herauszurufen oder zurückzurufen. Das funktioniert auch mit wiederhergestellten pokemon, auf der Rüstungsinsel und in den Kronen-Schneelanden.",
+                "es": "Elige el control manual en el editor de acompañantes de Editores avanzados. Mantén R y pulsa arriba en la cruceta para sacar o retirar al primer pokemon. También funciona con pokemon restaurados, en la Isla de la Armadura y en las Nieves de la Corona.",
+                "fr": "Choisis le contrôle manuel dans l’éditeur de compagnons des éditeurs avancés. Maintiens R et appuie sur le haut de la croix directionnelle pour faire sortir ou rappeler ton premier pokemon. Cela fonctionne aussi avec les pokemon restaurés, à Isolarmure et à Couronneige.",
+                "ru": "В расширенных редакторах откройте настройки спутника и выберите ручное управление. Удерживая R, нажмите вверх на крестовине, чтобы выпустить или отозвать первого покемона. Это работает и с восстановленными покемонами, на Бронном острове и в Королевских снегах.",
+                "uk": "У розширених редакторах відкрийте налаштування супутника й виберіть ручне керування. Утримуючи R, натисніть вгору на хрестовині, щоб випустити або відкликати першого покемона. Це працює і з відновленими покемонами, на Острові Броні та в Коронній тундрі.",
+                "zh": "在高级编辑器的跟随设置中选择手动控制。按住 R 并轻按十字键上，即可放出或收回队首宝可梦。此功能也支持已恢复的宝可梦，在铠岛和王冠雪原同样有效。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "Install or update Camera Control, then enable Save with the game for Unlocked Camera in Game Options. Each game save remembers its own camera setting without Camera Hook.",
+                "de": "Installiere oder aktualisiere die Kamerasteuerung. Aktiviere dann in den Spieloptionen bei der freien Kamera das Speichern mit dem Spiel. So behält jeder Spielstand seine Kameraeinstellung. Du brauchst nur romfs und exefs.",
+                "es": "Instala o actualiza el control de cámara. En Opciones del juego, activa Guardar con el juego para la cámara libre. Cada partida guarda su propio ajuste y solo necesitas romfs y exefs.",
+                "fr": "Installe ou mets à jour le contrôle de la caméra. Dans les options du jeu, active la sauvegarde avec le jeu pour la caméra libre. Chaque partie conserve son réglage. Seuls romfs et exefs sont nécessaires.",
+                "ru": "Установите или обновите управление камерой. В параметрах игры включите для свободной камеры сохранение вместе с игрой. У каждого сохранения будет своя настройка камеры. Достаточно romfs и exefs.",
+                "uk": "Установіть або оновіть керування камерою. У параметрах гри ввімкніть для вільної камери збереження разом із грою. Кожне збереження матиме власне налаштування камери. Достатньо romfs і exefs.",
+                "zh": "安装或更新镜头控制，然后在游戏选项中为自由镜头启用随游戏保存。每个存档都能保留自己的镜头设置，只需 romfs 和 exefs。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            },
+            {
+              "body": {
+                "en": "You can now upgrade Battle Items on projects with compatible HP and status edits. Adding or removing Weatherman preserves existing trainer placements and tree rewards.",
+                "de": "Du kannst Kampfitems jetzt auch in Projekten mit kompatiblen Änderungen an KP und Status aktualisieren. Beim Hinzufügen oder Entfernen des Wettermanns bleiben Trainerpositionen und Baumbeute erhalten.",
+                "es": "Ya puedes actualizar Objetos en combate en proyectos con cambios compatibles de PS y estado. Al añadir o quitar al meteorólogo se conservan las posiciones de los entrenadores y las recompensas de los árboles.",
+                "fr": "Tu peux désormais mettre à jour les objets de combat dans les projets avec des modifications compatibles des PV et du statut. Ajouter ou retirer le météorologue conserve la position des Dresseurs et les récompenses des arbres.",
+                "ru": "Теперь можно обновить предметы в бою в проектах с совместимыми изменениями здоровья и статуса. При добавлении или удалении синоптика сохраняются позиции тренеров и награды с деревьев.",
+                "uk": "Тепер можна оновити предмети в бою в проєктах із сумісними змінами здоров’я та статусу. Додавання чи видалення синоптика зберігає позиції тренерів і нагороди з дерев.",
+                "zh": "现在可以在已修改体力和状态的兼容项目中更新对战道具。添加或移除天气预报员时会保留训练家位置和树木奖励。"
+              },
+              "audience": [
+                "swsh"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Legends Z-A",
+            "de": "Legenden Z-A",
+            "es": "Leyendas Z-A",
+            "fr": "Légendes Z-A",
+            "ru": "Legends Z-A",
+            "uk": "Legends Z-A",
+            "zh": "传说 Z-A"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Enable EV/IV Screens to see all six values in the party or Boxes, even before unlocking Judge. Open Check summary, go to Stats, and tilt the right stick down once for EVs and again for IVs. Tilt up to go back.",
+                "de": "Aktiviere die EV/IV-Anzeigen, um alle sechs Werte im Team oder in den Boxen zu sehen, auch vor dem Freischalten der Richterfunktion. Öffne die Statuswerte im Bericht. Neige den rechten Stick einmal nach unten für EVs und erneut für IVs. Nach oben geht es zurück.",
+                "es": "Activa las pantallas de EV e IV para ver los seis valores en el equipo o las cajas, incluso antes de desbloquear el Juez. Abre las estadísticas en Datos y mueve la palanca derecha hacia abajo una vez para ver los EV y otra para los IV. Muévela hacia arriba para volver.",
+                "fr": "Active les écrans EV et IV pour voir les six valeurs depuis l’équipe ou les Boîtes, même avant de débloquer la fonction Juge. Dans les statistiques du résumé, incline le stick droit vers le bas une fois pour les EV et une deuxième fois pour les IV. Incline-le vers le haut pour revenir.",
+                "ru": "Включите экраны EV и IV, чтобы видеть все шесть значений в команде или в боксах ещё до открытия функции судьи. На странице характеристик в сводке наклоните правый стик вниз один раз для EV и ещё раз для IV. Наклоните вверх, чтобы вернуться.",
+                "uk": "Увімкніть екрани EV та IV, щоб бачити всі шість значень у команді або боксах ще до відкриття функції судді. На сторінці характеристик у зведенні нахиліть правий стік униз один раз для EV і ще раз для IV. Нахиліть угору, щоб повернутися.",
+                "zh": "启用努力值和个体值页面后，即使尚未解锁评定功能，也可以从同行队伍或盒子查看全部六项数值。打开能力查看界面的能力值页，将右摇杆向下拨一次查看努力值，再拨一次查看个体值。向上拨动即可返回。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Choose the origin language of a gift pokemon. Official gifts now arrive without extra ribbons or marks. Assign relearn moves to a gift so that only that pokemon can learn them again through Change Moves.",
+                "de": "Wähle die Herkunftssprache eines geschenkten pokemon. Offizielle Geschenke erhalten keine zusätzlichen Bänder oder Zeichen mehr. Lege fest, welche Attacken nur dieses pokemon über den Attackenwechsel wieder erlernen kann.",
+                "es": "Elige el idioma de origen de un pokemon de regalo. Los regalos oficiales ya no reciben cintas ni emblemas adicionales. Asigna movimientos que solo ese pokemon pueda recordar desde Cambiar movimientos.",
+                "fr": "Choisis la langue d’origine d’un pokemon offert. Les cadeaux officiels ne reçoivent plus de rubans ni d’insignes supplémentaires. Définis les capacités que seul ce pokemon pourra réapprendre en changeant de capacités.",
+                "ru": "Выберите язык происхождения подарочного покемона. У официальных подарков больше нет лишних лент и знаков. Укажите приёмы, которые только этот покемон сможет вспомнить в меню смены приёмов.",
+                "uk": "Виберіть мову походження подарункового покемона. Офіційні подарунки більше не отримують зайвих стрічок і знаків. Укажіть прийоми, які лише цей покемон зможе згадати через меню зміни прийомів.",
+                "zh": "可以选择礼物宝可梦的来源语言。官方礼物不会再附带多余的奖章或证章。为礼物设置可回忆的招式后，仅该宝可梦能通过更换招式重新学会它们。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "To update an existing Mystery Gift project, choose Start Editing, select Stage when prompted, then review and apply in Changes. Keep the update installed for Change Moves. Previously claimed pokemon keep their saved moves.",
+                "de": "Öffne für ein bestehendes Geheimgeschenkprojekt die Bearbeitung. Merke das Update auf Nachfrage vor, prüfe es unter Änderungen und wende es an. Lass es für den Attackenwechsel installiert. Bereits erhaltene pokemon behalten ihre gespeicherten Attacken.",
+                "es": "En un proyecto de Regalo Misterioso existente, inicia la edición y prepara la actualización cuando se solicite. Revísala y aplícala en Cambios. Déjala instalada para cambiar movimientos. Los pokemon ya recibidos conservan sus movimientos guardados.",
+                "fr": "Pour un projet Cadeau Mystère existant, lance la modification et prépare la mise à jour à l’invite. Vérifie et applique la mise à jour dans Modifications. Garde-la installée pour changer de capacités. Les pokemon déjà reçus conservent leurs capacités enregistrées.",
+                "ru": "В существующем проекте Mystery Gift начните редактирование и подтвердите подготовку обновления. Проверьте и примените его в разделе изменений. Оставьте обновление установленным для смены приёмов. У уже полученных покемонов сохранятся записанные приёмы.",
+                "uk": "У наявному проєкті Mystery Gift почніть редагування й підтвердьте підготовку оновлення. Перевірте та застосуйте його в розділі змін. Залиште оновлення встановленим для зміни прийомів. Уже отримані покемони збережуть записані прийоми.",
+                "zh": "要更新现有神秘礼物项目，请开始编辑，按提示暂存更新，然后在更改页面检查并应用。请保留此更新以使用更换招式功能。已领取的宝可梦会保留原先记录的招式。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "In Wild Encounters, select a Rogue Mega and enable Include Plus moves (experimental) under Boss Actions. For example, give Starmie Calm Mind+ for longer boosts to Sp. Atk and Sp. Def.",
+                "de": "Wähle bei den wilden Begegnungen eine wilde Mega-Entwicklung und aktiviere unter Bossaktionen die experimentellen Plus-Attacken. Mit Gedankengut+ erhöht Starmie zum Beispiel seinen Spezial-Angriff und seine Spezial-Verteidigung länger.",
+                "es": "En Encuentros salvajes, elige una megaevolución descontrolada y activa la opción experimental de movimientos Plus en Acciones del jefe. Por ejemplo, con Paz Mental+, Starmie aumenta su Ataque Especial y Defensa Especial durante más tiempo.",
+                "fr": "Dans les rencontres sauvages, choisis une Méga-Évolution Sauvage et active les capacités Plus expérimentales dans les actions du boss. Avec Plénitude+, Staross augmente par exemple son Attaque Spéciale et sa Défense Spéciale plus longtemps.",
+                "ru": "В диких встречах выберите босса Rogue Mega и включите экспериментальный показ усиленных приёмов в действиях босса. Например, Calm Mind+ дольше повышает особую атаку и особую защиту Старми.",
+                "uk": "У диких зустрічах виберіть боса Rogue Mega й увімкніть експериментальний показ посилених прийомів у діях боса. Наприклад, Calm Mind+ довше підвищує особливу атаку й особливий захист Стармі.",
+                "zh": "在野外遭遇中选择暴走超级进化宝可梦，在首领行动中启用实验性的加强招式选项。例如，给宝石海星配置冥想+，可以延长特攻和特防提升的时间。"
+              },
+              "audience": [
+                "za"
+              ]
+            },
+            {
+              "body": {
+                "en": "Use Stage all repairs in Wild Encounters to restore missing story conditions for random Alphas outside Wild Zones across all sectors. Your Alpha percentages stay the same.",
+                "de": "Merke in den wilden Begegnungen alle Reparaturen vor. Damit stellst du in allen Sektoren fehlende Storybedingungen für zufällige Elite-pokemon außerhalb der Wildsektoren wieder her. Die Prozentwerte bleiben unverändert.",
+                "es": "Prepara todas las reparaciones en Encuentros salvajes para restaurar en todos los sectores los requisitos de historia de los alfas aleatorios fuera de las zonas salvajes. Los porcentajes no cambian.",
+                "fr": "Prépare toutes les réparations dans les rencontres sauvages pour rétablir dans tous les secteurs les conditions de progression des Barons aléatoires hors des zones sauvages. Les pourcentages restent inchangés.",
+                "ru": "В диких встречах подготовьте все исправления, чтобы вернуть недостающие сюжетные условия случайного появления альфа-покемонов за пределами диких зон во всех секторах. Проценты останутся прежними.",
+                "uk": "У диких зустрічах підготуйте всі виправлення, щоб повернути відсутні сюжетні умови випадкової появи альфа-покемонів поза дикими зонами в усіх секторах. Відсотки залишаться незмінними.",
+                "zh": "在野外遭遇中暂存全部修复，即可一次恢复所有区域中野生特区外随机出现头目宝可梦所需的剧情条件。头目出现概率保持不变。"
+              },
+              "audience": [
+                "za"
+              ]
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Editing and review",
+            "de": "Bearbeiten und Prüfen",
+            "es": "Edición y revisión",
+            "fr": "Modification et vérification",
+            "ru": "Редактирование и проверка",
+            "uk": "Редагування й перевірка",
+            "zh": "编辑和检查"
+          },
+          "items": [
+            {
+              "body": {
+                "en": "Apply now clears pending changes after removing output files, including when you turn off EV/IV Screens.",
+                "de": "Nach dem Entfernen von Ausgabedateien werden angewendete Änderungen jetzt aus der Liste entfernt, auch wenn du die EV/IV-Anzeigen deaktivierst.",
+                "es": "Al eliminar archivos de salida, los cambios aplicados ya no quedan pendientes, incluso al desactivar las pantallas de EV e IV.",
+                "fr": "Après la suppression de fichiers de sortie, les modifications appliquées disparaissent de la liste d’attente, y compris quand tu désactives les écrans EV et IV.",
+                "ru": "После удаления выходных файлов применённые изменения больше не остаются в списке ожидающих, в том числе при отключении экранов EV и IV.",
+                "uk": "Після видалення вихідних файлів застосовані зміни більше не залишаються в списку очікування, зокрема при вимкненні екранів EV та IV.",
+                "zh": "应用更改并移除输出文件后，对应的待处理更改会被清除，关闭努力值和个体值页面时也一样。"
+              },
+              "audience": [
+                "all"
+              ]
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "label": {
+            "en": "Full changelog",
+            "de": "Vollständige Änderungsliste",
+            "es": "Registro completo de cambios",
+            "fr": "Journal des modifications complet",
+            "ru": "Полный список изменений",
+            "uk": "Повний список змін",
+            "zh": "完整更新日志"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/compare/v2.7.9...v2.8.0"
+        }
+      ]
+    },
+    {
       "version": "2.7.9",
       "summary": {
         "en": "KM Editor 2.7.9 brings 131 moves to Sword and Shield. You can also tune battle effects in Scarlet and Violet, customize gifts in Legends Z-A, and edit dialogue right in the preview.",
@@ -4319,6 +4512,46 @@
     }
   ],
   "announcements": [
+    {
+      "id": "followers-2-8-0",
+      "title": {
+        "en": "Take your lead pokemon for a walk",
+        "de": "Geh mit deinem ersten pokemon spazieren",
+        "es": "Sal a pasear con el primer pokemon de tu equipo",
+        "fr": "Promène-toi avec le premier pokemon de ton équipe",
+        "ru": "На прогулку с первым покемоном команды",
+        "uk": "На прогулянку з першим покемоном команди",
+        "zh": "带队首宝可梦一起散步"
+      },
+      "body": {
+        "en": "In Sword and Shield, put a healthy pokemon in the first party slot. After applying Manual control, hold R and tap Up on the D-pad while exploring. Repeat to call it back. Eggs and fainted pokemon stay in the party.",
+        "de": "Setze in Schwert und Schild ein kampffähiges pokemon an die erste Stelle. Aktiviere die manuelle Steuerung und wende die Änderung an. Halte beim Erkunden R gedrückt und drücke kurz nach oben auf dem Steuerkreuz. Wiederhole das zum Zurückrufen. Eier und besiegte pokemon bleiben im Team.",
+        "es": "En Espada y Escudo, coloca un pokemon que pueda combatir en el primer puesto. Aplica el control manual. Mientras exploras, mantén R y pulsa arriba en la cruceta. Repite para llamarlo de vuelta. Los huevos y los pokemon debilitados se quedan en el equipo.",
+        "fr": "Dans Épée et Bouclier, place un pokemon en état de combattre en tête d’équipe. Applique le contrôle manuel. En exploration, maintiens R et appuie sur le haut de la croix directionnelle. Répète le geste pour le rappeler. Les Œufs et les pokemon K.O. restent dans l’équipe.",
+        "ru": "В Sword и Shield поставьте боеспособного покемона на первое место в команде. Примените ручное управление. Во время прогулки удерживайте R и нажмите вверх на крестовине. Повторите, чтобы отозвать спутника. Яйца и покемоны без сил останутся в команде.",
+        "uk": "У Sword і Shield поставте боєздатного покемона на перше місце в команді. Застосуйте ручне керування. Під час прогулянки утримуйте R і натисніть угору на хрестовині. Повторіть, щоб відкликати супутника. Яйця та непритомні покемони залишаться в команді.",
+        "zh": "在剑与盾中，将能战斗的宝可梦放在队首。应用手动控制后，探索时按住 R 并轻按十字键上。重复此操作即可收回宝可梦。蛋和濒死的宝可梦会留在队伍中。"
+      },
+      "audience": [
+        "swsh"
+      ],
+      "published": "2027-01-01",
+      "featured": true,
+      "links": [
+        {
+          "label": {
+            "en": "Follower guide",
+            "de": "Anleitung für Begleiter",
+            "es": "Guía de acompañantes",
+            "fr": "Guide des compagnons",
+            "ru": "Руководство по спутникам",
+            "uk": "Посібник із супутників",
+            "zh": "跟随功能指南"
+          },
+          "url": "https://github.com/KotMatrosk1n/KM-Editor/wiki/Pokemon-Followers"
+        }
+      ]
+    },
     {
       "id": "battle-items-2-7-9",
       "title": {
