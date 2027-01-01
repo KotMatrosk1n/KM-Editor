@@ -171,6 +171,7 @@ const cameraHookRequirementSchema = z.strictObject({
 
 export const inspectInGameSettingsPackageRequestSchema = z.strictObject({
   requiredCameraHook: cameraHookRequirementSchema,
+  includeCameraSettings: z.boolean().optional(),
   cameraControl: z.boolean().optional(),
   battleItems: z.boolean().optional(),
   useSharedOutput: z.boolean().optional(),
@@ -197,6 +198,7 @@ export type StageSvGameplaySettingsResponse = z.infer<typeof stageSvGameplaySett
 
 export const previewInGameSettingsPackageRequestSchema = z.strictObject({
   requiredCameraHook: cameraHookRequirementSchema,
+  includeCameraSettings: z.boolean().optional(),
   cameraControl: z.boolean().optional(),
   battleItems: z.boolean().optional(),
   useSharedOutput: z.boolean().optional(),

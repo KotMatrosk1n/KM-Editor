@@ -24,12 +24,13 @@ export const gameOptionsCatalog = [
   { id: 'battleItems', choices: ['no', 'yes'], retail: 1 }
 ] as const;
 export const battleItemsGameSaveIndex = 64;
-const selectionCount = battleItemsGameSaveIndex + 1;
+export const cameraGameSaveIndex = 65;
+const selectionCount = cameraGameSaveIndex + 1;
 export const defaultGameOptionsSelections = Array<number>(selectionCount).fill(0);
 export const encodeGameOptionsSelections = (values: readonly number[]) => values.join(',');
 
 export function normalizeGameOptionsSelections(values: readonly number[]): number[] | null {
-  if (![60, 64, selectionCount].includes(values.length) || values[battleItemsGameSaveIndex] > 1
+  if (![60, 64, 65, selectionCount].includes(values.length) || values.slice(battleItemsGameSaveIndex).some(value => value > 1)
     || values.some(value => !Number.isInteger(value) || value < 0 || value > 6 || (value & 3) === 3)) return null;
   const result = [...values, ...Array<number>(selectionCount - values.length).fill(0)];
   let offset = 0;
@@ -52,7 +53,8 @@ export const gameOptionsSelectionsSchema = z.array(z.number().int().min(0).max(6
 export const gameOptionsWorkflowSchema = z.strictObject({
   canEdit: z.boolean(), detectedGame: projectGameSchema.nullable(), selections: z.array(z.number().int()),
   sourceLayer: z.enum(['base', 'layered', 'missing']), diagnostics: z.array(apiDiagnosticSchema),
-  installedFeatures: z.number().int().min(0).max(7), supportsBattleItemsGameSave: z.boolean().optional()
+  installedFeatures: z.number().int().min(0).max(7), supportsBattleItemsGameSave: z.boolean().optional(),
+  supportsCameraGameSave: z.boolean().optional()
 }).refine(workflow => (workflow.selections.length === 0 && !workflow.canEdit || gameOptionsSelectionsSchema.safeParse(workflow.selections).success
     && encodeGameOptionsSelections(normalizeGameOptionsSelections(workflow.selections)!.slice(0, workflow.selections.length)) === encodeGameOptionsSelections(workflow.selections))
   && (!workflow.canEdit || (workflow.detectedGame === 'sword' || workflow.detectedGame === 'shield') && workflow.sourceLayer !== 'missing'));

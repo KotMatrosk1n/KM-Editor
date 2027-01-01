@@ -8,7 +8,7 @@
 extern "C" {
 struct SwShFeatureConfiguration { char marker[16]; uint32_t features; uint32_t save_version; };
 __attribute__((used, visibility("hidden"))) volatile SwShFeatureConfiguration km_swsh_feature_configuration =
-    {{'K','M','S','W','S','H','F','E','A','T','U','R','E','0','1','!'}, 3, 0x3153424B};
+    {{'K','M','S','W','S','H','F','E','A','T','U','R','E','0','1','!'}, 3, 0x3253424B};
 __attribute__((visibility("hidden"))) uintptr_t km_swsh_level_cap_continue;
 __attribute__((visibility("hidden"))) volatile uint64_t km_swsh_effective_snapshot;
 }
@@ -271,17 +271,28 @@ LiteralBridge MakeLiteralBridge(uintptr_t bridge_offset,
 // Only intercept the Options serializer. Keep the game-facing bit intact,
 // and preserve unknown upper bits without adopting or overwriting them.
 constexpr uint32_t VerticalCameraKey = 0x7D249649;
-constexpr uint32_t BattleItemsMarker = 0x4B4D0100;
+// A presence bit distinguishes an explicit No from an unset choice.
+// Battle Items alone retains its original 0x4B4D0100/0x4B4D0102 encoding.
+constexpr uint32_t SaveMarker = 0x4B4D0000;
+constexpr uint32_t BattleItemsPresent = 0x100;
+constexpr uint32_t CameraPresent = 0x400;
 constexpr uint32_t BattleItemsYes = 2;
+constexpr uint32_t CameraYes = 4;
 volatile uint32_t g_saved_upper;
 uintptr_t g_serializer_delta;
 
 bool CanStoreChoice(uint32_t upper) {
-    return upper == 0 || (upper & ~BattleItemsYes) == BattleItemsMarker;
+    return upper == 0
+        || (upper & ~BattleItemsYes) == (SaveMarker | BattleItemsPresent)
+        || (upper & ~CameraYes) == (SaveMarker | CameraPresent)
+        || (upper & ~(BattleItemsYes | CameraYes)) == (SaveMarker | CameraPresent | BattleItemsPresent);
 }
 
 bool StandaloneGameSave() {
-    return km_swsh_installed_features() == 4 && km::SwShBattleItemsUseGameSave();
+    const auto features = km_swsh_installed_features();
+    return (features & 2) == 0
+        && (!(features & 1) || km::SwShCameraUsesGameSave())
+        && (!(features & 4) || km::SwShBattleItemsUseGameSave());
 }
 
 uint64_t ReadOption(uintptr_t owner, const uint32_t* key) {
@@ -338,7 +349,7 @@ bool InstallImmutableHooks(const ModuleRange& main,
 
     km_swsh_level_cap_continue = main.base + LevelCapHookOffset + sizeof(uint32_t);
 
-    const bool save = km::SwShBattleItemsUseGameSave();
+    const bool save = km::SwShCameraUsesGameSave() || km::SwShBattleItemsUseGameSave();
     g_serializer_delta = profile.edition == SwShNativeSettingsEdition::Shield ? 0x30 : 0;
     const auto read_site = main.base + 0x140DCB8 + g_serializer_delta;
     const auto write_site = main.base + 0x140D6B8 + g_serializer_delta;
@@ -460,7 +471,8 @@ bool CommitAndPublishSnapshot(uint64_t packed_snapshot) {
 
     km::ApplySwShOptionsPolicy(requested);
     const auto& current = g_persisted.values;
-    // A camera or EXP change must leave the previous journal choice intact.
+    // Mixed installations must leave game-backed choices untouched in the journal.
+    if (km::SwShCameraUsesGameSave()) requested.unlocked_camera = current.unlocked_camera;
     if (km::SwShBattleItemsUseGameSave()) requested.battle_items_enabled = current.battle_items_enabled;
     if (current.experience_share == requested.experience_share
         && current.experience_rate_basis_points
@@ -537,6 +549,26 @@ extern "C" uint32_t km_swsh_installed_features() {
     return features >= 1 && features <= 7 ? features : 0;
 }
 
+extern "C" bool km_swsh_camera_ready() {
+    return !km::SwShCameraUsesGameSave()
+        || CanStoreChoice(__atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE));
+}
+
+extern "C" bool km_swsh_camera_enabled() {
+    SettingsValues values = km::VanillaSettings;
+    if (km::SwShCameraUsesGameSave()) {
+        const auto upper = __atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE);
+        if (!IsActive() || !CanStoreChoice(upper)) return false;
+        values.unlocked_camera = (upper & CameraYes) != 0;
+        km::ApplySwShOptionsPolicy(values, (upper & CameraPresent) == 0);
+        return values.unlocked_camera;
+    }
+    const auto snapshot = __atomic_load_n(&km_swsh_effective_snapshot, __ATOMIC_ACQUIRE);
+    uint64_t presence = 0;
+    return km::UnpackSettingsSnapshot(snapshot, &values, &presence)
+        && (presence & km::PresenceUnlockedCamera) != 0 && values.unlocked_camera;
+}
+
 extern "C" bool km_swsh_battle_items_ready() {
     if (!IsActive()) return false;
     if (km::SwShBattleItemsUseGameSave()) {
@@ -551,7 +583,7 @@ extern "C" bool km_swsh_battle_items_enabled() {
         const auto upper = __atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE);
         if (!IsActive() || !CanStoreChoice(upper)) return false;
         values.battle_items_enabled = (upper & BattleItemsYes) != 0;
-        km::ApplySwShOptionsPolicy(values, upper == 0);
+        km::ApplySwShOptionsPolicy(values, (upper & BattleItemsPresent) == 0);
         return values.battle_items_enabled;
     }
     const auto snapshot = __atomic_load_n(&km_swsh_effective_snapshot, __ATOMIC_ACQUIRE);
@@ -565,7 +597,7 @@ extern "C" uint64_t km_swsh_read_settings() {
     EnsureJournalReadiness();
     const auto snapshot = __atomic_load_n(
         &km_swsh_effective_snapshot, __ATOMIC_ACQUIRE);
-    if (snapshot != 0 && !km::SwShBattleItemsUseGameSave()) {
+    if (snapshot != 0 && !km::SwShCameraUsesGameSave() && !km::SwShBattleItemsUseGameSave()) {
         return snapshot;
     }
 
@@ -587,6 +619,9 @@ extern "C" uint64_t km_swsh_read_settings() {
     } else if (!km::UnpackSettingsSnapshot(snapshot, &retail_view.values, &retail_view.presence)) {
         return 0;
     }
+    if (km::SwShCameraUsesGameSave()) {
+        retail_view.values.unlocked_camera = km_swsh_camera_enabled();
+    }
     if (km::SwShBattleItemsUseGameSave()) {
         retail_view.values.battle_items_enabled = km_swsh_battle_items_enabled();
     }
@@ -595,10 +630,12 @@ extern "C" uint64_t km_swsh_read_settings() {
 
 extern "C" bool km_swsh_write_settings(uint64_t snapshot) {
     EnsureJournalReadiness();
-    if (!km::SwShBattleItemsUseGameSave()) return CommitAndPublishSnapshot(snapshot);
+    const bool camera = km::SwShCameraUsesGameSave();
+    const bool battle = km::SwShBattleItemsUseGameSave();
+    if (!camera && !battle) return CommitAndPublishSnapshot(snapshot);
 
-    // The menu submits all rows at once. A Battle Items change alone never
-    // needs the journal. Publish it only after any other changes succeed.
+    // The menu submits all rows at once. Publish both save choices together
+    // after any changes to the separate journal have succeeded.
     const auto upper = __atomic_load_n(&g_saved_upper, __ATOMIC_ACQUIRE);
     SettingsValues requested{};
     uint64_t presence = 0;
@@ -608,17 +645,21 @@ extern "C" bool km_swsh_write_settings(uint64_t snapshot) {
     SettingsValues visible{};
     if (!km::UnpackSettingsSnapshot(current, &visible)) return false;
     km::ApplySwShOptionsPolicy(requested);
-    const bool changed = requested.battle_items_enabled != visible.battle_items_enabled;
-    if (changed && !CanStoreChoice(upper)) return false;
+    auto next = upper;
+    if (camera && requested.unlocked_camera != visible.unlocked_camera)
+        next = (next & ~CameraYes) | SaveMarker | CameraPresent | (requested.unlocked_camera ? CameraYes : 0U);
+    if (battle && requested.battle_items_enabled != visible.battle_items_enabled)
+        next = (next & ~BattleItemsYes) | SaveMarker | BattleItemsPresent | (requested.battle_items_enabled ? BattleItemsYes : 0U);
+    if (next != upper && !CanStoreChoice(upper)) return false;
 
     SettingsState other{SettingsFamily::SwordShield, g_profile->title_id, 0,
                         presence, requested, -1, false};
-    other.values.battle_items_enabled = visible.battle_items_enabled;
+    if (camera) other.values.unlocked_camera = visible.unlocked_camera;
+    if (battle) other.values.battle_items_enabled = visible.battle_items_enabled;
     if (km::PackSettingsSnapshot(other) != current && !CommitAndPublishSnapshot(snapshot)) return false;
-    if (!changed) return true;
+    if (next == upper) return true;
 
     auto expected = upper;
-    const auto next = BattleItemsMarker | (requested.battle_items_enabled ? BattleItemsYes : 0U);
     return __atomic_compare_exchange_n(&g_saved_upper, &expected, next, false,
                                        __ATOMIC_RELEASE, __ATOMIC_RELAXED);
 }

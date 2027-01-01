@@ -122,7 +122,8 @@ public sealed record InspectInGameSettingsPackageRequest(
     bool UseSharedOutput = false,
     CameraHookRequirementDto? RequiredCameraHook = null,
     bool CameraControl = false,
-    bool BattleItems = false);
+    bool BattleItems = false,
+    bool IncludeCameraSettings = false);
 
 public sealed record InspectInGameSettingsPackageResponse(
     InGameSettingsPackageSnapshotDto Snapshot);
@@ -149,7 +150,8 @@ public sealed record PreviewInGameSettingsPackageRequest(
     bool UseSharedOutput = false,
     CameraHookRequirementDto? RequiredCameraHook = null,
     bool CameraControl = false,
-    bool BattleItems = false);
+    bool BattleItems = false,
+    bool IncludeCameraSettings = false);
 
 public sealed record InGameSettingsPackageTargetDto(
     string RelativePath,
