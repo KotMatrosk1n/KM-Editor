@@ -3928,12 +3928,23 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private string DispatchSummaryStats(string requestJson, bool stage)
     {
+        static SummaryStatsWorkflowDto ToDto(KM.ZA.SummaryStats.ZaSummaryStatsWorkflow value) =>
+            new(ZaBridgeMapper.ToDto(value.Summary), value.SourceRevision, value.Enabled, value.AppliedEnabled,
+                value.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
+
         if (stage)
         {
             var request = DeserializeRequest<StageSummaryStatsRequest>(requestJson);
             var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
-            if (!IsScarletViolet(paths)) return SerializeFailure(BridgeErrorCodes.GameMismatch, "IV and EV Screen requires a Scarlet or Violet project.", request.RequestId);
             var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+            if (IsPokemonLegendsZA(paths))
+            {
+                var za = zaWorkflowService.StageSummaryStats(paths, session, request.Payload.SourceRevision, request.Payload.Enabled);
+                return SerializeSuccess(new StageSummaryStatsResponse(ToDto(za.Workflow),
+                    EditSessionBridgeMapper.ToDto(za.Session), za.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
+            }
+            if (!IsScarletViolet(paths))
+                return SerializeFailure(BridgeErrorCodes.GameMismatch, "Summary views require a Scarlet, Violet or Z-A project.", request.RequestId);
             var result = svWorkflowService.StageSummaryStats(paths, session, request.Payload.SourceRevision, request.Payload.Enabled);
             return SerializeSuccess(new StageSummaryStatsResponse(SvSummaryStatsBridgeMapper.ToDto(result.Workflow),
                 EditSessionBridgeMapper.ToDto(result.Session), result.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray()), request.RequestId);
@@ -3942,8 +3953,11 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         {
             var request = DeserializeRequest<LoadSummaryStatsRequest>(requestJson);
             var paths = ProjectBridgeMapper.ToCore(request.Payload.Paths);
-            if (!IsScarletViolet(paths)) return SerializeFailure(BridgeErrorCodes.GameMismatch, "IV and EV Screen requires a Scarlet or Violet project.", request.RequestId);
             var session = request.Payload.Session is null ? null : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+            if (IsPokemonLegendsZA(paths))
+                return SerializeSuccess(new LoadSummaryStatsResponse(ToDto(zaWorkflowService.LoadSummaryStats(paths, session))), request.RequestId);
+            if (!IsScarletViolet(paths))
+                return SerializeFailure(BridgeErrorCodes.GameMismatch, "Summary views require a Scarlet, Violet or Z-A project.", request.RequestId);
             return SerializeSuccess(new LoadSummaryStatsResponse(SvSummaryStatsBridgeMapper.ToDto(
                 svWorkflowService.LoadSummaryStats(paths, session))), request.RequestId);
         }
@@ -7632,7 +7646,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
         if (IsScarletVioletOnlyCommand(command)
             && !IsScarletViolet(selectedGame.Value)
-            && !((command is KmCommandNames.UpdateItemFields or KmCommandNames.UpdateTrainerFields)
+            && !((command is KmCommandNames.UpdateItemFields or KmCommandNames.UpdateTrainerFields
+                    or KmCommandNames.LoadSummaryStats or KmCommandNames.StageSummaryStats)
                 && IsPokemonLegendsZA(selectedGame.Value))
             && !(command is
                     KmCommandNames.UpdateGiftPokemonFields or
@@ -9210,6 +9225,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
     private static bool IsPokemonLegendsZAAllowedCommand(string command)
     {
         return command is
+            KmCommandNames.LoadSummaryStats or
+            KmCommandNames.StageSummaryStats or
             KmCommandNames.LoadCustomGifts or
             KmCommandNames.StageCustomGifts or
             KmCommandNames.LoadBehaviorWorkflow or

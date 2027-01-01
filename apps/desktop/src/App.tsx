@@ -3243,7 +3243,7 @@ export function App({
       ),
     [gameScopedWorkflows]
   );
-  const activeSectionLabel = t(getWorkbenchSectionLabelKey(activeSection));
+  const activeSectionLabel = t(getWorkbenchSectionLabelKey(activeSection, selectedGame));
   const activeWikiUrl = getSectionWikiUrl(activeSection, selectedGame);
   const [isProjectScopeTransitioning, setIsProjectScopeTransitioning] = useState(false);
   const [projectSetupValidation, setProjectSetupValidation] = useState<ProjectSetupValidation | null>(null);
@@ -6659,7 +6659,7 @@ export function App({
           : null;
         return location
           ? [{
-              description: t(getWorkbenchSectionLabelKey(location.section)),
+              description: t(getWorkbenchSectionLabelKey(location.section, location.game)),
               id: bookmark.bookmarkId,
               label: bookmark.label || resolvedLabel!.label,
               labelIsRawData: Boolean(bookmark.label) || resolvedLabel!.labelIsRawData,
@@ -6685,7 +6685,7 @@ export function App({
           : null;
         return location
           ? [{
-              description: t(getWorkbenchSectionLabelKey(location.section)),
+              description: t(getWorkbenchSectionLabelKey(location.section, location.game)),
               id: bookmark.bookmarkId,
               label: bookmark.label || resolvedLabel!.label,
               labelIsRawData: Boolean(bookmark.label) || resolvedLabel!.labelIsRawData,
@@ -6732,7 +6732,7 @@ export function App({
     () => (projectWorkspaceDocument?.savedViews ?? []).flatMap((view) => {
       const target = fromScopedWorkspaceLocation(view.location, activeProjectId);
       return target ? [{
-        description: t(getWorkbenchSectionLabelKey(target.section)),
+        description: t(getWorkbenchSectionLabelKey(target.section, target.game)),
         id: view.viewId,
         name: view.name,
         target
@@ -7208,7 +7208,7 @@ export function App({
               adapterId: capturedCurrentWorkspaceView.adapterId,
               adapterSchemaVersion: capturedCurrentWorkspaceView.adapterSchemaVersion,
               location: currentWorkspaceViewLocation,
-              name: t(getWorkbenchSectionLabelKey(activeSection)),
+              name: t(getWorkbenchSectionLabelKey(activeSection, selectedGame)),
               payload: capturedCurrentWorkspaceView.payload,
               updatedAtUtc: new Date().toISOString(),
               viewId: await createDeterministicSavedViewId(
@@ -7607,7 +7607,7 @@ export function App({
         ...(activeLocation.game
           ? [t(`semanticMerge.game.${activeLocation.game}`)]
           : []),
-        t(getWorkbenchSectionLabelKey(activeLocation.section))
+        t(getWorkbenchSectionLabelKey(activeLocation.section, activeLocation.game))
       ],
       summary: activeWorkspaceRecordLabel.summary,
       summaryIsRawData: activeWorkspaceRecordLabel.summaryIsRawData
@@ -11687,7 +11687,7 @@ export function App({
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
           diagnostics.push({ severity: 'error', domain: 'workflow.summaryStats',
-            code: 'KM-SV-SUMMARY-STATS-EDIT-INVALID', message: t('summaryStats.failed') });
+            code: isPokemonLegendsZAProject ? 'KM-ZA-SUMMARY-STATS-EDIT-INVALID' : 'KM-SV-SUMMARY-STATS-EDIT-INVALID', message: t('summaryStats.failed') });
         }
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
@@ -18447,7 +18447,7 @@ export function App({
       },
       refresh(section?: StoredRetainedWorkflowSection) {
         setProgress(6, section
-          ? t('applyProgress.refreshingEditor', { editor: t(getWorkbenchSectionLabelKey(section)) })
+          ? t('applyProgress.refreshingEditor', { editor: t(getWorkbenchSectionLabelKey(section, selectedGame)) })
           : 'Reloading changed editor data');
       }
     };
@@ -21401,6 +21401,7 @@ export function App({
               savedViews={workspaceSavedViews}
               workflowHome={
                 <WorkflowsSection
+                  selectedGame={selectedGame}
               draftWorkflowIds={[
                 ...new Set(
                   [...editorDraftDirtySections].map(
@@ -22122,8 +22123,8 @@ export function App({
                 panelOutput={getOutputSafeScopedEditorPanelOutput('titanSwapper')} />
           ) : null}
           {activeSection === 'summaryStats' ? (
-            isSummaryStatsLoading && !summaryStatsWorkflow ? <WorkflowLoadingPanel label={t('summaryStats.title')} /> :
-              <SummaryStatsSection workflow={summaryStatsWorkflow} isStaging={isSummaryStatsStaging}
+            isSummaryStatsLoading && !summaryStatsWorkflow ? <WorkflowLoadingPanel label={t(isPokemonLegendsZAProject ? 'summaryStats.zaTitle' : 'summaryStats.title')} /> :
+              <SummaryStatsSection isZa={isPokemonLegendsZAProject} workflow={summaryStatsWorkflow} isStaging={isSummaryStatsStaging}
                 key={getEditSessionForSection('summaryStats')?.sessionId ?? 'viewing'}
                 isEditing={getEditSessionForSection('summaryStats') !== null} isEditStarting={isEditStarting}
                 onStartEditSession={handleStartEditSession} onCancelEditSession={requestCancelEditSession}
@@ -23405,7 +23406,7 @@ export function App({
             />
           ) : null}
           {activeSection === 'history' ? (
-            <OutputHistoryPage controller={outputSafety} formatChange={formatHistoryChange} loadFormatter={loadHistoryFormatter}
+            <OutputHistoryPage selectedGame={selectedGame} controller={outputSafety} formatChange={formatHistoryChange} loadFormatter={loadHistoryFormatter}
               key={`${outputSafetyScope?.projectId ?? ''}:${outputSafetyScope?.paths.outputRootPath ?? ''}`} />
           ) : null}
           {activeSection === 'settings' ? (
@@ -37555,11 +37556,16 @@ function getPendingEditDisplayDetails(
       });
     }
     case 'workflow.summaryStats': {
+      const isZa = context.selectedGame === 'za';
       let enabled: boolean | undefined;
-      try { const value = JSON.parse(edit.newValue ?? '{}').Enabled; if (typeof value === 'boolean') enabled = value; }
-      catch { /* Invalid values remain available for diagnostics. */ }
-      return createPendingEditDisplayDetails(edit, { editorLabel, recordLabel: '',
-        recordLocalizationKey: 'summaryStats.title', fieldLocalizationKey: 'summaryStats.enable',
+      try {
+        const raw = JSON.parse(edit.newValue ?? '{}');
+        const value = isZa ? raw : raw.Enabled;
+        if (typeof value === 'boolean') enabled = value;
+      } catch { /* Invalid values remain available for diagnostics. */ }
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel: isZa ? 'EV/IV Screens' : editorLabel, recordLabel: '',
+        recordLocalizationKey: isZa ? 'summaryStats.zaTitle' : 'summaryStats.title', fieldLocalizationKey: 'summaryStats.enable',
         newValueLocalizationKey: enabled === undefined ? undefined : enabled ? 'summaryStats.enabled' : 'summaryStats.original',
         newValueLabel: enabled === undefined ? edit.newValue ?? '' : '' });
     }
@@ -70726,7 +70732,7 @@ function resolveWorkspaceLocationLabel(
   translate: (key: string) => string
 ) {
   const fallback = {
-    label: translate(getWorkbenchSectionLabelKey(location.section)),
+    label: translate(getWorkbenchSectionLabelKey(location.section, location.game)),
     labelIsRawData: false,
     summary: null,
     summaryIsRawData: false
@@ -71033,7 +71039,7 @@ function createWorkspaceTargetViewModel(
   const resolvedLabel = resolveWorkspaceLocationLabel(location, sources, translate);
   return {
     description: location.entity
-      ? translate(getWorkbenchSectionLabelKey(location.section))
+      ? translate(getWorkbenchSectionLabelKey(location.section, location.game))
       : null,
     id: serializeWorkbenchLocation(location),
     ...resolvedLabel,

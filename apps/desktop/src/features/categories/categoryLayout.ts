@@ -107,14 +107,15 @@ export function resolveEditorCategories(
 
 export function resolveEditorCategoriesForGame(layout: CategoryLayout, game: ProjectGame): EditorCategory[] {
   const defaults = workflowNavigationGroups.filter(group => !group.games || group.games.includes(game));
-  if (isScarletVioletGame(game)) return resolveEditorCategories(layout, defaults);
+  const isSv = isScarletVioletGame(game);
+  const betaSection = isSv ? 'summaryStats' : 'gameplaySettings';
 
   return resolveEditorCategories(layout, defaults.map(group => {
     if (group.id === 'advancedEditors') {
-      return { ...group, sectionIds: group.sectionIds.filter(id => id !== 'gameplaySettings') };
+      return { ...group, sectionIds: group.sectionIds.filter(id => id !== betaSection) };
     }
     if (group.id === 'betaEditors') {
-      return { ...group, sectionIds: ['gameplaySettings', ...group.sectionIds] };
+      return { ...group, sectionIds: isSv ? [...group.sectionIds, betaSection] : [betaSection, ...group.sectionIds] };
     }
     return group;
   }));
@@ -149,6 +150,7 @@ export function changeCategoryLayout(layout: CategoryLayout, action: CategoryAct
     const source = groups.find(candidate => candidate.sectionIds.includes(action.id as WorkbenchSection));
     const target = groups.find(candidate => candidate.id === action.categoryId);
     if (!source || !target) return 'stale';
+    if (game && action.id === 'summaryStats' && isScarletVioletGame(game)) return 'locked';
     if (game && action.id === 'gameplaySettings' && !isScarletVioletGame(game)) return 'locked';
     if (source.id === 'betaEditors' || target.id === 'betaEditors') return 'locked';
     if (action.beforeId === action.id) return layout;

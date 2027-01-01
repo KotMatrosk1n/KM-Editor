@@ -168,7 +168,7 @@ function toContractSegment(section: WorkbenchSection) {
 }
 
 export const workbenchCapabilityRegistry = [
-  workflow({ id: 'summaryStats', label: 'IV and EV Screen', games: scarletVioletGames, icon: ChartNoAxesCombined,
+  workflow({ id: 'summaryStats', label: 'IV and EV Screen', games: [...scarletVioletGames, 'za'], icon: ChartNoAxesCombined,
     description: 'Show raw IVs and numeric EVs on the Pokemon Summary screen.' }),
   workflow({ id: 'bbqRewards', label: 'BBQ Rewards', games: scarletVioletGames, icon: Coins, description: 'Edit Blueberry Quest BP rewards.' }),
   workflow({ id: 'supportBoard', label: 'Support Board', games: scarletVioletGames, icon: ClipboardList, description: 'Edit Support Board BP prices.' }),
@@ -886,7 +886,8 @@ export function getWorkbenchCapabilitiesByNavigationKind(
   );
 }
 
-export function getWorkbenchSectionLabelKey(section: WorkbenchSection) {
+export function getWorkbenchSectionLabelKey(section: WorkbenchSection, game?: ProjectGame | null) {
+  if (game === 'za' && section === 'summaryStats') return 'summaryStats.zaTitle';
   return workbenchSectionLocalization[section].label;
 }
 

@@ -75,7 +75,7 @@ export function createCapabilityDiscoveryViewModels(options: {
         capabilityKinds: registration.capabilityKinds,
         descriptionKey: getWorkbenchSectionDescriptionKey(registration.id, options.game),
         id: registration.id,
-        labelKey: getWorkbenchSectionLabelKey(registration.id),
+        labelKey: getWorkbenchSectionLabelKey(registration.id, options.game),
         ...resolved
       };
     });

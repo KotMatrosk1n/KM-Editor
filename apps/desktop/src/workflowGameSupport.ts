@@ -159,6 +159,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'mysteryGift',
       'royalGift',
       'ivScreen',
+      'summaryStats',
       'hyperTraining',
       'shinyRate',
       'typeChart',
@@ -187,7 +188,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     id: 'betaEditors',
     label: 'Beta Editors',
     labelKey: 'workbench.navigation.betaEditors',
-    sectionIds: ['cameraControl', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper', 'summaryStats']
+    sectionIds: ['cameraControl', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper']
   }
 ];
 

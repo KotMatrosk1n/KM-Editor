@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+import type { ProjectGame } from '../../bridge/contracts';
 import { ContextHelp } from '../../components/ContextHelp';
 import { History, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -55,7 +56,8 @@ export function localHistoryDay(value: string) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function OutputHistoryPage({ controller, formatChange, loadFormatter }: {
+export function OutputHistoryPage({ selectedGame, controller, formatChange, loadFormatter }: {
+  selectedGame?: ProjectGame | null;
   controller: OutputSafetyController;
   formatChange?: HistoryChangeFormatter;
   loadFormatter?: (domain: string) => Promise<HistoryChangeFormatter>;
@@ -120,7 +122,7 @@ export function OutputHistoryPage({ controller, formatChange, loadFormatter }: {
   const editorLabel = (domain: string) => {
     if (domain === filesOnly) return t('history.filesOnly');
     const registration = workbenchCapabilityRegistry.find(entry => entry.domain === domain || `workflow.${entry.id}` === domain);
-    return registration ? t(getWorkbenchSectionLabelKey(registration.id)) : translateLiteral(domain);
+    return registration ? t(getWorkbenchSectionLabelKey(registration.id, selectedGame)) : translateLiteral(domain);
   };
   const filteredReceipts = useMemo(() => (dayReceipts ?? []).filter(receipt => activeEditor === null || (activeEditor === filesOnly
     ? !receipt.historyDetails?.changes.length

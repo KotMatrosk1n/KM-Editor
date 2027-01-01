@@ -9,9 +9,11 @@ import { EditorSessionBar, EditorSessionBarActions } from '../../components/Edit
 import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../components/workflowPanels';
 import { ContextHelp } from '../../components/ContextHelp';
 import { useLocalization } from '../../localization';
+import { ZaSummaryViews } from './ZaSummaryViews';
 import './SummaryStatsSection.css';
 
 type Props = {
+  isZa?: boolean;
   workflow: SummaryStatsWorkflow | null;
   isStaging: boolean;
   isEditing: boolean;
@@ -24,15 +26,16 @@ type Props = {
 };
 type Draft = { enabled: boolean; revision: string };
 
-export function SummaryStatsSection({ workflow, isStaging, isEditing, isEditStarting,
+export function SummaryStatsSection({ isZa, workflow, isStaging, isEditing, isEditStarting,
   onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, panelOutput }: Props) {
   const { t, translateLiteral } = useLocalization();
+  const title = t(isZa ? 'summaryStats.zaTitle' : 'summaryStats.title');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failed, setFailed] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const revision = workflow?.sourceRevision ?? '';
-  const available = workflow?.summary.availability === 'available';
+  const available = workflow?.summary.availability === 'available' && !!revision;
   const canEdit = !!available && isEditing;
   const stale = draft !== null && draft.revision !== revision;
   const enabled = draft?.enabled ?? workflow?.enabled ?? false;
@@ -43,10 +46,10 @@ export function SummaryStatsSection({ workflow, isStaging, isEditing, isEditStar
   const choose = (value: boolean) => {
     if (!canEdit) return;
     setFailed(false);
-    setDraft({ enabled: value, revision });
+    setDraft(isZa && value === workflow?.enabled ? null : { enabled: value, revision });
   };
   const stage = async () => {
-    if (!canEdit || isStaging || stale || !revision) return;
+    if (!canEdit || isStaging || stale || !revision || (isZa && !draftRef.current)) return;
     const submitted = draftRef.current;
     const succeeded = await onStage(revision, submitted?.enabled ?? workflow?.enabled ?? false);
     if (draftRef.current === submitted) {
@@ -56,24 +59,32 @@ export function SummaryStatsSection({ workflow, isStaging, isEditing, isEditStar
   };
   return <FocusedEditorWorkspace className="summary-stats-editor">
     <section className="panel wide-panel" aria-labelledby="summary-stats-heading">
-      <div className="panel-heading"><ChartNoAxesCombined size={20} aria-hidden="true" /><h2 id="summary-stats-heading">{t('summaryStats.title')}</h2>
-        <ContextHelp label={t('summaryStats.title')}>
-          <p>{t('summaryStats.intro')}</p><p>{t('summaryStats.controls')}</p>
-          <p>{t('summaryStats.preservation')}</p><p>{t('summaryStats.package')}</p>
+      <div className="panel-heading"><ChartNoAxesCombined size={20} aria-hidden="true" /><h2 id="summary-stats-heading">{title}</h2>
+        <ContextHelp label={title}>
+          <p>{t('summaryStats.intro')}</p><p>{t(isZa ? 'summaryStats.zaControls' : 'summaryStats.controls')}</p>
+          <p>{t('summaryStats.preservation')}</p><p>{t(isZa ? 'summaryStats.zaPackage' : 'summaryStats.package')}</p>
         </ContextHelp>
       </div>
       <EditorSessionBar canEdit={!!available} isEditing={isEditing} isStarting={isEditStarting}
-        label={t('summaryStats.title')} onStart={onStartEditSession} />
+        label={title} onStart={onStartEditSession} />
       {isEditing ? <EditorSessionBarActions>
+        {isZa && <button type="button" className="danger-button" disabled={!canEdit || !enabled || isStaging || stale}
+          onClick={() => choose(false)}>
+          <RotateCcw size={16} aria-hidden="true" />{translateLiteral('Restore to Vanilla')}
+        </button>}
         <button type="button" className="primary-button" aria-busy={isStaging || undefined}
-          disabled={!canEdit || isStaging || stale} onClick={() => void stage()}>
+          disabled={!canEdit || isStaging || stale || (isZa && !draft)} onClick={() => void stage()}>
           <Save size={16} aria-hidden="true" />{translateLiteral(isStaging ? 'Staging' : 'Stage')}
         </button>
         <button type="button" className="danger-button" disabled={isStaging}
           onClick={() => onCancelEditSession(() => { setDraft(null); setFailed(false); })}>
           <X size={16} aria-hidden="true" />{translateLiteral('Cancel')}
         </button>
+        {isZa && <span className="draft-action-summary">
+          {draft ? t('gameOptions.draft') : workflow?.enabled !== workflow?.appliedEnabled ? translateLiteral('Staged') : t('gameOptions.clean')}
+        </span>}
       </EditorSessionBarActions> : null}
+      {isZa ? <ZaSummaryViews enabled={enabled} disabled={!canEdit || isStaging || stale} onChange={choose} /> :
       <RecordEditorWorkspace id="summary-stats" className="summary-stats-layout" initialSection="setting">
         <EditorWorkspaceSection id="setting" label={translateLiteral('Settings')}>
           <div className="summary-stats-setting editor-setting-row">
@@ -91,7 +102,7 @@ export function SummaryStatsSection({ workflow, isStaging, isEditing, isEditStar
             </li>)}
           </ol>
         </EditorWorkspaceSection>
-      </RecordEditorWorkspace>
+      </RecordEditorWorkspace>}
     </section>
     <WorkflowPanelOutputSections output={panelOutput} workflowDiagnostics={workflow?.diagnostics ?? []} />
   </FocusedEditorWorkspace>;

@@ -8,6 +8,8 @@ using KM.Core.Files;
 using KM.Core.Output;
 using KM.Core.Projects;
 using KM.ZA.Data;
+using KM.ZA.ExeFs;
+using KM.ZA.SummaryStats;
 using KM.ZA.FashionCatalog;
 using KM.ZA.Workflows;
 
@@ -80,14 +82,6 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         var paths = project.Paths;
         using var revision = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         void Bind(byte[]? bytes) => revision.AppendData(bytes == null ? new byte[32] : SHA256.HashData(bytes));
-        byte[]? Output(string path)
-        {
-            if (string.IsNullOrWhiteSpace(paths.OutputRootPath)) return null;
-            var file = new FileInfo(ZaWorkflowFileSource.ResolveStandaloneOutputPath(paths, path));
-            if (!file.Exists) return null;
-            if (file.Length > 1024 * 1024) throw new InvalidDataException($"Unsupported file in {path}.");
-            return File.ReadAllBytes(file.FullName);
-        }
         var tables = new List<Table>();
         var eventIssues = new string?[3];
         int[] access = [0, 0, 0];
@@ -123,10 +117,12 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         var library = ZaGiftCards.Empty();
         try
         {
-            module = Output(ZaGiftReceiver.Slot);
+            module = ZaGuestMetadata.Output(paths, ZaGiftReceiver.Slot);
             if (module != null) library = ZaGiftReceiver.Read(module, out updateAvailable);
-            metadata = Output(ZaGiftReceiver.Metadata);
-            required = ZaGiftReceiver.Check(project, metadata, module != null);
+            metadata = ZaGuestMetadata.Output(paths, ZaGiftReceiver.Metadata);
+            var summary = ZaSummaryStatsService.InstalledAt(paths);
+            required = ZaGiftReceiver.Check(project, metadata, module != null || summary);
+            if (summary && metadata != null) required = metadata;
         }
         catch (Exception ex) when (Expected(ex)) { issue = Message(ex); }
         Bind(module);
@@ -155,10 +151,10 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             var library = ZaGiftCards.Parse(value);
             var serialized = JsonSerializer.Serialize(library, ZaGiftCards.Json);
             // Removing the last draft gift can undo the entire staged change.
-            if (active.PendingEdits is [{ Domain: Domain, Field: "library", RecordId: Record } prior]
+            if (active.PendingEdits.FirstOrDefault(e => e.Domain == Domain) is { Field: "library", RecordId: Record } prior
                 && revision == source.Workflow.Revision && prior.Owner == revision && prior.Sources.SequenceEqual(source.References)
                 && serialized == JsonSerializer.Serialize(source.Workflow.Library, ZaGiftCards.Json))
-                return new(active with { PendingEdits = [] }, []);
+                return new(active with { PendingEdits = active.PendingEdits.Where(e => e.Domain != Domain).ToArray() }, []);
             var enabled = library.Gifts.Count(x => x.Enabled);
             string[] modes = ["original", "open", "blocked"];
             var changes = new List<string>();
@@ -177,7 +173,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             var edit = new PendingEdit(Domain, $"Mystery Gift ({details})", source.References, Record, "library",
                 serialized, revision);
             var next = ZaEditSessionSupport.ReplacePendingEdit(active, edit);
-            var result = Validate(paths, next);
+            var result = Validate(paths, next with { PendingEdits = [edit] });
             return new(result.IsValid ? next : active, result.Diagnostics);
         }
         catch (Exception ex) when (Expected(ex)) { return new(active, [Error(ex, failure)]); }
@@ -190,7 +186,7 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         return new(session, errors.Count == 0, errors);
     }
 
-    private ZaStandaloneMixedBatch? Prepare(ProjectPaths paths, EditSession session, ZaOutputMode mode, List<ValidationDiagnostic> errors)
+    private ZaStandaloneMixedBatch? Prepare(ProjectPaths paths, EditSession session, ZaOutputMode mode, List<ValidationDiagnostic> errors, EditSession? combined = null)
     {
         var failure = SourceUnavailable;
         try
@@ -243,12 +239,15 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
                     throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-OUTPUT-UNSUPPORTED",
                         "ZA Recomp supports event access only. Choose another output for local gifts.", Kind());
                 mutations.Add(new(ZaGiftReceiver.Slot, ZaGiftReceiver.Write(ZaGiftCards.RepairNames(library))));
-                if (library.Gifts.Any(x => x.Enabled))
+                if (combined?.PendingEdits.Any(e => e.Domain == ZaSummaryStatsService.Domain) != true)
                 {
-                    if (source.Metadata == null) mutations.Add(new(ZaGiftReceiver.Metadata, source.Required));
+                    if (library.Gifts.Any(x => x.Enabled))
+                    {
+                        if (source.Metadata == null) mutations.Add(new(ZaGiftReceiver.Metadata, source.Required));
+                    }
+                    else if (source.Module != null && source.Metadata != null && !ReferenceEquals(source.Required, source.Metadata))
+                        mutations.Add(new(ZaGiftReceiver.Metadata, null));
                 }
-                else if (source.Module != null && source.Metadata != null && !ReferenceEquals(source.Required, source.Metadata))
-                    mutations.Add(new(ZaGiftReceiver.Metadata, null));
             }
             if (writes.Count + deletes.Count + mutations.Count == 0) throw DiagnosticFailure.Invalid("KM-ZA-MYSTERY-GIFT-NO-OUTPUT", "No Mystery Gift changes to stage.");
             return new(writes, deletes, mutations);
@@ -256,11 +255,11 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
         catch (Exception ex) when (Expected(ex)) { errors.Add(Error(ex, failure)); return null; }
     }
 
-    internal ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session, ZaOutputMode mode) =>
+    internal ChangePlan CreateChangePlan(ProjectPaths paths, EditSession session, ZaOutputMode mode, EditSession? combined = null) =>
         ZaChangePlanSourceGuard.Capture(paths, session, () =>
         {
             var errors = new List<ValidationDiagnostic>();
-            var batch = Prepare(paths, session, mode, errors);
+            var batch = Prepare(paths, session, mode, errors, combined);
             if (batch == null) return new ChangePlan(session.Id, [], errors);
             var writes = new List<PlannedFileWrite>();
             var sources = session.PendingEdits[0].Sources;
@@ -285,17 +284,17 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
             return new ChangePlan(session.Id, writes, errors);
         }, mode);
 
-    internal ApplyResult ApplyChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewed, ZaOutputMode mode)
+    internal ApplyResult ApplyChangePlan(ProjectPaths paths, EditSession session, ChangePlan reviewed, ZaOutputMode mode, EditSession? combined = null)
     {
         using var scope = ZaWorkflowFileSource.BeginFreshReadScope(paths);
-        var current = CreateChangePlan(paths, session, mode);
+        var current = CreateChangePlan(paths, session, mode, combined);
         var errors = current.Diagnostics.ToList();
         var written = new List<ProjectFileReference>();
         OutputApplyResult? transaction = null;
-        bool Matches() => ZaEditSessionSupport.ReviewedPlanMatchesCurrentPlan(reviewed, CreateChangePlan(paths, session, mode));
+        bool Matches() => ZaEditSessionSupport.ReviewedPlanMatchesCurrentPlan(reviewed, CreateChangePlan(paths, session, mode, combined));
         if (!ZaEditSessionSupport.ReviewedPlanMatchesCurrentPlan(reviewed, current))
             errors.Add(Error("KM-ZA-MYSTERY-GIFT-PLAN-STALE", "The Mystery Gift output changed. Review the new plan."));
-        if (errors.Count == 0 && Prepare(paths, session, mode, errors) is { } batch)
+        if (errors.Count == 0 && Prepare(paths, session, mode, errors, combined) is { } batch)
         {
             try
             {

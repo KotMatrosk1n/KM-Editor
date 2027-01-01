@@ -15,7 +15,7 @@ namespace KM.ZA.MysteryGifts;
 internal static class ZaGiftReceiver
 {
     public const string Slot = "exefs/subsdk8";
-    public const string Metadata = "exefs/main.npdm";
+    public const string Metadata = ZaGuestMetadata.PathName;
     private const int Capacity = 262144;
     private const int EntrySize = 744;
     private const int LegacyEntrySize = 736;
@@ -167,17 +167,6 @@ internal static class ZaGiftReceiver
         foreach (var (segment, flag) in new[] { (nso.Text, NsoFlags.CheckHashText), (nso.Ro, NsoFlags.CheckHashRo), (nso.Data, NsoFlags.CheckHashData) })
             if (nso.Flags.HasFlag(flag) && !NsoFile.ComputeHash(segment.DecompressedData).SequenceEqual(segment.Hash))
                 throw new InvalidDataException("A Z-A executable checksum is invalid.");
-        var file = new FileInfo(Path.Combine(paths.BaseExeFsPath, "main.npdm"));
-        if (!file.Exists || file.Length > NpdmRuntimeCapabilityPatcher.MaximumNpdmBytes)
-            throw new InvalidDataException("The Z-A game metadata is unavailable.");
-        var original = File.ReadAllBytes(file.FullName);
-        var derived = NpdmRuntimeCapabilityPatcher.AddGuestRuntimeCapabilities(original, needsSdCard: false);
-        if (existing != null && (!installed || !existing.AsSpan().SequenceEqual(derived)))
-        {
-            if (existing.AsSpan().SequenceEqual(NpdmRuntimeCapabilityPatcher.AddGuestRuntimeCapabilities(original)))
-                return existing;
-            throw new InvalidDataException("The existing main.npdm belongs to another mod. Keep the event controls or resolve the conflict.");
-        }
-        return derived;
+        return ZaGuestMetadata.Required(paths, existing, installed);
     }
 }
