@@ -500,6 +500,7 @@ import {
 } from './features/fashion-catalog/FashionCatalogSection';
 import { MarnieBoostsSection } from './features/marnie-boosts/MarnieBoostsSection';
 import { DynamicGymLeadersSection } from './features/dynamic-gym-leaders/DynamicGymLeadersSection';
+import { PokemonFollowersSection } from './features/pokemon-followers/PokemonFollowersSection';
 import { WeathermanSection } from './features/weatherman/WeathermanSection';
 import { MoveRestorationSection } from './features/moveRestoration/MoveRestorationSection';
 import { WildHeldItems, WildHeldItemsActions, effectiveHeldItems, type WildHeldItemUpdate } from './features/held-item-chance/WildHeldItems';
@@ -527,6 +528,7 @@ import { encodeGameOptionsSelections, getGameOptionsPendingSelections, type Game
 import { encodeObedienceSelections, getObediencePendingSelections, type ObedienceWorkflow } from './bridge/obedienceContracts';
 import { encodeMarnieBoostSelections, getMarnieBoostPendingSelections, type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
 import { getDynamicGymLeadersPending, type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
+import { getPokemonFollowersPending, type PokemonFollowersWorkflow } from './bridge/pokemonFollowersContracts';
 import { getWeathermanPending, parseWeathermanSetting, type WeathermanSetting, type WeathermanWorkflow } from './bridge/weathermanContracts';
 import { getMoveRestorationPending, type MoveRestorationSetting, type MoveRestorationWorkflow } from './bridge/moveRestorationContracts';
 import { type RaidDensWorkflow } from './bridge/raidDensContracts';
@@ -3289,6 +3291,7 @@ export function App({
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
   const dynamicGymLeadersWorkflow = useWorkbenchStore(state => state.dynamicGymLeadersWorkflow);
+  const pokemonFollowersWorkflow = useWorkbenchStore(state => state.pokemonFollowersWorkflow);
   const weathermanWorkflow = useWorkbenchStore(state => state.weathermanWorkflow);
   const moveRestorationWorkflow = useWorkbenchStore(state => state.moveRestorationWorkflow);
   const restoreMissingPokemonWorkflow = useWorkbenchStore(state => state.restoreMissingPokemonWorkflow);
@@ -3326,6 +3329,7 @@ export function App({
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
   const setDynamicGymLeadersWorkflow = useWorkbenchStore(state => state.setDynamicGymLeadersWorkflow);
+  const setPokemonFollowersWorkflow = useWorkbenchStore(state => state.setPokemonFollowersWorkflow);
   const setWeathermanWorkflow = useWorkbenchStore(state => state.setWeathermanWorkflow);
   const setMoveRestorationWorkflow = useWorkbenchStore(state => state.setMoveRestorationWorkflow);
   const setShakingTreesWorkflow = useWorkbenchStore(state => state.setShakingTreesWorkflow);
@@ -3357,6 +3361,7 @@ export function App({
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
   const [isDynamicGymLeadersLoading, setIsDynamicGymLeadersLoading] = useState(false);
+  const [isPokemonFollowersLoading, setIsPokemonFollowersLoading] = useState(false);
   const [isWeathermanLoading, setIsWeathermanLoading] = useState(false);
   const [isMoveRestorationLoading, setIsMoveRestorationLoading] = useState(false);
   const [isShakingTreesLoading, setIsShakingTreesLoading] = useState(false);
@@ -3388,6 +3393,7 @@ export function App({
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
   const [isDynamicGymLeadersStaging, setIsDynamicGymLeadersStaging] = useState(false);
+  const [isPokemonFollowersStaging, setIsPokemonFollowersStaging] = useState(false);
   const [isWeathermanStaging, setIsWeathermanStaging] = useState(false);
   const [isMoveRestorationStaging, setIsMoveRestorationStaging] = useState(false);
   const [isShakingTreesStaging, setIsShakingTreesStaging] = useState(false);
@@ -3410,6 +3416,7 @@ export function App({
   const summaryStatsGenerationRef = useRef(0);
   const marnieBoostsGenerationRef = useRef(0);
   const dynamicGymLeadersGenerationRef = useRef(0);
+  const pokemonFollowersGenerationRef = useRef(0);
   const weathermanGenerationRef = useRef(0);
   const moveRestorationGenerationRef = useRef(0);
   const shakingTreesGenerationRef = useRef(0);
@@ -4277,6 +4284,7 @@ export function App({
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
           dynamicGymLeadersWorkflow,
+          pokemonFollowersWorkflow,
           weathermanWorkflow,
           moveRestorationWorkflow,
           restoreMissingPokemonWorkflow,
@@ -4352,6 +4360,7 @@ export function App({
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
       dynamicGymLeadersWorkflow,
+      pokemonFollowersWorkflow,
       weathermanWorkflow,
       moveRestorationWorkflow,
       restoreMissingPokemonWorkflow,
@@ -4494,6 +4503,7 @@ export function App({
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     dynamicGymLeadersWorkflow,
+    pokemonFollowersWorkflow,
     weathermanWorkflow,
     moveRestorationWorkflow,
     restoreMissingPokemonWorkflow,
@@ -4630,6 +4640,8 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('marnieBoosts', dirty), [registerEditorDraftDirty]);
   const handleDynamicGymLeadersDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('dynamicGymLeaders', dirty), [registerEditorDraftDirty]);
+  const handlePokemonFollowersDirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('pokemonFollowers', dirty), [registerEditorDraftDirty]);
   const handleWeathermanDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('weatherman', dirty), [registerEditorDraftDirty]);
   const handleMoveRestorationDirtyChange = useCallback(
@@ -10566,6 +10578,47 @@ export function App({
     return accepted;
   };
 
+  const handleOpenPokemonFollowersWorkflow = async () => {
+    const generation = pokemonFollowersGenerationRef.current;
+    await runRetainedWorkflowLoad('pokemonFollowers', setIsPokemonFollowersLoading,
+      () => bridge.loadPokemonFollowers({ paths: createProjectPaths(draftPaths) }),
+      response => setPokemonFollowersWorkflow(response.workflow),
+      () => generation === pokemonFollowersGenerationRef.current);
+  };
+
+  const handleStagePokemonFollowers = async (enabled: boolean) => {
+    const activeSession = getEditSessionForSection('pokemonFollowers');
+    if (!activeSession) return false;
+    let accepted = false;
+    pokemonFollowersGenerationRef.current += 1;
+    setIsPokemonFollowersStaging(true);
+    prepareScopedEditorPanelAction('pokemonFollowers');
+    try {
+      await runEditSessionMutation(async session => {
+        const response = await bridge.stagePokemonFollowers({ paths: createProjectPaths(draftPaths), session, enabled });
+        const edits = response.session.pendingEdits.filter(edit => edit.domain === 'workflow.pokemonFollowers');
+        const acknowledged = edits.length === 0 ? response.workflow.enabled === enabled
+          : getPokemonFollowersPending(response.session) === enabled;
+        const matches = response.workflow.canEdit && response.workflow.detectedGame === draftPaths.selectedGame &&
+          response.session.sessionId === activeSession.sessionId && acknowledged;
+        const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
+          diagnostics.push({ severity: 'error', domain: 'workflow.pokemonFollowers', code: 'KM-SWSH-POKEMON-FOLLOWERS-SESSION-INVALID', message: t('pokemonFollowers.failed') });
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
+      }, response => {
+        setScopedEditorPanelDiagnostics('pokemonFollowers', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setPokemonFollowersWorkflow(response.workflow);
+          setEditSessionSection('pokemonFollowers');
+        }
+      }, activeSession);
+    } catch (error) { setScopedEditorPanelDiagnostics('pokemonFollowers', toBridgeDiagnostics(error)); }
+    finally { setIsPokemonFollowersStaging(false); }
+    return accepted;
+  };
+
   const handleOpenWeathermanWorkflow = async () => {
     const generation = weathermanGenerationRef.current;
     await runRetainedWorkflowLoad('weatherman', setIsWeathermanLoading,
@@ -13452,6 +13505,9 @@ export function App({
         case 'dynamicGymLeaders':
           if (!currentState.dynamicGymLeadersWorkflow) await handleOpenDynamicGymLeadersWorkflow();
           break;
+        case 'pokemonFollowers':
+          if (!currentState.pokemonFollowersWorkflow) await handleOpenPokemonFollowersWorkflow();
+          break;
         case 'weatherman':
           if (!currentState.weathermanWorkflow) await handleOpenWeathermanWorkflow();
           break;
@@ -13912,6 +13968,9 @@ export function App({
       case 'dynamicGymLeaders':
         if (!dynamicGymLeadersWorkflow && !isDynamicGymLeadersLoading) { markLazyLoadStarted(); void handleOpenDynamicGymLeadersWorkflow(); }
         break;
+      case 'pokemonFollowers':
+        if (!pokemonFollowersWorkflow && !isPokemonFollowersLoading) { markLazyLoadStarted(); void handleOpenPokemonFollowersWorkflow(); }
+        break;
       case 'weatherman':
         if (!weathermanWorkflow && !isWeathermanLoading) { markLazyLoadStarted(); void handleOpenWeathermanWorkflow(); }
         break;
@@ -14301,6 +14360,7 @@ export function App({
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     dynamicGymLeadersWorkflow,
+    pokemonFollowersWorkflow,
     weathermanWorkflow,
     moveRestorationWorkflow,
     restoreMissingPokemonWorkflow,
@@ -14359,6 +14419,7 @@ export function App({
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
     isDynamicGymLeadersLoading,
+    isPokemonFollowersLoading,
     isWeathermanLoading,
     isMoveRestorationLoading,
     isRestorationLoading,
@@ -19719,6 +19780,7 @@ export function App({
       'summaryStats',
       'marnieBoosts',
       'dynamicGymLeaders',
+      'pokemonFollowers',
       'weatherman',
       'moveRestoration',
       'shakingTrees',
@@ -19799,6 +19861,7 @@ export function App({
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
       dynamicGymLeaders: setIsDynamicGymLeadersLoading,
+      pokemonFollowers: setIsPokemonFollowersLoading,
       weatherman: setIsWeathermanLoading,
       moveRestoration: setIsMoveRestorationLoading,
       shakingTrees: setIsShakingTreesLoading,
@@ -20067,6 +20130,12 @@ export function App({
       reloadTasks.set('dynamicGymLeaders', async () => {
         const response = await bridge.loadDynamicGymLeaders({ paths });
         if (canCommitRefresh()) setDynamicGymLeadersWorkflow(response.workflow);
+      });
+    }
+    if (pokemonFollowersWorkflow && refreshSections.has('pokemonFollowers')) {
+      reloadTasks.set('pokemonFollowers', async () => {
+        const response = await bridge.loadPokemonFollowers({ paths });
+        if (canCommitRefresh()) setPokemonFollowersWorkflow(response.workflow);
       });
     }
     if (weathermanWorkflow && refreshSections.has('weatherman')) {
@@ -21439,6 +21508,7 @@ export function App({
               isShinyRateLoading={isShinyRateLoading}
               isFairyGymBoostsLoading={isFairyGymBoostsLoading}
               isDynamicGymLeadersLoading={isDynamicGymLeadersLoading}
+              isPokemonFollowersLoading={isPokemonFollowersLoading}
               isWeathermanLoading={isWeathermanLoading}
               isMoveRestorationLoading={isMoveRestorationLoading}
               isFashionCatalogLoading={isFashionCatalogLoading}
@@ -21486,6 +21556,7 @@ export function App({
               onOpenHyperTrainingWorkflow={() => void handleNavigateSection('hyperTraining')}
               onOpenShinyRateWorkflow={() => void handleNavigateSection('shinyRate')}
               onOpenDynamicGymLeadersWorkflow={() => void handleNavigateSection('dynamicGymLeaders')}
+              onOpenPokemonFollowersWorkflow={() => void handleNavigateSection('pokemonFollowers')}
               onOpenWeathermanWorkflow={() => void handleNavigateSection('weatherman')}
               onOpenMoveRestorationWorkflow={() => void handleNavigateSection('moveRestoration')}
               onOpenFairyGymBoostsWorkflow={() =>
@@ -22988,6 +23059,16 @@ export function App({
                 onDirtyStateChange={handleDynamicGymLeadersDirtyChange} onRefresh={handleOpenDynamicGymLeadersWorkflow}
                 isLoading={isDynamicGymLeadersLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('dynamicGymLeaders')} />
           ) : null}
+          {activeSection === 'pokemonFollowers' ? (
+            isPokemonFollowersLoading && !pokemonFollowersWorkflow ? <WorkflowLoadingPanel label={t('pokemonFollowers.title')} /> :
+              <PokemonFollowersSection workflow={pokemonFollowersWorkflow} session={getEditSessionForSection('pokemonFollowers')}
+                key={getEditSessionForSection('pokemonFollowers')?.sessionId ?? 'viewing'}
+                isStaging={isPokemonFollowersStaging} isEditing={getEditSessionForSection('pokemonFollowers') !== null}
+                isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession} onStage={handleStagePokemonFollowers}
+                onDirtyStateChange={handlePokemonFollowersDirtyChange} onRefresh={handleOpenPokemonFollowersWorkflow}
+                isLoading={isPokemonFollowersLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('pokemonFollowers')} />
+          ) : null}
           {activeSection === 'weatherman' ? (
             isWeathermanLoading && !weathermanWorkflow ? <WorkflowLoadingPanel label={t('weatherman.title')} /> :
               <WeathermanSection workflow={weathermanWorkflow} session={getEditSessionForSection('weatherman')}
@@ -23340,6 +23421,7 @@ export function App({
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
                 dynamicGymLeadersWorkflow,
+                pokemonFollowersWorkflow,
                 weathermanWorkflow,
                 moveRestorationWorkflow,
                 shakingTreesWorkflow,
@@ -36842,6 +36924,7 @@ const pendingEditDomainLabels: Record<string, string> = {
   'workflow.habitatCoordinates': 'Habitat Coordinates',
   'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
   'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
+  'workflow.pokemonFollowers': 'Pokemon Followers',
   'workflow.weatherman': 'Weatherman',
   'workflow.moveRestoration': 'Restore Missing Moves',
   'workflow.shakingTrees': 'Shaking Trees',
@@ -36935,6 +37018,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.habitatCoordinates': 'habitatCoordinates',
     'workflow.marnieBoosts': 'marnieBoosts',
     'workflow.dynamicGymLeaders': 'dynamicGymLeaders',
+    'workflow.pokemonFollowers': 'pokemonFollowers',
     'workflow.weatherman': 'weatherman',
     'workflow.moveRestoration': 'moveRestoration',
     'workflow.shakingTrees': 'shakingTrees',
@@ -37439,6 +37523,12 @@ function getPendingEditDisplayDetails(
       return createPendingEditDisplayDetails(edit, {
         editorLabel, recordLocalizationKey: 'dynamicGymLeaders.title', fieldLocalizationKey: 'dynamicGymLeaders.field',
         newValueLocalizationKey: edit.newValue === 'true' ? 'dynamicGymLeaders.on' : 'dynamicGymLeaders.off'
+      });
+
+    case 'workflow.pokemonFollowers':
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel, recordLocalizationKey: 'pokemonFollowers.title', fieldLocalizationKey: 'pokemonFollowers.field',
+        newValueLocalizationKey: edit.newValue === 'true' ? 'pokemonFollowers.on' : 'pokemonFollowers.off'
       });
 
     case 'workflow.weatherman': {
@@ -59039,6 +59129,7 @@ type PendingEdit = EditSession['pendingEdits'][number];
 export type PendingEditContext = {
   marnieBoostsWorkflow?: MarnieBoostsWorkflow | null;
   dynamicGymLeadersWorkflow?: DynamicGymLeadersWorkflow | null;
+  pokemonFollowersWorkflow?: PokemonFollowersWorkflow | null;
   weathermanWorkflow?: WeathermanWorkflow | null;
   moveRestorationWorkflow?: MoveRestorationWorkflow | null;
   shakingTreesWorkflow?: ShakingTreesWorkflow | null;

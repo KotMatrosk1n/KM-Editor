@@ -113,7 +113,7 @@ internal static class SwShWeathermanPlacement
         var zones = SwShPlacementZoneArchive.Parse(data).Zones;
         if (zones.Count != ZoneCount)
             throw new InvalidDataException("Unexpected Wild Area zone count.");
-        if (data.Length > bodyLength)
+        if (data.Length > bodyLength && !PokemonFollowers.SwShFollowerPlacement.HasFollowerTail(data))
         {
             // A rewritten row can leave older tables unused. The last table must
             // still be referenced and its declared object size must reach the end.

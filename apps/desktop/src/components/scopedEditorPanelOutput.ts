@@ -41,6 +41,7 @@ export const scopedEditorPanelSectionIds = new Set<WorkbenchSection>([
   'typeChart',
   'fairyGymBoosts',
   'dynamicGymLeaders',
+  'pokemonFollowers',
   'weatherman',
   'moveRestoration',
   'fashionUnlock',

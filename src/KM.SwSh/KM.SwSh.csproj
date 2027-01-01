@@ -5,6 +5,7 @@
     <Compile Include="..\Shared\BattleEffectsWorkflow.cs" Link="Moves\BattleEffectsWorkflow.cs" />
     <EmbeddedResource Include="Resources/swsh-restoration-abilities.nso"
                       LogicalName="KM.SwSh.Resources.swsh-restoration-abilities.nso" />
+    <EmbeddedResource Include="PokemonFollowers/Follower.luac" />
     <EmbeddedResource Include="RoyalCandy/Assets/royal-candy.rgba" />
     <EmbeddedResource Include="Resources\km-custom-gifts.nso" />
     <EmbeddedResource Include="Resources\km-custom-gifts-v1.nso" />

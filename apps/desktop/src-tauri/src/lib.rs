@@ -171,7 +171,9 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "dynamaxAdventures.seed.save.set",
     "dynamaxAdventures.seed.search",
     "dynamicGymLeaders.load",
+    "pokemonFollowers.load",
     "dynamicGymLeaders.stage",
+    "pokemonFollowers.stage",
     "editSession.start",
     "editSession.validate",
     "encounters.load",
@@ -3005,6 +3007,7 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "gameOptions.load"
             | "marnieBoosts.load"
             | "dynamicGymLeaders.load"
+            | "pokemonFollowers.load"
             | "weatherman.load"
             | "moveRestoration.load"
             | "raidDens.load"
@@ -3185,6 +3188,7 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "gameOptions.stage"
             | "marnieBoosts.stage"
             | "dynamicGymLeaders.stage"
+            | "pokemonFollowers.stage"
             | "weatherman.stage"
             | "moveRestoration.stage"
             | "raidDens.stage"

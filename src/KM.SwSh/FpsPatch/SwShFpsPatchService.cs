@@ -225,9 +225,9 @@ public sealed class SwShFpsPatchService
             {
                 return false;
             }
-            if (SwShFpsBattleBoostComposition.ContainsPath(normalized))
+            if (SwShFpsSharedFiles.ContainsPath(normalized))
             {
-                return SwShFpsBattleBoostComposition.TryRestoreOutcomes(normalized, source, output, out var comparable)
+                return SwShFpsSharedFiles.TrySeparate(normalized, source, output, out var comparable)
                     && (comparable.SequenceEqual(generated) || MatchesLegacyTimingOutput(normalized, source, comparable));
             }
             if (output.SequenceEqual(generated))
@@ -905,13 +905,13 @@ public sealed class SwShFpsPatchService
                     return;
                 }
                 var comparable = existing;
-                if (SwShFpsBattleBoostComposition.ContainsPath(sourceFile.RelativePath))
+                if (SwShFpsSharedFiles.ContainsPath(sourceFile.RelativePath))
                 {
-                    if (!SwShFpsBattleBoostComposition.TryRestoreOutcomes(sourceFile.RelativePath, sourceBytes, existing, out comparable)
+                    if (!SwShFpsSharedFiles.TrySeparate(sourceFile.RelativePath, sourceBytes, existing, out comparable)
                         || !(comparable.SequenceEqual(sourceBytes) || comparable.SequenceEqual(generated)
                             || MatchesLegacyTimingOutput(sourceFile.RelativePath, sourceBytes, comparable)))
-                        throw new InvalidDataException("The battle sequence contains unsupported changes outside the supported timing and outcome fields.");
-                    generated = SwShFpsBattleBoostComposition.PreserveOutcomes(sourceFile.RelativePath, generated, existing);
+                        throw new InvalidDataException("The shared file contains unsupported timing or gameplay changes.");
+                    generated = SwShFpsSharedFiles.Preserve(sourceFile.RelativePath, sourceBytes, generated, existing);
                     generatedHash = ComputeSha256(generated);
                 }
                 if (existing.SequenceEqual(generated))
@@ -1182,29 +1182,29 @@ public sealed class SwShFpsPatchService
                 continue;
             }
 
-            // These files share ownership with the boost editors. Never delete their outcomes,
+            // These files share ownership with other editors. Preserve their edits,
             // even when a historical manifest happens to match the entire combined file.
-            if (SwShFpsBattleBoostComposition.ContainsPath(relativePath))
+            if (SwShFpsSharedFiles.ContainsPath(relativePath))
             {
                 try
                 {
                     if (sourceFile is null) throw new InvalidDataException();
                     var vanilla = File.ReadAllBytes(sourceFile.SourcePath);
-                    if (!SwShFpsBattleBoostComposition.TryRestoreOutcomes(relativePath, vanilla, outputBytes, out var comparable))
+                    if (!SwShFpsSharedFiles.TrySeparate(relativePath, vanilla, outputBytes, out var comparable))
                         throw new InvalidDataException();
                     if (comparable.SequenceEqual(vanilla)) continue;
                     var generated = ConvertManagedRomFsFile(relativePath, vanilla);
                     if (!comparable.SequenceEqual(generated) && !MatchesLegacyTimingOutput(relativePath, vanilla, comparable))
                         throw new InvalidDataException();
-                    var restored = SwShFpsBattleBoostComposition.PreserveOutcomes(relativePath, vanilla, outputBytes);
+                    var restored = SwShFpsSharedFiles.Preserve(relativePath, vanilla, vanilla, outputBytes);
                     preparedDeletes.Add(new(relativePath, ToOutputFileState(outputBytes),
                         restored.SequenceEqual(vanilla) ? null : restored));
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     diagnostics.Add(CreateDiagnostic(DiagnosticSeverity.Warning,
-                        "Battle sequence timing could not be safely restored. Its output was preserved.",
-                        file: relativePath, expected: "Readable original sequence and supported timing and boost outcomes") with
+                        "Shared timing could not be safely restored. Its output was preserved.",
+                        file: relativePath, expected: "Readable original file and supported timing and gameplay changes") with
                         { Code = OwnedOutputChangedDiagnosticCode });
                 }
                 continue;
@@ -1600,15 +1600,15 @@ public sealed class SwShFpsPatchService
             }
 
             var comparableOutput = outputBytes;
-            var sharedCheering = SwShFpsBattleBoostComposition.ContainsPath(sourceFile.RelativePath);
-            var supportedCheering = !sharedCheering || SwShFpsBattleBoostComposition.TryRestoreOutcomes(
+            var sharedTiming = SwShFpsSharedFiles.ContainsPath(sourceFile.RelativePath);
+            var supportedTiming = !sharedTiming || SwShFpsSharedFiles.TrySeparate(
                 sourceFile.RelativePath, preparedSource.SourceBytes, outputBytes, out comparableOutput);
-            var state = !supportedCheering ? ManagedRomFsFileState.Conflict
+            var state = !supportedTiming ? ManagedRomFsFileState.Conflict
                 : comparableOutput.SequenceEqual(preparedSource.GeneratedBytes)
                 ? ManagedRomFsFileState.Patched
                 : comparableOutput.SequenceEqual(preparedSource.SourceBytes)
                     ? ManagedRomFsFileState.NotInstalled
-                    : (!sharedCheering && MatchesManifestOwnedOutput(sourceFile.RelativePath, outputBytes, manifestHashes))
+                    : (!sharedTiming && MatchesManifestOwnedOutput(sourceFile.RelativePath, outputBytes, manifestHashes))
                         || MatchesLegacyTimingOutput(sourceFile.RelativePath, preparedSource.SourceBytes, comparableOutput)
                         ? ManagedRomFsFileState.StaleOwned
                         : ManagedRomFsFileState.Conflict;
@@ -2991,7 +2991,7 @@ public sealed class SwShFpsPatchService
                 ownedHashes[relativePath] = previousHash;
                 if (!string.Equals(currentHash, previousHash, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (MatchesSharedBoostTiming(paths, relativePath, currentBytes))
+                    if (MatchesSharedTiming(paths, relativePath, currentBytes))
                     {
                         ownedHashes[relativePath] = currentHash;
                         continue;
@@ -3026,16 +3026,16 @@ public sealed class SwShFpsPatchService
         return ownedHashes;
     }
 
-    private static bool MatchesSharedBoostTiming(ProjectPaths paths, string relativePath, byte[] output)
+    private static bool MatchesSharedTiming(ProjectPaths paths, string relativePath, byte[] output)
     {
-        if (!SwShFpsBattleBoostComposition.ContainsPath(relativePath)
+        if (!SwShFpsSharedFiles.ContainsPath(relativePath)
             || string.IsNullOrWhiteSpace(paths.BaseRomFsPath)) return false;
         try
         {
             var sourcePath = ResolveBaseRomFsPath(paths.BaseRomFsPath, relativePath);
             if (sourcePath is null) return false;
             var source = File.ReadAllBytes(sourcePath);
-            return SwShFpsBattleBoostComposition.TryRestoreOutcomes(relativePath, source, output, out var comparable)
+            return SwShFpsSharedFiles.TrySeparate(relativePath, source, output, out var comparable)
                 && (comparable.SequenceEqual(ConvertManagedRomFsFile(relativePath, source))
                     || MatchesLegacyTimingOutput(relativePath, source, comparable));
         }

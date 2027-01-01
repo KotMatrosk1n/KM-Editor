@@ -35,6 +35,8 @@ import { type LoadMarnieBoostsRequest, type LoadMarnieBoostsResponse, type Stage
   loadMarnieBoostsRequestSchema, loadMarnieBoostsResponseSchema, stageMarnieBoostsRequestSchema, stageMarnieBoostsResponseSchema } from './marnieBoostsContracts';
 import { type LoadDynamicGymLeadersRequest, type LoadDynamicGymLeadersResponse, type StageDynamicGymLeadersRequest, type StageDynamicGymLeadersResponse,
   loadDynamicGymLeadersRequestSchema, loadDynamicGymLeadersResponseSchema, stageDynamicGymLeadersRequestSchema, stageDynamicGymLeadersResponseSchema } from './dynamicGymLeadersContracts';
+import { type LoadPokemonFollowersRequest, type LoadPokemonFollowersResponse, type StagePokemonFollowersRequest, type StagePokemonFollowersResponse,
+  loadPokemonFollowersRequestSchema, loadPokemonFollowersResponseSchema, stagePokemonFollowersRequestSchema, stagePokemonFollowersResponseSchema } from './pokemonFollowersContracts';
 import { type LoadWeathermanRequest, type LoadWeathermanResponse, type StageWeathermanRequest, type StageWeathermanResponse,
   loadWeathermanRequestSchema, loadWeathermanResponseSchema, stageWeathermanRequestSchema, stageWeathermanResponseSchema } from './weathermanContracts';
 import { type LoadMoveRestorationRequest, type LoadMoveRestorationResponse, type StageMoveRestorationRequest, type StageMoveRestorationResponse,
@@ -926,6 +928,7 @@ export type ProjectBridge = {
   loadSummaryStats: (request: LoadSummaryStatsRequest) => Promise<LoadSummaryStatsResponse>;
   loadMarnieBoosts: (request: LoadMarnieBoostsRequest) => Promise<LoadMarnieBoostsResponse>;
   loadDynamicGymLeaders: (request: LoadDynamicGymLeadersRequest) => Promise<LoadDynamicGymLeadersResponse>;
+  loadPokemonFollowers: (request: LoadPokemonFollowersRequest) => Promise<LoadPokemonFollowersResponse>;
   loadWeatherman: (request: LoadWeathermanRequest) => Promise<LoadWeathermanResponse>;
   loadMoveRestoration: (request: LoadMoveRestorationRequest) => Promise<LoadMoveRestorationResponse>;
   loadShakingTrees: (request: LoadShakingTreesRequest) => Promise<LoadShakingTreesResponse>;
@@ -947,6 +950,7 @@ export type ProjectBridge = {
   stageSummaryStats: (request: StageSummaryStatsRequest) => Promise<StageSummaryStatsResponse>;
   stageMarnieBoosts: (request: StageMarnieBoostsRequest) => Promise<StageMarnieBoostsResponse>;
   stageDynamicGymLeaders: (request: StageDynamicGymLeadersRequest) => Promise<StageDynamicGymLeadersResponse>;
+  stagePokemonFollowers: (request: StagePokemonFollowersRequest) => Promise<StagePokemonFollowersResponse>;
   stageWeatherman: (request: StageWeathermanRequest) => Promise<StageWeathermanResponse>;
   stageMoveRestoration: (request: StageMoveRestorationRequest, installedIds?: number[]) => Promise<StageMoveRestorationResponse>;
   stageShakingTrees: (request: StageShakingTreesRequest) => Promise<StageShakingTreesResponse>;
@@ -1840,6 +1844,8 @@ export function createProjectBridge(
       loadMarnieBoostsRequestSchema.parse(request), loadMarnieBoostsResponseSchema),
     loadDynamicGymLeaders: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadDynamicGymLeaders,
       loadDynamicGymLeadersRequestSchema.parse(request), loadDynamicGymLeadersResponseSchema),
+    loadPokemonFollowers: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadPokemonFollowers,
+      loadPokemonFollowersRequestSchema.parse(request), loadPokemonFollowersResponseSchema),
     loadWeatherman: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadWeatherman,
       loadWeathermanRequestSchema.parse(request), loadWeathermanResponseSchema),
     loadMoveRestoration: (request) => sendProjectBridgeRequest(transport, kmCommandNames.loadMoveRestoration,
@@ -1882,6 +1888,8 @@ export function createProjectBridge(
       stageMarnieBoostsRequestSchema.parse(request), stageMarnieBoostsResponseSchema),
     stageDynamicGymLeaders: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageDynamicGymLeaders,
       stageDynamicGymLeadersRequestSchema.parse(request), stageDynamicGymLeadersResponseSchema),
+    stagePokemonFollowers: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stagePokemonFollowers,
+      stagePokemonFollowersRequestSchema.parse(request), stagePokemonFollowersResponseSchema),
     stageWeatherman: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageWeatherman,
       stageWeathermanRequestSchema.parse(request), stageWeathermanResponseSchema),
     stageMoveRestoration: (request, installedIds) => sendProjectBridgeRequest(transport, kmCommandNames.stageMoveRestoration,

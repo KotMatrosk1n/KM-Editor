@@ -54,6 +54,7 @@ export function WorkflowsSection({
   isShinyRateLoading,
   isFairyGymBoostsLoading,
   isDynamicGymLeadersLoading,
+  isPokemonFollowersLoading,
   isWeathermanLoading,
   isMoveRestorationLoading,
   isFashionUnlockLoading,
@@ -93,6 +94,7 @@ export function WorkflowsSection({
   onOpenShinyRateWorkflow,
   onOpenFairyGymBoostsWorkflow,
   onOpenDynamicGymLeadersWorkflow,
+  onOpenPokemonFollowersWorkflow,
   onOpenWeathermanWorkflow,
   onOpenMoveRestorationWorkflow,
   onOpenFashionUnlockWorkflow,
@@ -171,6 +173,7 @@ export function WorkflowsSection({
   isShinyRateLoading: boolean;
   isFairyGymBoostsLoading: boolean;
   isDynamicGymLeadersLoading: boolean;
+  isPokemonFollowersLoading: boolean;
   isWeathermanLoading: boolean;
   isMoveRestorationLoading: boolean;
   isFashionUnlockLoading: boolean;
@@ -210,6 +213,7 @@ export function WorkflowsSection({
   onOpenShinyRateWorkflow: () => void;
   onOpenFairyGymBoostsWorkflow: () => void;
   onOpenDynamicGymLeadersWorkflow: () => void;
+  onOpenPokemonFollowersWorkflow: () => void;
   onOpenWeathermanWorkflow: () => void;
   onOpenMoveRestorationWorkflow: () => void;
   onOpenFashionUnlockWorkflow: () => void;
@@ -321,6 +325,7 @@ export function WorkflowsSection({
     exefsPatches: action('Open ExeFS', isExeFsPatchLoading, onOpenExeFsPatchWorkflow),
     fairyGymBoosts: action('Open Fairy Gym Boosts', isFairyGymBoostsLoading, onOpenFairyGymBoostsWorkflow),
     dynamicGymLeaders: action('Open', isDynamicGymLeadersLoading, onOpenDynamicGymLeadersWorkflow),
+    pokemonFollowers: action('Open', isPokemonFollowersLoading, onOpenPokemonFollowersWorkflow),
     weatherman: action('Open', isWeathermanLoading, onOpenWeathermanWorkflow),
     moveRestoration: action('Open', isMoveRestorationLoading, onOpenMoveRestorationWorkflow),
     fashionUnlock: action('Open Fashion Unlock', isFashionUnlockLoading, onOpenFashionUnlockWorkflow),

@@ -588,6 +588,10 @@ export const workbenchCapabilityRegistry = [
     games: swordShieldGames, icon: Signpost, id: 'dynamicGymLeaders', label: 'Dynamic Gym Leaders'
   }),
   workflow({
+    description: 'Send out or recall the first Pokemon in your party with R + D-pad Up.',
+    games: swordShieldGames, icon: Footprints, id: 'pokemonFollowers', label: 'Pokemon Followers'
+  }),
+  workflow({
     description: 'Choose where the Weatherman appears, how much he charges, and how long the weather lasts.',
     games: swordShieldGames, icon: CloudSun, id: 'weatherman', label: 'Weatherman'
   }),

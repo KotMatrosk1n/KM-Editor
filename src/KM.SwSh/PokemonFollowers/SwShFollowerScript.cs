@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Buffers.Binary;
+using KM.SwSh.FpsPatch;
+
+namespace KM.SwSh.PokemonFollowers;
+
+internal static class SwShFollowerScript
+{
+    internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing)
+    {
+        // ConvertScript pins the complete 1.3.2 input before using any offsets.
+        var fast = SwShFpsFieldAnimationPatcher.ConvertScript(vanilla);
+        foreach (var candidate in new[] { vanilla, fast })
+        {
+            if (current.AsSpan().SequenceEqual(candidate))
+            {
+                timing = current;
+                return true;
+            }
+            if (current.AsSpan().SequenceEqual(Install(candidate, candidate == fast)))
+            {
+                timing = candidate;
+                return true;
+            }
+        }
+        timing = current;
+        return false;
+    }
+
+    internal static byte[] Install(byte[] timing, bool fast)
+    {
+        // Append our stripped Lua 5.3 prototype to the root. The FPS changes
+        // are inside existing children. Neither root offset moves until insertion.
+        const int countAt = 46, childrenAt = 18600, debugBytes = 12;
+        const int instructions = 3506, children = 499;
+        const int insert = countAt + 4 + (instructions - 2) * 4;
+        if (BinaryPrimitives.ReadInt32LittleEndian(timing.AsSpan(countAt)) != instructions
+            || BinaryPrimitives.ReadInt32LittleEndian(timing.AsSpan(childrenAt)) != children)
+            throw new InvalidDataException("Unexpected field script layout.");
+
+        using var child = typeof(SwShFollowerScript).Assembly.GetManifestResourceStream("KM.SwSh.PokemonFollowers.Follower.luac")
+            ?? throw new InvalidDataException("The follower behavior is missing.");
+        using var output = new MemoryStream();
+        using var writer = new BinaryWriter(output);
+        writer.Write(timing.AsSpan(0, countAt));
+        writer.Write(instructions + 5);
+        writer.Write(timing.AsSpan(countAt + 4, insert - countAt - 4));
+        // The last call has returned. Use its dead registers before RETURN R9.
+        writer.Write(0x007CD5AC); // CLOSURE R86 child 499
+        writer.Write(0x1E8015C0); // MOVE R87 R61 (turearuki class)
+        writer.Write(0x00001605); // GETUPVAL R88 _ENV
+        writer.Write(fast ? 0x00801643 : 0x00001643); // LOADBOOL R89
+        writer.Write(0x020055A4); // CALL R86 4 1
+        writer.Write(timing.AsSpan(insert, childrenAt - insert));
+        writer.Write(children + 1);
+        writer.Write(timing.AsSpan((childrenAt + 4)..^debugBytes));
+        child.CopyTo(output);
+        writer.Write(timing.AsSpan(^debugBytes..));
+        return output.ToArray();
+    }
+}
