@@ -12577,7 +12577,13 @@ h2 {
   color: #c5c0f4;
 }
 
-.za-boss-normal-choice {
+.za-boss-variant-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  column-gap: 1.25rem;
+}
+
+.za-boss-variant-choices label {
   display: flex;
   align-items: flex-start;
   gap: 0.625rem;
@@ -12586,7 +12592,7 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-.za-boss-normal-choice input {
+.za-boss-variant-choices input {
   margin: 0.2rem 0 0;
   flex: none;
 }
@@ -12599,7 +12605,7 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-.za-boss-normal-choice small {
+.za-boss-variant-choices small {
   display: block;
   line-height: 1.45;
   color: var(--color-warning-soft);

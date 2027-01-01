@@ -264,6 +264,7 @@ import {
   getScriptedBossMoveCompatibility,
   getScriptedBossMoveSearchValues,
   bossChoice,
+  maximumBossChoice,
   bossOptions,
   ScriptedBossEncounterActions,
   ScriptedBossMoveControllerAvailability,
@@ -46523,11 +46524,11 @@ function createEncounterBatchDraftPlan(
       if (action.selectorActionId === null || !action.canEdit || action.kind !== 'battle-move' || action.variant === null) continue;
       const key = action.selectorActionId.toString();
       if (retained.boss[key] === undefined) continue;
-      const options = bossOptions(action, scriptedBossMoveOptions, false, retained.boss[key])
+      const options = bossOptions(action, scriptedBossMoveOptions, false, false, retained.boss[key])
         .map(({ option, value }) => ({ value, label: option.name }));
       const current = bossChoice(action);
       if (current !== null && !options.some(option => option.value === current)) options.push({ value: current, label: action.name });
-      const field = { field: `bossAction.${key}.moveId`, label: action.name, minimumValue: 0, maximumValue: 1999, valueKind: 'integer', options } satisfies NumericEditableField;
+      const field = { field: `bossAction.${key}.moveId`, label: action.name, minimumValue: 0, maximumValue: maximumBossChoice, valueKind: 'integer', options } satisfies NumericEditableField;
       const summary = getTrainerDraftSummary([field], { [field.field]: retained.boss[key] }, () => current);
       invalidFields.push(...summary.invalidFields.map(issue => ({ field: issue.field, label: `${label}: ${issue.label}` })));
       addChanges(table, slot.slot, summary.changedFields, () => `boss:${key}`);
@@ -47148,6 +47149,7 @@ function SelectedEncounterPanel({
       ].filter(({ groups }) => groups.length > 0)
     : [{ key: 'encounter', heading: undefined, help: undefined, groups: encounterFieldGroups }];
   const [includeNormalMoves, setIncludeNormalMoves] = useState(false);
+  const [includePlusMoves, setIncludePlusMoves] = useState(false);
   const scriptedBossActionEditorEntries = useMemo(() => {
     if (
       !scriptedBossProfile ||
@@ -47171,7 +47173,7 @@ function SelectedEncounterPanel({
       seenSelectorIds.add(action.selectorActionId);
       const current = bossChoice(action);
       const classifiedOptions = bossOptions(
-        action, scriptedBossMoveOptions, includeNormalMoves,
+        action, scriptedBossMoveOptions, includeNormalMoves, includePlusMoves,
         scriptedBossDraftsBySelectorId[action.selectorActionId.toString()]
       ).map(choice => ({
         ...choice,
@@ -47180,12 +47182,18 @@ function SelectedEncounterPanel({
       const compatibilityByMoveId = new Map(
         classifiedOptions.map(({ compatibility, value }) => [value, compatibility])
       );
-      const options: EditableFieldOption[] = classifiedOptions.map(({ compatibility, option, normal, value }) => ({
-        label: `${option.moveId} ${option.name} · ${normal ? t('moves.runtimeVariant.normal') + ' · ' : ''}${t(
-          `za.encounters.bossActions.compatibility.${compatibility.state}.label`
-        )}`,
-        value
-      }));
+      const options: EditableFieldOption[] = classifiedOptions.map(({ compatibility, option, value }) => {
+        const variant = option.variant === action.variant
+          ? ''
+          : t(option.variant === 1 ? 'moves.runtimeVariant.plus' : 'moves.runtimeVariant.normal') + ' · ';
+        const name = option.variant === 1 ? option.name + '+' : option.name;
+        return {
+          label: `${option.moveId} ${name} · ${variant}${t(
+            `za.encounters.bossActions.compatibility.${compatibility.state}.label`
+          )}`,
+          value
+        };
+      });
       if (current !== null && !options.some(option => option.value === current)) {
         options.push({ label: `${action.moveId} ${action.name}`, value: current });
       }
@@ -47197,7 +47205,7 @@ function SelectedEncounterPanel({
           field: {
             field: `bossAction.${action.selectorActionId}.moveId`,
             label: action.name,
-            maximumValue: 1999,
+            maximumValue: maximumBossChoice,
             minimumValue: 0,
             options,
             valueKind: 'integer'
@@ -47205,7 +47213,7 @@ function SelectedEncounterPanel({
         }
       ];
     });
-  }, [includeNormalMoves, scriptedBossDraftsBySelectorId, scriptedBossMoveOptions, scriptedBossProfile, scriptedMoveOwnership, t]);
+  }, [includeNormalMoves, includePlusMoves, scriptedBossDraftsBySelectorId, scriptedBossMoveOptions, scriptedBossProfile, scriptedMoveOwnership, t]);
   const scriptedBossDrafts = useMemo(
     () =>
       Object.fromEntries(
@@ -48650,16 +48658,26 @@ function SelectedEncounterPanel({
                       {isZaScriptedBossTable ? (
                         <EditorFieldGroup className="editable-field-group za-scripted-boss-field-group" label={t('za.encounters.bossActions.heading')}>
                           {canEditEncounters && editSession !== null && scriptedBossActionEditorEntries.some(entry => entry.action.variant === 2) ? (
-                    <label className="za-boss-normal-choice">
-                      <input type="checkbox" checked={includeNormalMoves}
-                        onChange={event => setIncludeNormalMoves(event.currentTarget.checked)} />
-                      <span>
-                        <strong>{t('moves.hitbox.normal')}</strong>
-                        <small>{t('moves.hitbox.normalHelp')}</small>
-                      </span>
-                    </label>
-                  ) : null}
-                  <ScriptedBossEncounterActions
+                            <div className="za-boss-variant-choices">
+                              <label>
+                                <input type="checkbox" checked={includeNormalMoves}
+                                  onChange={event => setIncludeNormalMoves(event.currentTarget.checked)} />
+                                <span>
+                                  <strong>{t('moves.hitbox.normal')}</strong>
+                                  <small>{t('moves.hitbox.normalHelp')}</small>
+                                </span>
+                              </label>
+                              <label>
+                                <input type="checkbox" checked={includePlusMoves}
+                                  onChange={event => setIncludePlusMoves(event.currentTarget.checked)} />
+                                <span>
+                                  <strong>{t('moves.hitbox.plus')}</strong>
+                                  <small>{t('moves.hitbox.plusHelp')}</small>
+                                </span>
+                              </label>
+                            </div>
+                          ) : null}
+                          <ScriptedBossEncounterActions
                             moveOwnership={scriptedMoveOwnership}
                             profile={scriptedBossProfile}
                             profiles={scriptedBosses}

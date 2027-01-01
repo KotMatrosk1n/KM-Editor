@@ -122,23 +122,42 @@ internal static class ZaScriptedBossActionCatalog
     public const string SelectorUnavailableLockReason = "selector-unavailable";
     public const string RuntimeCatalogUnavailableLockReason = "runtime-catalog-unavailable";
 
+    private const int PlusMoveOffset = 1000;
     private const int BossMoveOffset = 2000;
     public const int MaximumBaseMoveId = 999;
-    // Draft values keep the native selector IDs unchanged. The second range is
-    // reserved for opting a boss selector into a normal runtime move.
+    // Drafts keep the native selector at its base move ID for backwards compatibility.
+    // Boss-only overrides use separate ranges. These are not runtime move IDs.
     public const int NormalChoiceOffset = 1000;
-    public const int MaximumChoice = NormalChoiceOffset + MaximumBaseMoveId;
+    public const int PlusChoiceOffset = 2000;
+    public const int MaximumChoice = PlusChoiceOffset + MaximumBaseMoveId;
+
+    private static (int MoveId, int Variant) DecodeChoice(int choice, int nativeVariant) =>
+        (nativeVariant, choice) switch
+        {
+            (BossMoveVariant, >= PlusChoiceOffset) => (choice - PlusChoiceOffset, PlusMoveVariant),
+            (BossMoveVariant, >= NormalChoiceOffset) => (choice - NormalChoiceOffset, NormalMoveVariant),
+            _ => (choice, nativeVariant),
+        };
 
     public static bool MatchesChoice(ZaScriptedBossMoveOptionRecord option, int choice, int nativeVariant) =>
-        choice >= NormalChoiceOffset
-            ? nativeVariant == BossMoveVariant && option.Variant == NormalMoveVariant
-                && option.MoveId == choice - NormalChoiceOffset
-            : option.Variant == nativeVariant && option.MoveId == choice;
+        DecodeChoice(choice, nativeVariant) == (option.MoveId, option.Variant);
 
-    public static int ChoiceToRuntimeId(int choice, int nativeVariant) =>
-        choice >= NormalChoiceOffset && nativeVariant == BossMoveVariant
-            ? ToRuntimeMoveId(choice - NormalChoiceOffset, NormalMoveVariant)
-            : ToRuntimeMoveId(choice, nativeVariant);
+    public static int ChoiceToRuntimeId(int choice, int nativeVariant)
+    {
+        var (moveId, variant) = DecodeChoice(choice, nativeVariant);
+        return ToRuntimeMoveId(moveId, variant);
+    }
+
+    public static int? GetBossMoveOverride(int? nativeVariant, int? runtimeMoveId) =>
+        nativeVariant != BossMoveVariant ? null : runtimeMoveId switch
+        {
+            >= 0 and < PlusMoveOffset => NormalMoveVariant,
+            >= PlusMoveOffset and < BossMoveOffset => PlusMoveVariant,
+            _ => null,
+        };
+
+    public static string FormatMoveName(string name, int? runtimeMoveId) =>
+        runtimeMoveId is >= PlusMoveOffset and < BossMoveOffset ? name + "+" : name;
 
     private const int NormalMoveVariant = 0;
     private const int PlusMoveVariant = 1;
@@ -640,6 +659,7 @@ internal static class ZaScriptedBossActionCatalog
             .SelectMany(profile => profile.Actions)
             .Where(action => action.Variant is not null)
             .Select(action => action.Variant!.Value)
+            .Append(PlusMoveVariant)
             .ToHashSet();
         var availableCatalogVariants = battleMoveVariants is null || timingRuntimeMoveIds is null
             ? new HashSet<int>()
@@ -711,7 +731,7 @@ internal static class ZaScriptedBossActionCatalog
         return variant switch
         {
             NormalMoveVariant => moveId,
-            PlusMoveVariant => 1000 + moveId,
+            PlusMoveVariant => PlusMoveOffset + moveId,
             BossMoveVariant => BossMoveOffset + moveId,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(variant),
@@ -893,8 +913,9 @@ internal static class ZaScriptedBossActionCatalog
         var runtimeMoveId = selectorVerified
             ? activeRow!.RuntimeMoveId
             : (int?)null;
-        var selectedVariant = variant == BossMoveVariant && action.Kind == BattleMoveKind
-            && runtimeMoveId is >= 0 and <= MaximumBaseMoveId ? NormalMoveVariant : variant;
+        var selectedVariant = action.Kind == BattleMoveKind
+            ? GetBossMoveOverride(variant, runtimeMoveId) ?? variant
+            : variant;
         var moveId = runtimeMoveId is not null
             && TryGetBaseMoveId(runtimeMoveId.Value, selectedVariant, out var activeMoveId)
                 ? activeMoveId
@@ -1175,7 +1196,7 @@ internal static class ZaScriptedBossActionCatalog
         var offset = variant switch
         {
             NormalMoveVariant => 0,
-            PlusMoveVariant => 1000,
+            PlusMoveVariant => PlusMoveOffset,
             BossMoveVariant => BossMoveOffset,
             _ => -1,
         };

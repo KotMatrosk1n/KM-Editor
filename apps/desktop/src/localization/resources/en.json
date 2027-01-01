@@ -3208,6 +3208,8 @@
     "moves.playerDamage.localCondition.identity.dragonite": "Dragonite",
     "moves.hitbox.normal": "Include normal moves (experimental)",
     "moves.hitbox.normalHelp": "Also lists normal moves with battle and timing data. The boss may animate without hitting. Changes apply to every linked controller.",
+    "moves.hitbox.plus": "Include Plus moves (experimental)",
+    "moves.hitbox.plusHelp": "Lists Plus moves with battle and timing data. Test the effect in battle. Changes apply to every linked controller.",
     "moves.hitbox.heading": "Hitbox · Bullet {id}",
     "moves.hitbox.help": "These settings affect all users of the bullet. The AI chooses when to attack separately. Visual effects may keep their original size.",
     "moves.hitbox.frames": "Launch frames {frames}",

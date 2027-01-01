@@ -133,32 +133,44 @@ export function getScriptedBossMoveSearchValues(
 }
 
 function activeBossVariant(action: ScriptedBossAction) {
-  return action.variant === 2 && action.moveId !== null && action.runtimeMoveId === action.moveId
-    ? 0 : action.variant;
+  if (action.variant === 2 && action.moveId !== null) {
+    if (action.runtimeMoveId === action.moveId) return 0;
+    if (action.runtimeMoveId === action.moveId + 1000) return 1;
+  }
+  return action.variant;
 }
 
-// Keep native IDs for existing projects. Only a normal move in a boss slot
-// needs the second range to distinguish it from a boss move of the same name.
+// Match ZaScriptedBossActionCatalog. Only an override of a boss slot needs
+// a draft offset. Existing native and normal selections keep their values.
+export const maximumBossChoice = 2999;
+
+function choiceValue(nativeVariant: number | null, variant: number | null, moveId: number) {
+  if (nativeVariant === 2 && variant === 0) return moveId + 1000;
+  if (nativeVariant === 2 && variant === 1) return moveId + 2000;
+  return moveId;
+}
+
 export function bossChoice(action?: ScriptedBossAction) {
   if (!action || action.moveId === null) return null;
-  return action.variant === 2 && activeBossVariant(action) === 0
-    ? 1000 + action.moveId : action.moveId;
+  return choiceValue(action.variant, activeBossVariant(action), action.moveId);
 }
 
 export function bossOptions(
   action: ScriptedBossAction,
   options: ScriptedBossMoveOption[],
   includeNormal: boolean,
+  includePlus: boolean,
   draft?: string
 ) {
   const current = bossChoice(action);
   return options.flatMap(option => {
-    const normal = action.variant === 2 && option.variant === 0;
-    const value = normal ? option.moveId + 1000 : option.moveId;
-    if (normal ? !includeNormal && current !== value && draft !== String(value) : option.variant !== action.variant) {
-      return [];
+    const value = choiceValue(action.variant, option.variant, option.moveId);
+    if (option.variant !== action.variant) {
+      if (action.variant !== 2 || (option.variant !== 0 && option.variant !== 1)) return [];
+      const enabled = option.variant === 1 ? includePlus : includeNormal;
+      if (!enabled && current !== value && draft !== String(value)) return [];
     }
-    return [{ option, normal, value }];
+    return [{ option, value }];
   });
 }
 
