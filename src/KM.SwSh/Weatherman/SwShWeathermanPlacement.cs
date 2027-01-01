@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using KM.Formats.SwSh;
+using KM.SwSh.Placement;
 
 namespace KM.SwSh.Weatherman;
 
@@ -41,13 +42,28 @@ internal static class SwShWeathermanPlacement
     private static int Target(byte[] data, int at) => at + Read(data, at);
     private static void Put(byte[] data, int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(at), value);
 
+    private const string WildAreaHash = "D1927D86DD60732690016259651C4BEE861521CA419F7D4B87CEA8B9BB35788F";
+
+    // A whole-map rewrite can include an existing installation. Use the same
+    // gate blocks as a template so its exact install and removal checks still apply.
+    internal static byte[] GetNativeTemplate(string name, byte[] source, byte[] original)
+    {
+        if (name != Area || Convert.ToHexString(SHA256.HashData(original)) != WildAreaHash)
+            return original;
+
+        // Hashes only select a candidate layout. The bounded replay must match
+        // every field and ReadChange still verifies the entire installation.
+        var gates = Gates("both").Where(g => source.AsSpan().IndexOf(BitConverter.GetBytes(g.Hash)) >= 0).ToArray();
+        return gates.Length == 0 ? original : Add(original, original, gates);
+    }
+
     internal static WeatherChange ReadChange(WeatherFile file, string? requested, out string location)
     {
         var baseline = SwShGfPackFile.Parse(file.Vanilla);
         var original = baseline.GetFileByName(Area);
-        if (Convert.ToHexString(SHA256.HashData(original)) != "D1927D86DD60732690016259651C4BEE861521CA419F7D4B87CEA8B9BB35788F")
+        if (Convert.ToHexString(SHA256.HashData(original)) != WildAreaHash)
             throw new InvalidDataException("Unsupported Wild Area placement layout.");
-        var pack = file.Source == file.Vanilla ? baseline : SwShGfPackFile.Parse(file.Source);
+        var pack = file.Source == file.Vanilla ? baseline : SwShPlacementPack.Open(file.Source, file.Vanilla);
         var current = pack == baseline ? original : pack.GetFileByName(Area);
 
         // Shaking Trees and Placement append tables to the end of this member.

@@ -101,6 +101,15 @@ public sealed partial class SwShGfPackFile
         Entries = entries.Select(entry => new { entry.Level, entry.CompressionType, entry.TypePadding, entry.Padding, entry.Unused }),
     });
 
+    public bool HasSamePackedMember(int index, SwShGfPackFile other)
+    {
+        var entry = entries[index];
+        var previous = other.entries[index];
+        return !entry.Modified && !previous.Modified && entry.CompressionType == previous.CompressionType
+            && entry.SizeDecompressed == previous.SizeDecompressed
+            && entry.CompressedData.AsSpan().SequenceEqual(previous.CompressedData);
+    }
+
     public byte[] ReadFileByHash(ulong hash, int maximumBytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumBytes);

@@ -64,7 +64,7 @@ internal sealed class SwShTreeSources
             }
         }
         Pokemon = pokemon.ToArray();
-        Placement = SwShGfPackFile.Parse(Read(PlacementPath));
+        Placement = SwShPlacementPack.Open(Read(PlacementPath), Read(PlacementPath, true));
         if (!itemsOnly)
         {
             Encounters = SwShGfPackFile.Parse(Read(EncounterPath));

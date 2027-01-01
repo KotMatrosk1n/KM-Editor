@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using KM.Formats.SwSh;
+using KM.SwSh.Placement;
 
 namespace KM.SwSh.PokemonFollowers;
 
@@ -84,7 +85,7 @@ internal static class SwShFollowerPlacement
     internal static FollowerChange Inspect(FollowerFile file, bool? requested)
     {
         var baseline = SwShGfPackFile.Parse(file.Vanilla);
-        var pack = SwShGfPackFile.Parse(file.Source);
+        var pack = SwShPlacementPack.Open(file.Source, file.Vanilla);
         Require(baseline.MergeMetadataIdentity == pack.MergeMetadataIdentity);
         var template = baseline.GetFileByName("a_wr0201_i0201.bin");
         Require(Convert.ToHexString(SHA256.HashData(template)) == DonorHash);
@@ -159,6 +160,11 @@ internal static class SwShFollowerPlacement
             || key == SwShGfPackFile.HashFnv1a64("z_loaddoor_c0101");
     }
 
+    // Edited maps may end between alignment boundaries. Mark our padding so
+    // removal never has to guess how many trailing zeroes belong to the map.
+    private static bool HasPaddingMarker(ReadOnlySpan<byte> data) =>
+        data.Length >= 8 && data[^8..^1].SequenceEqual("KMFPAD1"u8);
+
     private static byte[] ChangeZone(byte[] original, byte[] current, int zone, byte[] donor, bool? requested, out bool installed)
     {
         var slot = Slots(current, zone);
@@ -173,7 +179,14 @@ internal static class SwShFollowerPlacement
                 && current.AsSpan(start, donor.Length).SequenceEqual(donor));
             if (requested != false) return current;
             // Leave later user tables at their original offsets if any were appended.
-            var result = start + donor.Length == current.Length ? current[..start] : current.ToArray();
+            var end = start;
+            if (HasPaddingMarker(current.AsSpan(0, start)))
+            {
+                var padding = current[start - 1];
+                end -= 8 + padding;
+                Require(padding < 8 && end >= original.Length && !current.AsSpan(end, padding).ContainsAnyExcept((byte)0));
+            }
+            var result = start + donor.Length == current.Length ? current[..end] : current.ToArray();
             for (var i = count; i > 0; i--)
                 Put(result, vector + 4 * (i + 1), Read(current, vector + 4 * i) - 4);
             Put(result, vector + 4, count);
@@ -188,11 +201,19 @@ internal static class SwShFollowerPlacement
         Require(Read(current, vector) == count && Target(current, next) == vector - 4 && Read(current, vector - 4) == 0);
         if (requested != true) return current;
         var existing = current.AsSpan().IndexOf(donor);
-        var append = existing < 0 ? checked((current.Length + 7) & ~7) : existing;
+        var append = existing;
         var output = current.ToArray();
         if (existing < 0)
         {
+            var padding = -current.Length & 7;
+            var mark = padding != 0 || HasPaddingMarker(current);
+            append = checked(current.Length + padding + (mark ? 8 : 0));
             Array.Resize(ref output, checked(append + donor.Length));
+            if (mark)
+            {
+                "KMFPAD1"u8.CopyTo(output.AsSpan(append - 8));
+                output[append - 1] = (byte)padding;
+            }
             donor.CopyTo(output, append);
         }
         Put(output, next, append + Empty - next);

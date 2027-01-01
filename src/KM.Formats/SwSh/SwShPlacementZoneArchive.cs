@@ -114,7 +114,7 @@ public sealed record SwShPlacementZone(
     public IReadOnlyList<SwShPlacementRawObject> RawObjects { get; init; } = Array.Empty<SwShPlacementRawObject>();
 }
 
-public sealed record SwShPlacementZoneArchive(
+public sealed partial record SwShPlacementZoneArchive(
     IReadOnlyList<SwShPlacementZone> Zones,
     ulong Hash,
     string Description,
@@ -313,7 +313,8 @@ public sealed record SwShPlacementZoneArchive(
             }
         }
 
-        var newTableOffset = AppendRawScalarTable(ref output, table, values);
+        var used = output.Length;
+        var newTableOffset = AppendRawScalarTable(ref output, table, values, ref used);
         WriteUInt32(output, field.TableReferenceOffset, checked((uint)(newTableOffset - field.TableReferenceOffset)));
         return output;
     }
@@ -356,12 +357,14 @@ public sealed record SwShPlacementZoneArchive(
     private static int AppendRawScalarTable(
         ref byte[] output,
         PlacementRawTableSpec table,
-        IReadOnlyList<RawScalarTableValue> values)
+        IReadOnlyList<RawScalarTableValue> values,
+        ref int used,
+        bool grow = false)
     {
         var fieldCount = table.Fields.Max(field => field.FieldIndex) + 1;
         var fieldOffsets = new ushort[fieldCount];
         var objectBytes = new List<byte> { 0, 0, 0, 0 };
-        var maxAlignment = 1;
+        var maxAlignment = sizeof(int);
 
         foreach (var value in values)
         {
@@ -373,11 +376,15 @@ public sealed record SwShPlacementZoneArchive(
 
         Align(objectBytes, maxAlignment);
         var vtableSize = checked(sizeof(ushort) * (2 + fieldCount));
-        var paddingLength = GetPaddingLength(output.Length + vtableSize, maxAlignment);
-        var vtableOffset = output.Length + paddingLength;
+        var paddingLength = GetPaddingLength(used + vtableSize, maxAlignment);
+        var vtableOffset = used + paddingLength;
         var tableOffset = vtableOffset + vtableSize;
         var nextLength = tableOffset + objectBytes.Count;
-        Array.Resize(ref output, nextLength);
+        if (grow)
+            EnsurePlacementCapacity(ref output, nextLength);
+        else
+            Array.Resize(ref output, nextLength);
+        used = nextLength;
         output.AsSpan(vtableOffset - paddingLength, paddingLength).Clear();
 
         BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(vtableOffset, sizeof(ushort)), checked((ushort)vtableSize));
@@ -1969,7 +1976,7 @@ public sealed record SwShPlacementZoneArchive(
         SwShPlacementTransform Transform,
         PlacementTransformOffsets Offsets);
 
-    private enum PlacementRawFieldKind
+    internal enum PlacementRawFieldKind
     {
         Bool,
         Float,
@@ -2298,7 +2305,7 @@ public sealed record SwShPlacementZoneArchive(
                 ["PlacementZone_F14"] = SharedObjectWithBounds("PlacementZone_F14", "PlacementZone_F14_B", "PlacementZone_F14_Union"),
                 ["PlacementZone_F14_B"] = AdvancedTipBounds("PlacementZone_F14_B"),
                 ["PlacementZone_F14_Union"] = Table("PlacementZone_F14_Union",
-                    F("Field_00", PlacementRawFieldKind.Bool, 0),
+                    F("Field_00", PlacementRawFieldKind.Bool, 0, DefaultValue: "true"),
                     T("Field_01", 1, "PlacementZone_F14_Sub")),
                 ["PlacementZone_F14_Sub"] = Table("PlacementZone_F14_Sub",
                     F("Field_00", PlacementRawFieldKind.Float, 0),
