@@ -19,6 +19,9 @@ internal static class ZaGiftReceiver
     private const int Capacity = 262144;
     private const int EntrySize = 744;
     private const int LegacyEntrySize = 736;
+    private const string RibbonBuild = "1454E9205476F6B7489737CF56306CC361F1F878000000000000000000000000";
+    private const int RibbonTemplateSize = 13259;
+    private const string RibbonTemplateHash = "7496382B89EC83B7D7459F6F3A4117DCF32B000D88CBB8CE834E43B355677F39";
     private const string PreviousBuild = "FB367310755E55D8812EC0C031DAB561623D4F8F000000000000000000000000";
     private const int PreviousTemplateSize = 12510;
     private const string PreviousTemplateHash = "7E8D2EAA80F529DF1D3F5406D1E5CECF75FDB1AA7B72C6933644D9F9ABD4D40F";
@@ -115,12 +118,14 @@ internal static class ZaGiftReceiver
     {
         if (bytes.Length is > 1024 * 1024 or < 96) throw Occupied();
         var build = bytes.AsSpan(0x40, 32);
-        var legacy = Convert.ToHexString(build) == LegacyBuild;
-        bool previous = Convert.ToHexString(build) == PreviousBuild;
-        if (!legacy && !previous && !build.SequenceEqual(Template.Value.BuildId)) throw Occupied();
+        var buildId = Convert.ToHexString(build);
+        bool legacy = buildId == LegacyBuild;
+        bool oldTemplate = legacy || buildId == PreviousBuild;
+        bool ribbonTemplate = buildId == RibbonBuild;
+        if (!oldTemplate && !ribbonTemplate && !build.SequenceEqual(Template.Value.BuildId)) throw Occupied();
         var module = NsoFile.Parse(bytes);
         var data = module.Data.DecompressedData;
-        int offset = legacy || previous ? 0 : Offset;
+        int offset = oldTemplate || ribbonTemplate ? 0 : Offset;
         if (offset + Capacity > data.Length) throw Occupied();
         var payload = data.AsSpan(offset, Capacity);
         int count = BinaryPrimitives.ReadInt32LittleEndian(payload[8..]);
@@ -132,11 +137,11 @@ internal static class ZaGiftReceiver
         if (!BrotliDecoder.TryDecompress(payload.Slice(start, length), json, out var written)) throw Occupied();
         var library = ZaGiftCards.Parse(Encoding.UTF8.GetString(json, 0, written));
         var template = Template.Value;
-        if (legacy || previous)
+        if (oldTemplate || ribbonTemplate)
         {
             // Reconstruct the previous clean receiver and authenticate the entire template
             // before checking the exact catalog bytes. Never trust an arbitrary subsdk8.
-            if (library.Gifts.Any(g => g.Variants.Any(v => v.RandomForm))) throw Occupied();
+            if (oldTemplate && library.Gifts.Any(g => g.Variants.Any(v => v.RandomForm))) throw Occupied();
             if (legacy && library.Gifts.Any(g => g.AfterMission != null || g.UnlockEvent != 0)) throw Occupied();
             var clean = data.ToArray();
             clean.AsSpan(0, Capacity).Clear();
@@ -144,28 +149,32 @@ internal static class ZaGiftReceiver
             var original = module.Write(dataDecompressedData: clean);
             // Rewriting a populated module can append alignment padding. Use the exact
             // original length, then compare the entire regenerated export below.
-            int size = legacy ? LegacyTemplateSize : PreviousTemplateSize;
-            string hash = legacy ? LegacyTemplateHash : PreviousTemplateHash;
+            var (size, hash) = buildId switch
+            {
+                LegacyBuild => (LegacyTemplateSize, LegacyTemplateHash),
+                PreviousBuild => (PreviousTemplateSize, PreviousTemplateHash),
+                RibbonBuild => (RibbonTemplateSize, RibbonTemplateHash),
+                _ => throw Occupied(),
+            };
             if (original.Length < size ||
                 Convert.ToHexString(SHA256.HashData(original.AsSpan(0, size))) != hash)
                 throw Occupied();
             template = NsoFile.Parse(original[..size]);
         }
-        // The first release with custom ribbons used the same module as today.
+        // Two delivery formats used the same ribbon receiver.
         // Identify its delivery format from the active cards, then require an
         // exact reconstruction of the entire module, including the library.
-        bool oldTemplate = legacy || previous;
         bool oldRibbons = false;
-        for (int i = 0; !oldTemplate && i < count; ++i)
+        bool needsRelearn = false;
+        for (int i = 0; ribbonTemplate && i < count; ++i)
         {
-            var entry = payload.Slice(32 + i * EntrySize, EntrySize);
-            if (!ZaGiftCards.HasOfficialRibbons(entry[^ZaGiftCards.Size..])) continue;
-            oldRibbons = true;
-            break;
+            var card = payload.Slice(32 + i * EntrySize, EntrySize)[^ZaGiftCards.Size..];
+            oldRibbons |= ZaGiftCards.HasOfficialRibbons(card);
+            needsRelearn |= card[17] == 1 && BinaryPrimitives.ReadUInt64LittleEndian(card[0x268..]) != 0;
         }
         if (!bytes.AsSpan().SequenceEqual(Write(library, template, offset, legacy, repairNames: !oldTemplate,
                 omitOfficialRibbons: !oldTemplate && !oldRibbons))) throw Occupied();
-        updateAvailable = oldRibbons || (oldTemplate && library.Gifts.Any(g => g.Enabled && g.Variants[g.Selected].Card[17] == 1));
+        updateAvailable = needsRelearn || oldRibbons || (oldTemplate && library.Gifts.Any(g => g.Enabled && g.Variants[g.Selected].Card[17] == 1));
         return library;
     }
 
@@ -183,6 +192,7 @@ internal static class ZaGiftReceiver
             || nso.Text.Header.MemoryOffset != 0 || nso.Ro.Header.MemoryOffset != 0x3164000 || nso.Data.Header.MemoryOffset != 0x3BC2000
             || Digest(nso.Text.DecompressedData.AsSpan(0x92DDE0, 0xEC)) != 0xBF1921D0772CF18C
             || Digest(nso.Text.DecompressedData.AsSpan(0x9D0114, 0x13C)) != 0x21B073D395723D99
+            || Digest(nso.Text.DecompressedData.AsSpan(0xB58C58, 0x6F4)) != 0xDAAC54323BF52EB2
             || Digest(nso.Text.DecompressedData.AsSpan(0x2C65000, 0x10000)) != 0xAC153C5E02D37801
             || Digest(nso.Text.DecompressedData.AsSpan(0x2C751A0, 0x54)) != 0xD24751D7AC466EA8
             || Digest(nso.Text.DecompressedData.AsSpan(0x2DB7000, 0x10000)) != 0x63C42297ADC3F38F

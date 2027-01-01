@@ -20,6 +20,7 @@ struct Entry {
     uint8_t card[712];
 };
 static_assert(sizeof(Entry) == 744);
+const Entry* grantingGift;
 
 template<class T> T& Field(uintptr_t address, size_t offset = 0) {
     return *reinterpret_cast<T*>(address + offset);
@@ -316,8 +317,13 @@ bool Grant(uintptr_t model, uint32_t index) {
     // must match an enabled entry. Never infer eligibility from the rolling receipts.
     for (size_t i = 0; i < Count(); i++) {
         if (km::MemoryCompare(Gift(i).card + 8, reinterpret_cast<const void*>(card + 8), 704)) continue;
-        if (!Available(Gift(i)) || !Native<bool>(0x2DC02F0, manager, card) || CheckReward(model, card) != Status::Ready
-            || !(Gift(i).randomForm ? GrantSpewpa(manager, card) : Native<bool>(0x2DBFFE8, manager, card))) return false;
+        if (!Available(Gift(i)) || !Native<bool>(0x2DC02F0, manager, card) || CheckReward(model, card) != Status::Ready) return false;
+        // The native parser skips the four relearn slots. Keep the exact matched
+        // card available only during the synchronous grant that creates this Pokemon.
+        __atomic_store_n(&grantingGift, &Gift(i), __ATOMIC_RELEASE);
+        const bool success = Gift(i).randomForm ? GrantSpewpa(manager, card) : Native<bool>(0x2DBFFE8, manager, card);
+        __atomic_store_n(&grantingGift, static_cast<const Entry*>(nullptr), __ATOMIC_RELEASE);
+        if (!success) return false;
         if (auto event = Gift(i).unlockEvent) {
             const auto flag = EventFlag(event);
             Native<bool>(0x9D0114, base + progress, &flag, 1u);
@@ -327,29 +333,46 @@ bool Grant(uintptr_t model, uint32_t index) {
     }
     return false;
 }
-// The gift parser fills four ribbon words, but the Z-A constructor does not
-// transfer them. Finish the new gift before it enters the party or a Box.
-// This factory is called only by the Mystery Gift Pokemon grant.
-void ApplyRibbons(uintptr_t pokemon, uintptr_t parameters) {
+
+// Use the game's own record access and restore its original edit state.
+struct PokemonRecord {
+    uintptr_t editor = 0, record = 0;
+    bool opened = false;
+    explicit PokemonRecord(uintptr_t pokemon) {
+        const auto entity = Field<uintptr_t>(pokemon, 0x50);
+        if (!entity || !(editor = Field<uintptr_t>(entity, 0x70))) return;
+        opened = !Native<bool>(0xE47A14, editor);
+        if (opened) Native<void>(0xE480E0, editor);
+        record = Field<uintptr_t>(editor, 0x10);
+        if (record && (Field<uint16_t>(record, 4) & 4)) record = 0;
+    }
+    ~PokemonRecord() { if (opened) Native<void>(0xE48250, editor); }
+    uintptr_t Block(unsigned index) const {
+        const auto order = (Field<uint32_t>(record) >> 13) & 31;
+        return record + 8 + 0x50 * Field<uint8_t>(base + 0x3303AB0, order * 4 + index);
+    }
+    uintptr_t Relearn() const { return Block(1) + 0x2A; }
+};
+
+// Finish the new gift before it enters the party or a Box.
+void ApplyGiftDetails(uintptr_t pokemon, uintptr_t parameters, const Entry& gift) {
     auto low = Field<uint64_t>(parameters, 0x70);
     auto high = Field<uint64_t>(parameters, 0x78);
-    if (!(low | high)) return;
-    auto entity = Field<uintptr_t>(pokemon, 0x50);
-    auto editor = entity ? Field<uintptr_t>(entity, 0x70) : 0;
-    if (!editor) return;
-    const bool editing = Native<bool>(0xE47A14, editor);
-    if (!editing) Native<void>(0xE480E0, editor);
-    const auto record = Field<uintptr_t>(editor, 0x10);
-    if (record && !(Field<uint16_t>(record, 4) & 4)) {
+    const auto* slots = gift.card + 0x268;
+    uint64_t moves;
+    km::MemoryCopy(&moves, slots, sizeof(moves));
+    if (!(low | high | moves)) return;
+    PokemonRecord data(pokemon);
+    if (!data.record) return;
+    if (moves) km::MemoryCopy(reinterpret_cast<void*>(data.Relearn()), slots, sizeof(moves));
+    if (low | high) {
         // Block A has two sets of 64 flags separated by the memory counts.
-        const auto order = (Field<uint32_t>(record) >> 13) & 31;
-        const auto block = record + 8 + 0x50 * Field<uint8_t>(base + 0x3303AB0, order * 4);
+        const auto block = data.Block(0);
         for (unsigned i = 0; i < 8; ++i) {
             Field<uint8_t>(block, 0x2C + i) |= uint8_t(low >> (8 * i));
             Field<uint8_t>(block, 0x38 + i) |= uint8_t(high >> (8 * i));
         }
     }
-    if (!editing) Native<void>(0xE48250, editor);
 }
 
 // A nontrivial return object keeps the game's indirect result ABI. The
@@ -361,14 +384,49 @@ struct GiftPokemon {
 };
 GiftPokemon CreateGiftPokemon(uintptr_t allocator, uintptr_t parameters) {
     auto pokemon = Native<uintptr_t>(0x2A56020, allocator, parameters);
-    if (pokemon && __atomic_load_n(&granting, __ATOMIC_ACQUIRE)) ApplyRibbons(pokemon, parameters);
+    const auto* gift = __atomic_load_n(&grantingGift, __ATOMIC_ACQUIRE);
+    if (pokemon && gift && gift->card[17] == 1) ApplyGiftDetails(pokemon, parameters, *gift);
     return GiftPokemon(pokemon);
+}
+
+// Change Moves merges the native lists, removes duplicates and uses the
+// result to check whether a forgotten move can be learned again.
+struct MoveList {
+    uint16_t moves[65];
+    uint32_t count;
+};
+static_assert(sizeof(MoveList) == 0x88);
+extern "C" __attribute__((used, noinline)) uintptr_t AddRelearnMoves(uintptr_t pokemon, MoveList* list) {
+    const auto method = Field<uintptr_t>(Field<uintptr_t>(pokemon), 0x418);
+    *list = reinterpret_cast<MoveList (*)(uintptr_t)>(method)(pokemon);
+    if (method == base + 0x93D278 || method == base + 0x2D75388) {
+        PokemonRecord data(pokemon);
+        if (data.record) {
+            const auto slots = data.Relearn();
+            for (unsigned i = 0; i < 4 && list->count < 65; ++i) {
+                const auto move = Field<uint16_t>(slots, 2 * i);
+                if (!move || move > 920) continue; // Last Z-A move is Nihil Light.
+                unsigned j = 0;
+                while (j < list->count && list->moves[j] != move) ++j;
+                if (j == list->count) list->moves[list->count++] = move;
+            }
+        }
+    }
+    return base + 0xB58CEC;
+}
+
+// Replace only the virtual call in Change Moves. x0 is the selected Pokemon
+// and the caller's indirect result lives at sp + 0xB8.
+__attribute__((naked)) void BuildRelearnMoves() {
+    asm volatile("add x1, sp, #0xb8\n"
+                 "bl AddRelearnMoves\n"
+                 "br x0\n");
 }
 
 struct Jump { uint32_t load, branch; uintptr_t target; };
 void Install() {
-    const uintptr_t offsets[] = {0x2C6A5EC, 0x2C69F80, 0x2C660D8, 0x2C704D8, 0x2C6D32C, 0x2C66324, 0x2C6FC8C, 0x2C751A0, 0x2A55BEC};
-    const uintptr_t targets[] = {uintptr_t(Start), uintptr_t(LocalListActive), uintptr_t(List), uintptr_t(AfterKeyboard), uintptr_t(ConfirmLocal), uintptr_t(Grant), uintptr_t(Select), uintptr_t(DrawNotice), uintptr_t(CreateGiftPokemon)};
+    const uintptr_t offsets[] = {0x2C6A5EC, 0x2C69F80, 0x2C660D8, 0x2C704D8, 0x2C6D32C, 0x2C66324, 0x2C6FC8C, 0x2C751A0, 0x2A55BEC, 0xB58CDC};
+    const uintptr_t targets[] = {uintptr_t(Start), uintptr_t(LocalListActive), uintptr_t(List), uintptr_t(AfterKeyboard), uintptr_t(ConfirmLocal), uintptr_t(Grant), uintptr_t(Select), uintptr_t(DrawNotice), uintptr_t(CreateGiftPokemon), uintptr_t(BuildRelearnMoves)};
     constexpr size_t count = sizeof(offsets) / sizeof(*offsets);
     Jump old[count], jumps[count];
     km::ExecutablePatch patches[count];
@@ -393,6 +451,7 @@ extern "C" void km_runtime_initialize() {
         base = m.base;
         if (Digest(reinterpret_cast<const uint8_t*>(base + 0x92DDE0), 0xEC) != 0xBF1921D0772CF18CULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x9D0114), 0x13C) != 0x21B073D395723D99ULL ||
+            Digest(reinterpret_cast<const uint8_t*>(base + 0xB58C58), 0x6F4) != 0xDAAC54323BF52EB2ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2C65000), 0x10000) != 0xAC153C5E02D37801ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2C751A0), 0x54) != 0xD24751D7AC466EA8ULL ||
             Digest(reinterpret_cast<const uint8_t*>(base + 0x2DB7000), 0x10000) != 0x63C42297ADC3F38FULL ||
