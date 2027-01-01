@@ -18,6 +18,23 @@
   overflow: visible;
 }
 
+.za-city-alpha-repair {
+  padding: .75rem;
+  border: 1px solid var(--color-border);
+  border-radius: .5rem;
+  background: var(--color-control);
+}
+
+.za-city-alpha-repair > :is(div, span) {
+  flex: 1 1 18rem;
+}
+
+.za-city-alpha-repair p {
+  margin: .25rem 0 0;
+  color: var(--color-text-soft);
+  font-size: .875rem;
+}
+
 .wild-encounter-disclosure {
   min-width: 0;
   padding: .45rem .65rem;

@@ -3324,6 +3324,13 @@
     "za.encounters.phaseConditionsLabel": "Spawner-Phasenbedingungen",
     "za.encounters.time.day": "Tag",
     "za.encounters.time.night": "Nacht",
+    "za.encounters.cityAlpha.title": "Alpha-Begegnungen außerhalb der Wilden Zonen",
+    "za.encounters.cityAlpha.help": "Bei diesen Begegnungen fehlt die Bedingung für den Spielfortschritt, die zufällige Alpha-Begegnungen ermöglicht. Die eingestellten Chancen bleiben erhalten.",
+    "za.encounters.cityAlpha.stage": "Alle Reparaturen vormerken ({count})",
+    "za.encounters.cityAlpha.staged": "Alpha-Reparaturen vorgemerkt. Unter Änderungen kannst du sie prüfen und anwenden.",
+    "za.encounters.cityAlpha.field": "Bedingung für Alpha-Begegnungen im Spielverlauf",
+    "za.encounters.cityAlpha.summary": "Alpha-Begegnungen mit {species} in der Stadt reparieren",
+    "za.encounters.cityAlpha.value": "Wiederhergestellt",
     "za.encounters.revertToVanilla": "Auf Vanilla zurücksetzen",
     "za.encounters.reverting": "Wird zurückgesetzt",
     "za.encounters.revertHelp": "Stellt die geprüften Basiswerte für die ausgewählte Begegnung bereit. Gemeinsame Pokemon-Daten ändern alle verknüpften Platzierungen; Spawner-Einstellungen gelten nur für diese Platzierung und diesen Spawner.",
@@ -5859,6 +5866,7 @@
     "pla.field.baseExperience": "Basis-Erfahrung"
   },
   "literals": {
+    "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.": "Die Alpha-Begegnungen in der Stadt haben sich geändert. Lade Wilde Begegnungen neu und merke die Reparaturen erneut vor.",
     "Battle effects": "Kampfeffekte",
     "These settings apply across the game.": "Diese Einstellungen gelten für das gesamte Spiel.",
     "Weather power": "Stärke bei Wetter",

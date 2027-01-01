@@ -3324,6 +3324,13 @@
     "za.encounters.phaseConditionsLabel": "生成器阶段条件",
     "za.encounters.time.day": "白天",
     "za.encounters.time.night": "夜晚",
+    "za.encounters.cityAlpha.title": "野生区域外的首领宝可梦遭遇",
+    "za.encounters.cityAlpha.help": "这些遭遇缺少让首领宝可梦随机出现的剧情条件。修复会保留当前设置的首领概率。",
+    "za.encounters.cityAlpha.stage": "暂存全部修复（{count}）",
+    "za.encounters.cityAlpha.staged": "首领遭遇修复已暂存。请在“更改”中检查并应用。",
+    "za.encounters.cityAlpha.field": "首领宝可梦出现的剧情条件",
+    "za.encounters.cityAlpha.summary": "修复城市中{species}的首领遭遇",
+    "za.encounters.cityAlpha.value": "已恢复",
     "za.encounters.revertToVanilla": "恢复原版数值",
     "za.encounters.reverting": "正在恢复",
     "za.encounters.revertHelp": "为所选遭遇暂存已验证的基础数值。共享的 Pokemon 数据会更新所有关联位置；生成器设置仅应用于此位置和此生成器。",
@@ -5859,6 +5866,7 @@
     "pla.field.baseExperience": "基础经验值"
   },
   "literals": {
+    "The city Alpha encounters have changed. Reload Wild Encounters and stage the repairs again.": "城市中的首领遭遇已更改。请重新加载“野生遭遇”并再次暂存修复。",
     "Battle effects": "对战效果",
     "These settings apply across the game.": "这些设置对整个游戏生效。",
     "Weather power": "天气威力加成",

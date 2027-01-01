@@ -64,6 +64,8 @@ public sealed record ZaEncounterSlotRecord(
 
     public bool CanRevertToVanilla { get; init; }
 
+    public string? CityAlphaRepairId { get; init; }
+
     public string? RevertToVanillaBlockedReason { get; init; }
 
     public int? HeldItemId { get; init; }

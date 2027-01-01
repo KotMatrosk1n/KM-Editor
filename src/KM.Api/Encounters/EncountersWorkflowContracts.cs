@@ -84,6 +84,9 @@ public sealed record EncounterSlotRecordDto(
     public bool? CanRevertToVanilla { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CityAlphaRepairId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RevertToVanillaBlockedReason { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

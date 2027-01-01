@@ -1250,6 +1250,7 @@ public static class ZaBridgeMapper
             FormOptions = slot.FormOptions.Select(ToDto).ToArray(),
             CanEditWildZoneCompletion = slot.ContributesToWildZoneCompletion is null ? null : slot.CanEditWildZoneCompletion,
             CanRevertToVanilla = slot.CanRevertToVanilla,
+            CityAlphaRepairId = slot.CityAlphaRepairId,
             RevertToVanillaBlockedReason = slot.RevertToVanillaBlockedReason,
             HeldItemId = slot.HeldItemId,
             Ability = slot.Ability,
