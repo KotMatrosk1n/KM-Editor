@@ -5987,7 +5987,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
     private static GameOptionsWorkflowDto ToDto(SwShGameOptionsWorkflow workflow) => new(
         workflow.CanEdit, workflow.DetectedGame is null ? null : ProjectBridgeMapper.ToDto(workflow.DetectedGame.Value),
         workflow.Selections, workflow.SourceLayer, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.InstalledFeatures,
-        workflow.SupportsBattleItemsGameSave);
+        workflow.SupportsBattleItemsGameSave, workflow.SupportsCameraGameSave);
 
     private string DispatchLoadObedience(string requestJson)
     {

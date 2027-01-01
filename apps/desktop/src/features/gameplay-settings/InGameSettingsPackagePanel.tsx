@@ -114,6 +114,7 @@ export function InGameSettingsPackagePanel({
   const supportsSharedOutput = scope.paths.selectedGame === 'sword' || scope.paths.selectedGame === 'shield';
   const [legacyInstallation, setLegacyInstallation] = useState(false);
   const useSharedOutput = supportsSharedOutput && !legacyInstallation;
+  const [includeCameraSettings, setIncludeCameraSettings] = useState(false);
   const settingsOnly = useSharedOutput && installationTarget !== 'atmosphere';
   const requestGenerationRef = useRef(0);
   const requestOperationRef = useRef<object | null>(null);
@@ -131,7 +132,7 @@ export function InGameSettingsPackagePanel({
   const [destinationSearchMessage, setDestinationSearchMessage] = useState<string | null>(null);
   const searchedTargetsRef = useRef(new Set<string>());
   const needsDestination = installationTarget !== 'atmosphere' && !installationRootPath;
-  const requestContextKey = `${scopeKey}:${installationTarget}:${installationRootPath ?? ''}:${useSharedOutput}:${canPrepare}:${cameraControl}:${battleItems}:${JSON.stringify(requiredCameraHook)}`;
+  const requestContextKey = `${scopeKey}:${installationTarget}:${installationRootPath ?? ''}:${useSharedOutput}:${canPrepare}:${cameraControl}:${includeCameraSettings}:${battleItems}:${JSON.stringify(requiredCameraHook)}`;
   const requestContextKeyRef = useRef(requestContextKey);
   requestContextKeyRef.current = requestContextKey;
 
@@ -225,6 +226,7 @@ export function InGameSettingsPackagePanel({
       try {
         const response = await bridge.inspectInGameSettingsPackage({
           requiredCameraHook: purpose === 'output' ? requiredCameraHook : undefined,
+          includeCameraSettings: useSharedOutput && cameraControl && includeCameraSettings,
           cameraControl,
           battleItems,
           useSharedOutput,
@@ -266,7 +268,7 @@ export function InGameSettingsPackagePanel({
         }
       }
     },
-    [bridge, cameraControl, battleItems, installationTarget, installationRootPath, needsDestination, purpose, requiredCameraHook, reportError, requestContextKey, scope, useSharedOutput]
+    [bridge, cameraControl, includeCameraSettings, battleItems, installationTarget, installationRootPath, needsDestination, purpose, requiredCameraHook, reportError, requestContextKey, scope, useSharedOutput]
   );
   const inspectRef = useRef(inspect);
   inspectRef.current = inspect;
@@ -345,6 +347,7 @@ export function InGameSettingsPackagePanel({
       try {
         const response = await bridge.previewInGameSettingsPackage({
           requiredCameraHook: purpose === 'output' ? requiredCameraHook : undefined,
+          includeCameraSettings: useSharedOutput && cameraControl && includeCameraSettings,
           cameraControl,
           battleItems,
           useSharedOutput,
@@ -391,6 +394,7 @@ export function InGameSettingsPackagePanel({
       canPrepare,
       registrationRequired,
       requiredCameraHook,
+      includeCameraSettings,
       cameraControl,
       battleItems,
       purpose,
@@ -677,8 +681,16 @@ export function InGameSettingsPackagePanel({
               </h3>
 
             </div>
-            <p>{t(useSharedOutput ? settingsOnly ? 'gameplaySettings.shared.settingsHelp' : 'gameplaySettings.shared.outputHelp' : scope.paths.selectedGame === 'sword' || scope.paths.selectedGame === 'shield'
-              ? 'cameraControl.packageControls' : 'gameplaySettings.destination.controls')}</p>
+            {useSharedOutput && cameraControl ? <>
+              <p>{t('cameraControl.instructions')}</p>
+              <label className="camera-hook-requirement__console">
+                <input type="checkbox" checked={includeCameraSettings} disabled={busy !== null || preview !== null}
+                  onChange={event => setIncludeCameraSettings(event.target.checked)} />
+                <span>{t('cameraControl.includeSettings')}</span>
+              </label>
+              {includeCameraSettings ? <p>{t('cameraHook.consoleHelp')}</p> : null}
+            </> : <p>{t(useSharedOutput ? settingsOnly ? 'gameplaySettings.shared.settingsHelp' : 'gameplaySettings.shared.outputHelp' : scope.paths.selectedGame === 'sword' || scope.paths.selectedGame === 'shield'
+              ? 'cameraControl.packageControls' : 'gameplaySettings.destination.controls')}</p>}
           </div>
         </div>
         <button
@@ -838,7 +850,7 @@ export function InGameSettingsPackagePanel({
         <summary>{t('gameplaySettings.destination.details')}</summary>
         <div className="in-game-settings-package__technical">
           {!settingsOnly ? <p><code>{useSharedOutput ? 'romfs/ · exefs/' : generatedTitleRoot}</code></p> : null}
-          {!battleItems ? <p><code>{settingsJournalPath}</code></p> : null}
+          {!battleItems && (!cameraControl || !useSharedOutput || includeCameraSettings) ? <p><code>{settingsJournalPath}</code></p> : null}
       <div className="in-game-settings-package__status" aria-live="polite">
         <div>
           <span>{t('gameplaySettings.inGamePackage.statusLabel')}</span>

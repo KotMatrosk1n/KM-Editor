@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, RotateCcw, Save, Settings2, X } from 'lucide-react';
 import { type EditSession } from '../../bridge/contracts';
-import { battleItemsGameSaveIndex, defaultGameOptionsSelections, encodeGameOptionsSelections, gameOptionsCatalog, getGameOptionsPendingSelections,
+import { battleItemsGameSaveIndex, cameraGameSaveIndex, defaultGameOptionsSelections, encodeGameOptionsSelections, gameOptionsCatalog, getGameOptionsPendingSelections,
   normalizeGameOptionsSelections, type GameOptionsWorkflow } from '../../bridge/gameOptionsContracts';
 import { ContextHelp } from '../../components/ContextHelp';
 import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
@@ -34,7 +34,6 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
   const [failed, setFailed] = useState(false);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const desired = draft ?? clean;
-  const saveWithGame = desired[battleItemsGameSaveIndex] === 1;
   const normalized = normalizeGameOptionsSelections(desired);
   const dirty = draft !== null && encodeGameOptionsSelections(draft) !== encodeGameOptionsSelections(clean);
   const canEdit = workflow?.canEdit === true && isEditing;
@@ -61,7 +60,7 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
 
     const values = desired.slice(start, offset);
     const explicit = values.indexOf(1);
-    const initial = option.id === 'battleItems' && saveWithGame ? 0 : option.retail;
+    const initial = option.id === 'battleItems' && desired[battleItemsGameSaveIndex] === 1 ? 0 : option.retail;
     const starting = explicit >= 0 ? explicit : values[initial] === 0 ? initial : values.indexOf(0);
     const label = t('gameOptions.option.'+option.id);
     const invalid = values.length === option.choices.length && starting < 0;
@@ -125,6 +124,10 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
         <EditorWorkspaceSection id="values" label={translateLiteral('Choices')} invalid={active?.invalid}>
           {active ? (() => {
             const { option, start, values, label, invalid } = active;
+            const camera = option.id === 'unlockedCamera';
+            const storageIndex = camera ? cameraGameSaveIndex : battleItemsGameSaveIndex;
+            const saveWithGame = desired[storageIndex] === 1;
+            const supported = camera ? workflow?.supportsCameraGameSave : workflow?.supportsBattleItemsGameSave;
             return <>
             {option.id === 'characters' || ['music', 'soundEffects', 'cries'].includes(option.id) ? (
               <div className="context-help-heading">
@@ -134,20 +137,22 @@ export function GameOptionsSection({ workflow, session, isEditing, isEditStartin
                 </ContextHelp>
               </div>
             ) : null}
-            {option.id === 'battleItems' ? <div className="game-option-storage">
+            {camera || option.id === 'battleItems' ? <div className="game-option-storage">
               <label className="game-option-hide">
-                <input type="checkbox" checked={saveWithGame} aria-describedby="battle-items-storage-help"
-                  disabled={!canEdit || isStaging || (!workflow?.supportsBattleItemsGameSave && !saveWithGame)}
+                <input type="checkbox" checked={saveWithGame} aria-describedby="game-option-storage-help"
+                  disabled={!canEdit || isStaging || (!supported && !saveWithGame)}
                   onChange={event => {
                     const next = [...desired];
-                    next[battleItemsGameSaveIndex] = event.target.checked ? 1 : 0;
+                    next[storageIndex] = event.target.checked ? 1 : 0;
                     setDraft(next);
                     setFailed(false);
                   }} />
                 {t('battleItems.saveWithGame')}
               </label>
-              <span id="battle-items-storage-help">{t(!workflow?.supportsBattleItemsGameSave ? 'battleItems.updateRequired'
-                : saveWithGame ? 'battleItems.gameSaveHelp' : 'battleItems.settingsFileHelp')}</span>
+              <span id="game-option-storage-help">{t(!supported
+                ? camera ? 'cameraControl.updateRequired' : 'battleItems.updateRequired'
+                : saveWithGame ? 'battleItems.gameSaveHelp'
+                : camera ? 'cameraControl.settingsFileHelp' : 'battleItems.settingsFileHelp')}</span>
             </div> : null}
             <div className="game-option-choices">
               {option.choices.map((choice, index) => {

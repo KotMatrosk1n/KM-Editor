@@ -35,9 +35,14 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
     public SharedGameplayMenuApplicationService() => sweep = new Timer(_ => { lock (sync) Prune(); },
         null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
 
+    private static bool PrepareConsoleSettings(CameraHookRequirementDto? hook, bool cameraControl, bool includeCameraSettings) =>
+        hook is null && (!cameraControl || includeCameraSettings);
+
     public async Task<InspectInGameSettingsPackageResponse> InspectAsync(InspectInGameSettingsPackageRequest request,
         CancellationToken token) => new((await LoadAsync(request.Scope, request.InstallationTarget,
-            request.InstallationRootPath, token, request.RequiredCameraHook is null, request.CameraControl, request.BattleItems).ConfigureAwait(false)).Snapshot);
+            request.InstallationRootPath, token,
+            PrepareConsoleSettings(request.RequiredCameraHook, request.CameraControl, request.IncludeCameraSettings),
+            request.CameraControl, request.BattleItems).ConfigureAwait(false)).Snapshot);
 
     public async Task<PreviewInGameSettingsPackageResponse> PreviewAsync(PreviewInGameSettingsPackageRequest request,
         CancellationToken token)
@@ -63,8 +68,9 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
     private async Task<(Loaded Loaded, Review Review)> PrepareReviewAsync(PreviewInGameSettingsPackageRequest request,
         CancellationToken token, ChangePlanOutputModeDto? outputMode = null)
     {
+        var includeSettings = PrepareConsoleSettings(request.RequiredCameraHook, request.CameraControl, request.IncludeCameraSettings);
         var loaded = await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, token,
-            request.RequiredCameraHook is null, request.CameraControl, request.BattleItems).ConfigureAwait(false);
+            includeSettings, request.CameraControl, request.BattleItems).ConfigureAwait(false);
         if (loaded.Snapshot.Revision != request.ExpectedRevision) throw new InGameSettingsPackageStateConflictException();
         if (loaded.IsScarletViolet && request.Operation == InGameSettingsPackageOperationDto.Install)
             loaded = await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, token,
@@ -78,7 +84,7 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
             var remaining = installedFeatures & ~SelectedFeature(request.CameraControl, request.BattleItems);
             if (remaining != 0) {
                 loaded = await LoadAsync(request.Scope, request.InstallationTarget, request.InstallationRootPath, token,
-                    request.RequiredCameraHook is null, request.CameraControl, request.BattleItems, remaining).ConfigureAwait(false);
+                    includeSettings, request.CameraControl, request.BattleItems, remaining).ConfigureAwait(false);
                 removeAll = false;
             }
         }
@@ -250,11 +256,11 @@ internal sealed partial class SharedGameplayMenuApplicationService : IDisposable
             sourceReceipt ??= recognized?.Receipt;
             loaded.Receipt = sourceReceipt;
             loaded.Installed = sourceReceipt?.Package;
-            // Battle Items works without settings. Keep the delivery choice of
+            // Both optional rows support game saves. Keep the delivery choice of
             // an existing installation when adding or removing this feature.
             if (loaded.Registrations.Contains("EXEFS/SUBSDK9")) loaded.IncludeConsoleSettings = sourceReceipt!.ConsoleSettings;
-            else if (battleItems && journal is not null) loaded.IncludeConsoleSettings = sourceReceipt?.ConsoleSettings == true
-                || loaded.Registrations.Contains(journal.Path.CanonicalKey);
+            else if ((battleItems || (cameraControl && !includeConsoleSettings)) && journal is not null)
+                loaded.IncludeConsoleSettings = sourceReceipt?.ConsoleSettings == true;
             if (journal is not null && loaded.Registrations.Contains(journal.Path.CanonicalKey)) loaded.IncludeConsoleSettings = true;
             var normalized = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
             if (sourceReceipt is not null)

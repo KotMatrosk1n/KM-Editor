@@ -2,6 +2,8 @@
 #pragma once
 
 extern "C" unsigned int km_swsh_installed_features();
+extern "C" bool km_swsh_camera_ready();
+extern "C" bool km_swsh_camera_enabled();
 extern "C" bool km_swsh_battle_items_ready();
 extern "C" bool km_swsh_battle_items_enabled();
 

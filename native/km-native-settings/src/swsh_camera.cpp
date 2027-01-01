@@ -10,7 +10,6 @@ bool km_swsh_camera_init_original(uintptr_t);
 void km_swsh_camera_update_original(uintptr_t);
 void km_swsh_camera_push_original(uintptr_t, uintptr_t);
 void km_swsh_camera_queue_original(uintptr_t, uintptr_t);
-extern volatile uint64_t km_swsh_effective_snapshot;
 __attribute__((visibility("hidden"))) uint8_t km_swsh_camera_scenery_active;
 void km_swsh_camera_terrain_distance();
 void km_swsh_camera_model_distance();
@@ -121,12 +120,7 @@ bool HasAction(uintptr_t camera) {
 }
 
 bool Requested() {
-    const auto snapshot = __atomic_load_n(&km_swsh_effective_snapshot, __ATOMIC_ACQUIRE);
-    km::SettingsValues values{};
-    uint64_t presence = 0;
-    return snapshot != 0 && km::UnpackSettingsSnapshot(snapshot, &values, &presence)
-        && (km_swsh_installed_features() & 1) != 0
-        && (presence & km::PresenceUnlockedCamera) != 0 && values.unlocked_camera;
+    return (km_swsh_installed_features() & 1) != 0 && km_swsh_camera_enabled();
 }
 
 void SelectExploration(uintptr_t manager, bool extended, bool entering_task) {

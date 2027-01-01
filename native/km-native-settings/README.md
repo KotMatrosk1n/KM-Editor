@@ -29,10 +29,9 @@ Buildings and unknown areas retain their native camera without clearing the save
 The runtime retains each area's native camera choice, yields to foreground tasks and
 event cameras, and restores the saved preference after those owners and return blends
 finish. Naturally adjustable areas retain their native behavior with either choice.
-Camera Control installs only Unlocked Camera; Gameplay Settings separately installs the
-three EXP options. Either feature can be removed while retaining the other. Camera only
-output leaves the game's EXP routines unchanged. The shared journal uses schema three; other profiles keep
-schema one. Upgrades preserve existing settings and initialize the camera choice to No.
+Camera Control installs only Unlocked Camera. Gameplay Settings separately installs the
+three EXP options. Either feature can be removed while retaining the other. Camera Control
+alone leaves the game's EXP routines unchanged.
 
 When the added outdoor camera is active, terrain residency, model visibility, instance
 visibility, instance density, and field character visibility use a finite distance floor based on native Wild Area
@@ -40,12 +39,16 @@ settings. No restores native distances. Native LOD selection, frustum culling, a
 cleanup remain intact, as do scripted character hiding and fades. Areas with native free
 camera controls keep their existing distances.
 
-**Hooks > Camera Hook** installs or removes the settings support in a selected emulator's
-SD folder. Camera Control and Gameplay Settings prepare shared RomFS and ExeFS files in
-Output Root, preserving compatible edits from other editors. Users copy those game files
-to their game installation. Emulator output omits duplicate configuration files; console
-preparation includes its settings journal for manual placement. Removing prepared output
-preserves other installed features and independent edits.
+Install or update Camera Control, then open **Game Options > Unlocked Camera** and enable
+**Save with the game**. Stage and apply the change, then copy `romfs` and `exefs` from
+Output Root. No Camera Hook or separate settings file is needed for this option. Players
+choose Yes or No in **X > Options** and save the game normally. Each save keeps its own choice.
+
+Existing projects keep file storage until the author enables **Save with the game**.
+In file mode, use **Hooks > Camera Hook** for an emulator or include `settings.bin` in
+console output for manual placement. Gameplay Settings still requires this file for its
+EXP options. Switching the camera to game storage leaves existing file choices intact
+and does not import them into a save.
 
 **Advanced Editors > Battle Items** lets Sword and Shield players allow or block ordinary
 items from the Bag during battle. Balls retain their original eligibility. Field use, opposing
@@ -55,10 +58,10 @@ Install or update Battle Items, then select **Battle Items** in **Game Options**
 **Save with the game**. Leave both choices on **Default** and both **Hide** boxes clear to let
 players choose in Options. The initial choice is No. Saving the game stores the choice in that
 save. Battle Items needs only `romfs` and `exefs` in this mode and ignores any previous choice
-in `settings.bin`. Camera Control and Gameplay Settings still use their shared settings file.
+in `settings.bin`. The camera and Battle Items storage choices are independent. Both can
+use the same save, including saves that already store a Battle Items choice.
 
-Existing projects keep their settings file behavior until the author enables **Save with the game**.
-With file storage the row requires a valid shared settings file. Without one the row stays hidden
+With file storage the Battle Items row requires a valid shared settings file. Without one the row stays hidden
 and the game blocks items. In either mode, setting **No** to **On** and checking **Hide** for
 **Yes** hides the row and blocks items even if the player previously saved Yes.
 
@@ -69,13 +72,14 @@ The runtime validates its executable dependencies before activation. Its registe
 prepares module memory and relocations. During this initialization, it resolves
 the required guest filesystem APIs, recognizes one exact supported executable profile, verifies
 every patch preimage, and installs that title's complete immutable hook set in one transaction.
-Executable code is never patched again during that process. If the KM-owned dual-slot settings
-journal is not readable yet, EXP and camera hooks retain retail-equivalent values, while Battle Items
-uses the game save when enabled or blocks items in settings file mode. Sword and Shield
-defer all journal access until camera construction or Options callbacks run on initialized game
-threads. Field updates retry unavailable storage at a bounded cadence without a background thread.
-Later menu changes commit and verify the journal,
-then publish one atomic data snapshot. A missing, corrupt, foreign, or mismatched executable dependency
+Executable code is never patched again during that process. Sword and Shield skip the settings
+journal entirely when all installed rows use the game save. The Options serializer preserves
+the game's vertical camera direction and leaves unrecognized data untouched. Otherwise, journal
+access waits for camera construction or Options callbacks on initialized game threads.
+While the journal is unavailable, file-backed camera and EXP options retain retail behavior
+and file-backed Battle Items blocks items. Game save choices remain available. Field updates
+retry unavailable storage at a bounded cadence without a background thread. Menu changes
+commit and verify any journal edits before publishing game save choices. A missing, corrupt, foreign, or mismatched executable dependency
 prevents activation and never produces a partial live-code transition.
 
 Journal access first mounts the SD card under a dedicated runtime mount name. A failed mount

@@ -19,7 +19,7 @@ namespace KM.SwSh.GameOptions;
 
 public sealed record SwShGameOptionsWorkflow(bool CanEdit, ProjectGame? DetectedGame,
     IReadOnlyList<int> Selections, string SourceLayer, IReadOnlyList<ValidationDiagnostic> Diagnostics,
-    int InstalledFeatures = 0, bool SupportsBattleItemsGameSave = false);
+    int InstalledFeatures = 0, bool SupportsBattleItemsGameSave = false, bool SupportsCameraGameSave = false);
 public sealed record SwShGameOptionsResult(SwShGameOptionsWorkflow Workflow, EditSession Session,
     IReadOnlyList<ValidationDiagnostic> Diagnostics);
 
@@ -44,9 +44,9 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
     {
         var diagnostics = new List<ValidationDiagnostic>();
         var state = Read(paths, diagnostics);
-        var features = ReadInstalledFeatures(paths, out var supportsGameSave);
+        var features = ReadInstalledFeatures(paths, out var supportsGameSave, out var supportsCameraSave);
         return new(state?.CanEdit == true, paths.SelectedGame, state?.Selections ?? [],
-            state?.Layer.ToString().ToLowerInvariant() ?? "missing", diagnostics, features, supportsGameSave);
+            state?.Layer.ToString().ToLowerInvariant() ?? "missing", diagnostics, features, supportsGameSave, supportsCameraSave);
     }
 
     public SwShGameOptionsResult Stage(ProjectPaths paths, IReadOnlyList<int>? selections, EditSession? session)
@@ -164,20 +164,24 @@ public sealed class SwShGameOptionsService(ProjectWorkspaceService? workspace = 
     private static void ValidateStorage(ProjectPaths paths, State? state, IReadOnlyList<int>? selections,
         List<ValidationDiagnostic> diagnostics)
     {
-        const int index = SwShGameOptionsPolicy.BattleItemsGameSave;
-        if (state is null || HasErrors(diagnostics) || selections?[index] != 1 || state.Selections[index] == 1) return;
-        ReadInstalledFeatures(paths, out var supported);
-        if (!supported) diagnostics.Add(Error(SelectionsCode, "Install or update Battle Items before enabling save storage."));
+        if (state is null || selections is null || HasErrors(diagnostics)) return;
+        bool Enabling(int index) => selections[index] == 1 && state.Selections[index] != 1;
+        var battle = Enabling(SwShGameOptionsPolicy.BattleItemsGameSave);
+        var camera = Enabling(SwShGameOptionsPolicy.CameraGameSave);
+        if (!battle && !camera) return;
+        ReadInstalledFeatures(paths, out var supportsBattle, out var supportsCamera);
+        if (camera && !supportsCamera) diagnostics.Add(Error(SelectionsCode, "Install or update Camera Control before enabling save storage."));
+        if (battle && !supportsBattle) diagnostics.Add(Error(SelectionsCode, "Install or update Battle Items before enabling save storage."));
     }
 
-    private static int ReadInstalledFeatures(ProjectPaths paths, out bool supportsGameSave)
+    private static int ReadInstalledFeatures(ProjectPaths paths, out bool supportsGameSave, out bool supportsCameraSave)
     {
-        supportsGameSave = false;
+        supportsGameSave = supportsCameraSave = false;
         try
         {
             var runtime = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, "exefs/subsdk9");
             return runtime is not null && File.Exists(runtime)
-                ? (int)SwShNativeMenuFeatureReader.Read(File.ReadAllBytes(runtime), out supportsGameSave) : 0;
+                ? (int)SwShNativeMenuFeatureReader.Read(File.ReadAllBytes(runtime), out supportsGameSave, out supportsCameraSave) : 0;
         }
         catch (Exception exception) when (IsSourceError(exception)) { return 0; }
     }

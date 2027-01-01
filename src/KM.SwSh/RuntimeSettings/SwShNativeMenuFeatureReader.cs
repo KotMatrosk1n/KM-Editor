@@ -8,7 +8,10 @@ public static class SwShNativeMenuFeatureReader
 {
     public static SwShNativeMenuFeatures Read(byte[] runtime) => Read(runtime, out _);
 
-    public static SwShNativeMenuFeatures Read(byte[] runtime, out bool supportsBattleItemsGameSave)
+    public static SwShNativeMenuFeatures Read(byte[] runtime, out bool supportsBattleItemsGameSave) =>
+        Read(runtime, out supportsBattleItemsGameSave, out _);
+
+    public static SwShNativeMenuFeatures Read(byte[] runtime, out bool supportsBattleItemsGameSave, out bool supportsCameraGameSave)
     {
         var nso = NsoFile.Parse(runtime);
         foreach (var segment in new[] { nso.Text, nso.Ro, nso.Data })
@@ -21,7 +24,10 @@ public static class SwShNativeMenuFeatureReader
             throw new InvalidDataException("The native menu feature configuration is missing or ambiguous.");
         var features = BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 16)..]);
         if (features is < 1 or > 7) throw new InvalidDataException("The native menu feature configuration is invalid.");
-        supportsBattleItemsGameSave = (features & 4) != 0 && data[(offset + 20)..].StartsWith("KBS1"u8);
+        var version = data[(offset + 20)..];
+        var cameraSave = version.StartsWith("KBS2"u8);
+        supportsBattleItemsGameSave = (features & 4) != 0 && (cameraSave || version.StartsWith("KBS1"u8));
+        supportsCameraGameSave = (features & 1) != 0 && cameraSave;
         return (SwShNativeMenuFeatures)features;
     }
 }
