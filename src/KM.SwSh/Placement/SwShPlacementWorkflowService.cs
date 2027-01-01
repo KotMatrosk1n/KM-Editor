@@ -647,7 +647,7 @@ public sealed class SwShPlacementWorkflowService
             var itemDisplayNames = SwShItemsWorkflowService.CreateItemDisplayNames(project, itemNames);
             var itemHashes = LoadItemHashes(project, diagnostics, out _);
             var itemIdsByHash = CreateItemIdsByHash(itemHashes);
-            var pack = SwShGfPackFile.Parse(File.ReadAllBytes(placementSource.AbsolutePath));
+            var pack = OpenPlacementPack(project.Paths, placementSource);
             var areaNames = LoadRequiredHashTable(pack, AreaNameHashTableMember);
             var zoneNames = LoadOptionalHashTable(pack, ZoneNameHashTableMember, diagnostics);
             var objectNames = LoadOptionalHashTable(pack, ObjectNameHashTableMember, diagnostics);
@@ -1338,7 +1338,7 @@ public sealed class SwShPlacementWorkflowService
 
         try
         {
-            var pack = SwShGfPackFile.Parse(File.ReadAllBytes(placementSource.AbsolutePath));
+            var pack = OpenPlacementPack(project.Paths, placementSource);
             var areaNames = LoadRequiredHashTable(pack, AreaNameHashTableMember);
             var zoneNames = LoadOptionalHashTable(pack, ZoneNameHashTableMember, diagnostics);
             var objectNames = LoadOptionalHashTable(pack, ObjectNameHashTableMember, diagnostics);
@@ -1428,6 +1428,17 @@ public sealed class SwShPlacementWorkflowService
                 expected: "Readable Sword/Shield placement.gfpak"));
             return CreateWorkflow(summary, Array.Empty<SwShPlacedObjectRecord>(), areaCount: 0, sourceFileCount: 1, itemDisplayNames, itemHashes, diagnostics);
         }
+    }
+
+    internal static SwShGfPackFile OpenPlacementPack(ProjectPaths paths, WorkflowFileSource source)
+    {
+        var bytes = File.ReadAllBytes(source.AbsolutePath);
+        var original = source.GraphEntry.LayeredFile is not null && source.GraphEntry.BaseFile is not null
+            ? CombineGraphPath(paths.BaseRomFsPath, PlacementDataPath["romfs/".Length..])
+            : null;
+        return original is null
+            ? SwShGfPackFile.Parse(bytes)
+            : SwShPlacementPack.Open(bytes, File.ReadAllBytes(original));
     }
 
     internal static WorkflowFileSource? ResolvePlacementDataSource(OpenedProject project)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using KM.Formats.SwSh;
+using KM.SwSh.Placement;
 using System.Buffers.Binary;
 using System.Globalization;
 
@@ -307,7 +308,7 @@ internal static class SwShRoyalCandyAcquisitionPatcher
         ArgumentNullException.ThrowIfNull(baseItemHashBytes);
 
         var itemHashes = ResolveItemHashes(baseItemHashBytes);
-        var targetPack = SwShGfPackFile.Parse(targetPackBytes);
+        var targetPack = SwShPlacementPack.Open(targetPackBytes, basePackBytes);
         var basePack = SwShGfPackFile.Parse(basePackBytes);
         var baseAreaMembers = ReadAreaMembers(basePack, "base");
         var targetAreaMembers = ReadAreaMembers(targetPack, "target")

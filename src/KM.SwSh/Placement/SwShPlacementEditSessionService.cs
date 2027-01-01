@@ -332,9 +332,16 @@ public sealed partial class SwShPlacementEditSessionService
             return new ChangePlan(session.Id, Array.Empty<PlannedFileWrite>(), diagnostics);
         }
 
+        var sources = new List<ProjectFileReference>
+        {
+            new(GetSourceLayer(dataSource.GraphEntry), dataSource.GraphEntry.RelativePath)
+        };
+        if (dataSource.GraphEntry.LayeredFile is not null && dataSource.GraphEntry.BaseFile is not null)
+            sources.Add(new ProjectFileReference(ProjectFileLayer.Base, dataSource.GraphEntry.RelativePath));
+
         var write = new PlannedFileWrite(
             dataSource.GraphEntry.RelativePath,
-            [new ProjectFileReference(GetSourceLayer(dataSource.GraphEntry), dataSource.GraphEntry.RelativePath)],
+            sources,
             File.Exists(targetPath),
             session.PendingEdits.Count == 1
                 ? $"Apply pending Placement edit: {session.PendingEdits[0].Summary}"
@@ -405,7 +412,7 @@ public sealed partial class SwShPlacementEditSessionService
 
         try
         {
-            var pack = SwShGfPackFile.Parse(File.ReadAllBytes(dataSource.AbsolutePath));
+            var pack = SwShPlacementWorkflowService.OpenPlacementPack(paths, dataSource);
             placementWorkflowService.EnsureCatalogObjectsForEditing(
                 project,
                 Array.Empty<string?>(),

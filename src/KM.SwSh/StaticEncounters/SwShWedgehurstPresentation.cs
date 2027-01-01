@@ -2,6 +2,7 @@
 using KM.Core.Diagnostics;
 using KM.Core.Projects;
 using KM.Formats.SwSh;
+using KM.SwSh.Placement;
 using KM.SwSh.Editing;
 using System.Text.RegularExpressions;
 
@@ -46,7 +47,7 @@ internal sealed class SwShWedgehurstPresentation(OpenedProject project)
             Files.Outputs[path] = assembler.Assemble();
         }
         const string placement = "romfs/bin/archive/field/resident/placement.gfpak";
-        var pack = SwShGfPackFile.Parse(Files.Read(placement));
+        var pack = SwShPlacementPack.Open(Files.Read(placement), Files.Read(placement, true));
         const string member = "a_t0201_s0101.bin";
         pack.SetFileByName(member, SwShPlacementSpeciesWriter.Write(pack.GetFileByName(member),
             0xF8630F0518188E0C, (uint)selected.Species, (uint)selected.Form));
