@@ -775,7 +775,7 @@ public static class ZaBridgeMapper
             validation.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
     }
 
-    private static WorkflowSummaryDto ToDto(ZaWorkflowSummary summary)
+    internal static WorkflowSummaryDto ToDto(ZaWorkflowSummary summary)
     {
         return new WorkflowSummaryDto(
             summary.Id,

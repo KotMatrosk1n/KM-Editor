@@ -71,8 +71,8 @@ export function SidebarCategories(props: AppSidebarProps) {
           {visibleSectionIds.map(sectionId => {
             const section = getWorkbenchCapabilityRegistration(sectionId);
             const Icon = section.icon;
-            const label = section.id === 'gameplaySettings' || section.id === 'modelViewer' || section.id === 'soundStudio'
-              ? t(getWorkbenchSectionLabelKey(section.id)) : translateLiteral(section.label);
+            const label = section.id === 'gameplaySettings' || section.id === 'modelViewer' || section.id === 'soundStudio' || section.id === 'summaryStats'
+              ? t(getWorkbenchSectionLabelKey(section.id, selectedGame)) : translateLiteral(section.label);
             return <button {...drag.bindings(group, sectionId)} aria-current={activeSection === sectionId ? 'page' : undefined}
               aria-describedby={locked ? undefined : 'category-drag-help'} aria-label={label}
               className={`nav-button nav-child-button${drag.className(sectionId)}`} disabled={navigationDisabled}

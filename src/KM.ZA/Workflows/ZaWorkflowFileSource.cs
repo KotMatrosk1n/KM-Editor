@@ -3289,7 +3289,12 @@ internal sealed class ZaWorkflowFileSource
                     "A Pokemon Legends Z-A deferred output batch cannot cross projects or output modes.");
             }
 
-            if ((allowHybridExeFsOutput && outputMutations.Count > 0)
+            // Guest modules use the same reviewed ExeFS paths in both Trinity modes.
+            // Keep main patches and isolated RomFS routes out of mixed batches.
+            var guestModulesOnly = outputMode is ZaOutputMode.TrinityModManager or ZaOutputMode.TrinityBypass
+                && outputMutations.All(mutation => mutation.RelativePath is
+                    SummaryStats.ZaSummaryStatsService.Slot or MysteryGifts.ZaGiftReceiver.Slot or ExeFs.ZaGuestMetadata.PathName);
+            if ((allowHybridExeFsOutput && outputMutations.Count > 0 && !guestModulesOnly)
                 || isolateTrinityModManagerRomFs)
             {
                 throw new InvalidOperationException(

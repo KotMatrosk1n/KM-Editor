@@ -26,6 +26,7 @@ using KM.ZA.FashionUnlock;
 using KM.ZA.GameModules;
 using KM.ZA.Gifts;
 using KM.ZA.MysteryGifts;
+using KM.ZA.SummaryStats;
 using KM.ZA.Items;
 using KM.ZA.ModMerger;
 using KM.ZA.Moves;
@@ -96,6 +97,7 @@ public sealed class ZaWorkflowService
     private readonly ZaMissionPokemonWorkflowService sideMission104WorkflowService;
     private readonly ZaMissionPokemonWorkflowService sideMission111WorkflowService;
     private readonly ZaMysteryGiftService mysteryGiftService;
+    private readonly ZaSummaryStatsService summaryStatsService;
     private readonly ZaTitleCardWorkflowService titleCardWorkflowService;
     private readonly ZaDumpImportWorkflowService dumpImportWorkflowService;
     private readonly ZaDumpImportExecutionService dumpImportExecutionService;
@@ -151,6 +153,7 @@ public sealed class ZaWorkflowService
         sideMission104WorkflowService = new ZaMissionPokemonWorkflowService(this.projectWorkspaceService, fileSource, ZaWorkflowIds.SideMission104);
         sideMission111WorkflowService = new ZaMissionPokemonWorkflowService(this.projectWorkspaceService, fileSource, ZaWorkflowIds.SideMission111);
         mysteryGiftService = new(this.projectWorkspaceService, fileSource);
+        summaryStatsService = new(this.projectWorkspaceService);
         titleCardWorkflowService = new ZaTitleCardWorkflowService(this.projectWorkspaceService, fileSource);
         dumpImportWorkflowService = new ZaDumpImportWorkflowService(itemsWorkflowService);
         modMergerWorkflowService = new ZaModMergerWorkflowService(this.projectWorkspaceService);
@@ -1332,6 +1335,7 @@ public sealed class ZaWorkflowService
             sideMission104WorkflowService.CreateSummary(project),
             sideMission111WorkflowService.CreateSummary(project),
             mysteryGiftService.CreateSummary(project),
+            summaryStatsService.CreateSummary(project),
             titleCardWorkflowService.CreateSummary(project),
             dumpImportWorkflowService.CreateSummary(project),
             modMergerWorkflowService.CreateSummary(project),
@@ -1522,6 +1526,11 @@ public sealed class ZaWorkflowService
 
     public ZaMysteryGiftEditResult StageMysteryGifts(ProjectPaths paths, EditSession? session, string revision, string library) =>
         mysteryGiftService.Stage(paths, session, revision, library);
+
+    public ZaSummaryStatsWorkflow LoadSummaryStats(ProjectPaths paths, EditSession? session) => summaryStatsService.Load(paths, session);
+
+    public ZaSummaryStatsResult StageSummaryStats(ProjectPaths paths, EditSession? session, string revision, bool enabled) =>
+        summaryStatsService.Stage(paths, session, revision, enabled);
 
     public ZaTitleCardWorkflow LoadTitleCard(ProjectPaths paths) =>
         titleCardWorkflowService.Load(paths);
@@ -2073,6 +2082,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.SideMission104 => sideMission104WorkflowService.Validate(paths, session),
             ZaEditSessionDomain.SideMission111 => sideMission111WorkflowService.Validate(paths, session),
             ZaEditSessionDomain.MysteryGift => mysteryGiftService.Validate(paths, session),
+            ZaEditSessionDomain.SummaryStats => summaryStatsService.Validate(paths, session),
             ZaEditSessionDomain.TitleCard => titleCardWorkflowService.Validate(paths, session),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedValidation(session),
             _ => pokemonEditSessionService.Validate(paths, session),
@@ -2083,7 +2093,8 @@ public sealed class ZaWorkflowService
         ProjectPaths paths,
         EditSession session,
         ZaEditSessionDomain domain,
-        ZaOutputMode outputMode)
+        ZaOutputMode outputMode,
+        EditSession? combined = null)
     {
         return domain switch
         {
@@ -2114,7 +2125,8 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.EndgameScenes => endgameScenesWorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.SideMission104 => sideMission104WorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.SideMission111 => sideMission111WorkflowService.CreateChangePlan(paths, session, outputMode),
-            ZaEditSessionDomain.MysteryGift => mysteryGiftService.CreateChangePlan(paths, session, outputMode),
+            ZaEditSessionDomain.MysteryGift => mysteryGiftService.CreateChangePlan(paths, session, outputMode, combined),
+            ZaEditSessionDomain.SummaryStats => summaryStatsService.CreateChangePlan(paths, session, outputMode, combined),
             ZaEditSessionDomain.TitleCard => titleCardWorkflowService.CreateChangePlan(paths, session, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedChangePlan(session),
             _ => pokemonEditSessionService.CreateChangePlan(paths, session, outputMode),
@@ -2126,7 +2138,8 @@ public sealed class ZaWorkflowService
         EditSession session,
         ChangePlan reviewedPlan,
         ZaEditSessionDomain domain,
-        ZaOutputMode outputMode)
+        ZaOutputMode outputMode,
+        EditSession? combined = null)
     {
         return domain switch
         {
@@ -2157,7 +2170,8 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.EndgameScenes => endgameScenesWorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.SideMission104 => sideMission104WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.SideMission111 => sideMission111WorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
-            ZaEditSessionDomain.MysteryGift => mysteryGiftService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
+            ZaEditSessionDomain.MysteryGift => mysteryGiftService.ApplyChangePlan(paths, session, reviewedPlan, outputMode, combined),
+            ZaEditSessionDomain.SummaryStats => summaryStatsService.ApplyChangePlan(paths, session, reviewedPlan, outputMode, combined),
             ZaEditSessionDomain.TitleCard => titleCardWorkflowService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
             ZaEditSessionDomain.Mixed => CreateUnsupportedMixedApplyResult(session),
             _ => pokemonEditSessionService.ApplyChangePlan(paths, session, reviewedPlan, outputMode),
@@ -2339,7 +2353,7 @@ public sealed class ZaWorkflowService
                 paths,
                 SliceSession(effectiveSession, domain),
                 domain,
-                outputMode);
+                outputMode, effectiveSession);
             domainPlans.Add(domain, domainPlan);
             diagnostics.AddRange(domainPlan.Diagnostics);
             writes.AddRange(domainPlan.Writes);
@@ -2447,7 +2461,7 @@ public sealed class ZaWorkflowService
                     paths,
                     domainSession,
                     domain,
-                    outputMode);
+                    outputMode, currentSnapshot.EffectiveSession);
                 if (domainPlan.Diagnostics.Any(diagnostic =>
                         diagnostic.Severity == DiagnosticSeverity.Error))
                 {
@@ -2461,7 +2475,7 @@ public sealed class ZaWorkflowService
                     domainSession,
                     domainPlan,
                     domain,
-                    outputMode);
+                    outputMode, currentSnapshot.EffectiveSession);
                 diagnostics.AddRange(result.Complete(domainPlan).Diagnostics);
                 writtenFiles.AddRange(result.WrittenFiles);
 
@@ -2553,6 +2567,7 @@ public sealed class ZaWorkflowService
             [ZaMissionPokemonWorkflowService.Side104] => ZaEditSessionDomain.SideMission104,
             [ZaMissionPokemonWorkflowService.Side111] => ZaEditSessionDomain.SideMission111,
             [ZaMysteryGiftService.Domain] => ZaEditSessionDomain.MysteryGift,
+            [ZaSummaryStatsService.Domain] => ZaEditSessionDomain.SummaryStats,
             [ZaTitleCardWorkflowService.Domain] => ZaEditSessionDomain.TitleCard,
             _ => ZaEditSessionDomain.Mixed,
         };
@@ -2612,6 +2627,7 @@ public sealed class ZaWorkflowService
             ZaMissionPokemonWorkflowService.Side104 => ZaEditSessionDomain.SideMission104,
             ZaMissionPokemonWorkflowService.Side111 => ZaEditSessionDomain.SideMission111,
             ZaMysteryGiftService.Domain => ZaEditSessionDomain.MysteryGift,
+            ZaSummaryStatsService.Domain => ZaEditSessionDomain.SummaryStats,
             ZaTitleCardWorkflowService.Domain => ZaEditSessionDomain.TitleCard,
             null or "" => ZaEditSessionDomain.None,
             _ => ZaEditSessionDomain.Mixed,
@@ -2641,6 +2657,7 @@ public sealed class ZaWorkflowService
             or ZaEditSessionDomain.SideMission104
             or ZaEditSessionDomain.SideMission111
             or ZaEditSessionDomain.MysteryGift
+            or ZaEditSessionDomain.SummaryStats
             or ZaEditSessionDomain.TitleCard
             or ZaEditSessionDomain.TradePokemon;
     }
@@ -2652,6 +2669,7 @@ public sealed class ZaWorkflowService
     {
         return domain is not ZaEditSessionDomain.None and not ZaEditSessionDomain.Mixed and not ZaEditSessionDomain.FashionUnlock
             && (domain != ZaEditSessionDomain.MysteryGift || outputMode == ZaOutputMode.Standalone)
+            && (domain != ZaEditSessionDomain.SummaryStats || outputMode == ZaOutputMode.Standalone)
             && (domain != ZaEditSessionDomain.TypeChart || outputMode == ZaOutputMode.Standalone)
             && (domain != ZaEditSessionDomain.Pokemon || reviewedPlan.Writes.All(write => !string.Equals(
                 write.TargetRelativePath,
@@ -2760,6 +2778,7 @@ public sealed class ZaWorkflowService
             ZaEditSessionDomain.SideMission104 => ZaMissionPokemonWorkflowService.Side104,
             ZaEditSessionDomain.SideMission111 => ZaMissionPokemonWorkflowService.Side111,
             ZaEditSessionDomain.MysteryGift => ZaMysteryGiftService.Domain,
+            ZaEditSessionDomain.SummaryStats => ZaSummaryStatsService.Domain,
             ZaEditSessionDomain.TitleCard => ZaTitleCardWorkflowService.Domain,
             _ => string.Empty,
         };
@@ -3222,6 +3241,7 @@ public sealed class ZaWorkflowService
         SideMission104,
         SideMission111,
         MysteryGift,
+        SummaryStats,
         TitleCard,
         Mixed,
     }
