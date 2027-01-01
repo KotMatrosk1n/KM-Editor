@@ -36,6 +36,7 @@ internal static class SwShIndependentExeFsHookDetector
             || KM.SwSh.YComm.SwShYCommMainPatcher.HasInstalledHook(mainBytes)
             || KM.SwSh.MoveRestoration.SwShMoveTablePatcher.HasInstalledHook(mainBytes)
             || KM.SwSh.Weatherman.SwShWeathermanMainPatcher.HasInstalledHook(mainBytes)
+            || KM.SwSh.PokemonFollowers.SwShPokemonFollowersMainPatcher.HasInstalledHook(mainBytes)
             || KM.SwSh.TrainerDynamax.SwShTrainerDynamaxMainPatcher.HasInstalledHook(mainBytes)
             || ivScreenKind is SwShIvScreenInstallKind.InstalledV1 or SwShIvScreenInstallKind.InstalledRawV1 or SwShIvScreenInstallKind.InstalledLegacyV1
             || fpsPatchKind is SwShFpsPatchMainKind.Installed or SwShFpsPatchMainKind.Partial

@@ -206,6 +206,14 @@ public static class SwShExecutableMergeSupport
             try { _ = KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Read(merged, game); }
             catch (InvalidDataException) { return false; }
         }
+        if (KM.SwSh.PokemonFollowers.SwShPokemonFollowersMainPatcher.Reservations()
+            .Where(region => !region.FeatureId.Contains(game == ProjectGame.Sword ? "-shield-" : "-sword-", StringComparison.Ordinal))
+            .Any(region => !beforeOptions.Text.DecompressedData.AsSpan(region.StartOffset!.Value, region.Length!.Value)
+                .SequenceEqual(afterOptions.Text.DecompressedData.AsSpan(region.StartOffset.Value, region.Length.Value))))
+        {
+            try { _ = KM.SwSh.PokemonFollowers.SwShPokemonFollowersMainPatcher.Read(merged, game); }
+            catch (InvalidDataException) { return false; }
+        }
         if (KM.SwSh.MoveRestoration.SwShMoveTablePatcher.Reservations().Any(region =>
             {
                 var before = region.Area == "main.ro" ? beforeOptions.Ro : beforeOptions.Text;

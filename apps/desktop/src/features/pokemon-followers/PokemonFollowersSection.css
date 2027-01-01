@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.party-follower-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.party-follower-option {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  padding: 14px;
+}
+
+.party-follower-option:has(input:enabled) {
+  cursor: pointer;
+}
+
+.party-follower-option:has(input:checked) {
+  background-color: rgb(var(--color-accent-rgb) / 18%);
+  border-color: rgb(var(--color-accent-bright-rgb) / 62%);
+}
+
+.party-follower-option > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.party-follower-option > span:last-child {
+  color: var(--color-text-soft);
+  line-height: 1.5;
+}

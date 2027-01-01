@@ -136,6 +136,7 @@ public static class SwShKnownExecutableCompositionVerifier
                 || !NormalizeObedience(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeYComm(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeWeatherman(retail, ref normalized, expectedGame, ref recognizedTransformation)
+                || !NormalizePokemonFollowers(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeGameOptions(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeLegacyGameplaySettings(retail, ref normalized, expectedGame, ref recognizedTransformation)
                 || !NormalizeIvScreen(retail, ref normalized, expectedGame, ref recognizedTransformation)
@@ -503,6 +504,15 @@ public static class SwShKnownExecutableCompositionVerifier
     {
         if (!KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Read(normalized, expectedGame).Enabled) return true;
         normalized = KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Apply(retail, normalized, expectedGame, false);
+        recognizedTransformation = true;
+        return true;
+    }
+
+    private static bool NormalizePokemonFollowers(byte[] retail, ref byte[] normalized,
+        ProjectGame expectedGame, ref bool recognizedTransformation)
+    {
+        if (!KM.SwSh.PokemonFollowers.SwShPokemonFollowersMainPatcher.Read(normalized, expectedGame).Enabled) return true;
+        normalized = KM.SwSh.PokemonFollowers.SwShPokemonFollowersMainPatcher.Apply(retail, normalized, expectedGame, false);
         recognizedTransformation = true;
         return true;
     }

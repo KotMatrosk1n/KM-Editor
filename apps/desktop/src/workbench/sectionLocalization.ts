@@ -87,6 +87,7 @@ export const workbenchSectionLocalization = {
   profanityFilter: { label: 'workbench.section.profanity-filter.label', description: 'workbench.section.profanity-filter.description' },
   marnieBoosts: { label: 'workbench.section.marnie-boosts.label', description: 'workbench.section.marnie-boosts.description' },
   dynamicGymLeaders: { label: 'workbench.section.dynamic-gym-leaders.label', description: 'workbench.section.dynamic-gym-leaders.description' },
+  pokemonFollowers: { label: 'workbench.section.pokemon-followers.label', description: 'workbench.section.pokemon-followers.description' },
   weatherman: { label: 'workbench.section.weatherman.label', description: 'workbench.section.weatherman.description' },
   moveRestoration: { label: 'workbench.section.moveRestoration.label', description: 'workbench.section.moveRestoration.description' },
   restoreMissingPokemon: { label: 'workbench.section.restore-missing-pokemon.label', description: 'workbench.section.restore-missing-pokemon.description' },

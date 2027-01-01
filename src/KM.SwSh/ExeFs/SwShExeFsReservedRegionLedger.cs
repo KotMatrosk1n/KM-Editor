@@ -57,6 +57,7 @@ internal static class SwShExeFsReservedRegionLedger
     public const string OwnerObedience = "Obedience";
     public const string OwnerYComm = "Disable Y Comm";
     public const string OwnerWeatherman = "Weatherman";
+    public const string OwnerPokemonFollowers = "PokemonFollowers";
     public const string OwnerTypeChart = "Type Chart";
 
     public const string ExeFsMainPath = SwShExeFsPatchWorkflowService.ExeFsMainPath;
@@ -82,6 +83,7 @@ internal static class SwShExeFsReservedRegionLedger
         .. KM.SwSh.Obedience.SwShObediencePatcher.CreateReservations(),
         .. KM.SwSh.YComm.SwShYCommMainPatcher.Reservations(),
         .. KM.SwSh.Weatherman.SwShWeathermanMainPatcher.Reservations(),
+        .. KM.SwSh.PokemonFollowers.SwShPokemonFollowersMainPatcher.Reservations(),
         .. KM.SwSh.MoveRestoration.SwShMoveTablePatcher.Reservations(),
         .. KM.SwSh.GameOptions.SwShGameOptionsPatcher.CreateReservations(),
         .. KM.SwSh.RuntimeSettings.SwShCameraControlProfile.CreateReservations(),
@@ -444,6 +446,7 @@ internal static class SwShExeFsReservedRegionLedger
                 || string.Equals(owner, OwnerObedience, StringComparison.Ordinal)
                 || string.Equals(owner, OwnerYComm, StringComparison.Ordinal)
                 || string.Equals(owner, OwnerWeatherman, StringComparison.Ordinal)
+                || string.Equals(owner, OwnerPokemonFollowers, StringComparison.Ordinal)
                 || string.Equals(owner, KM.SwSh.ShakingTrees.SwShTreeQuantityPatcher.Owner, StringComparison.Ordinal)
                 || string.Equals(owner, KM.SwSh.Restoration.SwShRestorationModelMemoryPatcher.Owner, StringComparison.Ordinal)
                 || string.Equals(owner, KM.SwSh.Restoration.SwShRestorationBattleHeapPatcher.Owner, StringComparison.Ordinal)
@@ -533,6 +536,7 @@ internal static class SwShExeFsReservedRegionLedger
                         && !string.Equals(region.Owner, OwnerObedience, StringComparison.Ordinal)
                         && !string.Equals(region.Owner, OwnerYComm, StringComparison.Ordinal)
                         && !string.Equals(region.Owner, OwnerWeatherman, StringComparison.Ordinal)
+                        && !string.Equals(region.Owner, OwnerPokemonFollowers, StringComparison.Ordinal)
                         && !string.Equals(region.Owner, KM.SwSh.ShakingTrees.SwShTreeQuantityPatcher.Owner, StringComparison.Ordinal)
                         && !string.Equals(region.Owner, KM.SwSh.Restoration.SwShRestorationModelMemoryPatcher.Owner, StringComparison.Ordinal)
                         && !string.Equals(region.Owner, KM.SwSh.Restoration.SwShRestorationBattleHeapPatcher.Owner, StringComparison.Ordinal))
