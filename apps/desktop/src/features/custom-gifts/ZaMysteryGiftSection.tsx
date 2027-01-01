@@ -283,7 +283,8 @@ export function ZaMysteryGiftSection({ data, workflow, session, isEditing, isEdi
                   }} />}
               </div>
               {imported && <p>{t('zaGifts.copy')}</p>}
-              <ZaGiftReward card={card} randomForm={variant.randomForm} choices={choices} disabled={!delivery || imported} onChange={changeCard} />
+              <ZaGiftReward key={variant.key} card={card} randomForm={variant.randomForm} choices={choices}
+                imported={imported} disabled={!delivery || imported} onChange={changeCard} />
             </>}
           </div>
         </EditorWorkspaceSection>

@@ -228,9 +228,8 @@ internal sealed class ZaMysteryGiftService(ProjectWorkspaceService workspace, Za
 
             failure = InvalidLibrary;
             // Keep story-only edits in RomFS. An unchanged library can explicitly upgrade delivery.
-            bool deliveryChanged = !ZaGiftReceiver.Write(library).AsSpan().SequenceEqual(ZaGiftReceiver.Write(previous));
             bool updateReceiver = source.Workflow.ReceiverUpdateAvailable && writes.Count + deletes.Count == 0;
-            if (updateReceiver || deliveryChanged)
+            if (updateReceiver || ZaGiftReceiver.DeliveryChanged(previous, library))
             {
                 string Kind() => ZaGiftCards.ChangedKind(previous, library);
                 if (source.Workflow.ReceiverIssue is { } issue)

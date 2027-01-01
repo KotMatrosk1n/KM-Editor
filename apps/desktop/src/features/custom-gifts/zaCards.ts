@@ -85,9 +85,13 @@ export function appendGift(library: ZaGiftLibrary, name: string, input: string, 
     claim = requested ?? available[0];
     if (!available.includes(claim)) throw Error();
     reservations[key] = claim;
-    // Fixed trainer IDs include the card ID in the high decimal digits.
-    if (view.getUint8(17) === 1 && view.getUint8(0x2a0) < 2)
-      view.setUint32(0x18, claim * 1000000 + view.getUint32(0x18, true) % 1000000, true);
+    if (view.getUint8(17) === 1) {
+      // Fixed trainer IDs include the card ID in the high decimal digits.
+      if (view.getUint8(0x2a0) < 2)
+        view.setUint32(0x18, claim * 1000000 + view.getUint32(0x18, true) % 1000000, true);
+      // A duplicate starts with the ribbons the player would actually receive.
+      if (known.has(id)) setGiftRibbons(view, []);
+    }
     view.setUint32(8, claim, true);
     view.setUint8(16, 1);
     view.setUint8(18, 0);
@@ -193,6 +197,14 @@ export function invalidReward(gift: ZaGift) {
   });
 }
 
+export function giftRibbons(card: DataView) {
+  return Array.from(new Uint8Array(card.buffer, 0x27a, 32)).filter(id => id !== 255);
+}
+
+export function setGiftRibbons(card: DataView, ids: number[]) {
+  new Uint8Array(card.buffer, 0x27a, 32).fill(255).set(ids);
+}
+
 export function readName(card: DataView, at: number) {
   let result = '';
   for (let i = 0; i < 12; i++) {
@@ -203,12 +215,30 @@ export function readName(card: DataView, at: number) {
   return result;
 }
 
-const languages = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11];
+// Card rows are indexed by the receiving game's language. The stored ID
+// describes the Pokemon's origin language and skips the unused ID 6.
+export const giftLanguages = [
+  { value: 1, label: '日本語' }, { value: 2, label: 'English' }, { value: 3, label: 'Français' },
+  { value: 4, label: 'Italiano' }, { value: 5, label: 'Deutsch' }, { value: 7, label: 'Español' },
+  { value: 8, label: '한국어' }, { value: 9, label: '简体中文' }, { value: 10, label: '繁體中文' },
+  { value: 11, label: 'Español (LATAM)' }
+];
+
+export function originLanguage(card: DataView, slot: number) {
+  return card.getUint8(0x15a + 28 * slot) || giftLanguages[slot].value;
+}
+
+export function setOriginLanguage(card: DataView, slot: number, language: number) {
+  const at = 0x140 + 28 * slot;
+  // Zero follows the player, but a named trainer requires an explicit language.
+  const implicit = language === giftLanguages[slot].value && !card.getUint16(at, true);
+  card.setUint8(at + 26, implicit ? 0 : language);
+}
 
 function setTrainerLanguage(card: DataView, slot: number) {
   const at = 0x140 + slot * 28;
   if (!card.getUint16(at, true) || card.getUint8(at + 26)) return false;
-  card.setUint8(at + 26, languages[slot]);
+  card.setUint8(at + 26, giftLanguages[slot].value);
   return true;
 }
 
@@ -221,7 +251,7 @@ export function repairGiftNames(library: ZaGiftLibrary) {
       const card = decodeCard(variant.card);
       if (card.getUint8(17) !== 1) return variant;
       let repaired = false;
-      for (let i = 0; i < languages.length; ++i) if (setTrainerLanguage(card, i)) repaired = true;
+      for (let i = 0; i < giftLanguages.length; ++i) if (setTrainerLanguage(card, i)) repaired = true;
       if (!repaired) return variant;
       changed = true;
       return { ...variant, card: encodeCard(card) };
@@ -234,7 +264,7 @@ export function repairGiftNames(library: ZaGiftLibrary) {
 export function writeName(card: DataView, at: number, text: string) {
   for (let i = 0; i <= 12; i++) card.setUint16(at + i * 2, i < 12 ? text.charCodeAt(i) || 0 : 0, true);
   if (at >= 0x140) {
-    if (text) setTrainerLanguage(card, (at - 0x140) / 28);
-    else card.setUint8(at + 26, 0);
+    const slot = (at - 0x140) / 28;
+    setOriginLanguage(card, slot, originLanguage(card, slot));
   }
 }

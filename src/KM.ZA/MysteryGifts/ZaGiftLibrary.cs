@@ -114,11 +114,21 @@ internal static class ZaGiftCards
         };
     }
 
-    internal static byte[] Resolve(ZaLocalGift gift, bool repairNames)
+    // Official cards list ribbons that Z-A never grants. Only the delivery copy
+    // is filtered. The library and the original .wa9 must remain lossless.
+    private const int RibbonOffset = 0x27A;
+    private const int RibbonCount = 32;
+    internal static bool HasOfficialRibbons(ReadOnlySpan<byte> card) =>
+        card[17] == 1 && KnownImports.Contains(ReadInt32LittleEndian(card[8..])) &&
+        card.Slice(RibbonOffset, RibbonCount).ContainsAnyExcept(byte.MaxValue);
+
+    internal static byte[] Resolve(ZaLocalGift gift, bool repairNames, bool omitOfficialRibbons)
     {
         var bytes = gift.Variants[gift.Selected].Card.ToArray();
         if (repairNames) RepairLanguages(bytes);
         WriteInt32LittleEndian(bytes.AsSpan(8), gift.Claim);
+        if (omitOfficialRibbons && HasOfficialRibbons(bytes))
+            bytes.AsSpan(RibbonOffset, RibbonCount).Fill(byte.MaxValue);
         bytes[16] = 1;
         bytes[18] = bytes[19] = bytes[20] = 0;
         Sign(bytes);

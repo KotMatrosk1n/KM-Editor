@@ -52,9 +52,14 @@ internal static class ZaGiftReceiver
         return hash;
     }
 
-    public static byte[]? Write(ZaGiftLibrary library) => Write(library, Template.Value, Offset, legacy: false, repairNames: true);
+    public static byte[]? Write(ZaGiftLibrary library) =>
+        Write(library, Template.Value, Offset, legacy: false, repairNames: true, omitOfficialRibbons: true);
 
-    private static byte[]? Write(ZaGiftLibrary library, NsoFile template, int offset, bool legacy, bool repairNames)
+    // Compare the inputs to delivery without building two extra receiver modules.
+    internal static bool DeliveryChanged(ZaGiftLibrary before, ZaGiftLibrary after) =>
+        !DeliveryJson(before).AsSpan().SequenceEqual(DeliveryJson(after));
+
+    private static byte[] DeliveryJson(ZaGiftLibrary library)
     {
         // Event access is encoded by RomFS alone, even for a project without ExeFS.
         var project = library with
@@ -66,7 +71,13 @@ internal static class ZaGiftReceiver
                 : library.Reservations,
             ReleaseIds = null,
         };
-        var json = JsonSerializer.SerializeToUtf8Bytes(project, ZaGiftCards.Json);
+        return JsonSerializer.SerializeToUtf8Bytes(project, ZaGiftCards.Json);
+    }
+
+    private static byte[]? Write(ZaGiftLibrary library, NsoFile template, int offset, bool legacy, bool repairNames,
+        bool omitOfficialRibbons)
+    {
+        var json = DeliveryJson(library);
         if (json.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(ZaGiftCards.Empty(), ZaGiftCards.Json))) return null;
         using var compressed = new MemoryStream();
         using (var zip = new BrotliStream(compressed, CompressionLevel.Fastest, true)) zip.Write(json);
@@ -93,7 +104,7 @@ internal static class ZaGiftReceiver
                 if (enabled[i].AfterMission is { } mission)
                     BinaryPrimitives.WriteUInt64LittleEndian(entry[24..], ZaGiftProgress.Missions[mission].Work);
             }
-            ZaGiftCards.Resolve(enabled[i], repairNames).CopyTo(entry[(size - 712)..]);
+            ZaGiftCards.Resolve(enabled[i], repairNames, omitOfficialRibbons).CopyTo(entry[^ZaGiftCards.Size..]);
         }
         compressed.ToArray().CopyTo(payload[start..]);
         BinaryPrimitives.WriteUInt64LittleEndian(payload[16..], Digest(payload));
@@ -140,8 +151,21 @@ internal static class ZaGiftReceiver
                 throw Occupied();
             template = NsoFile.Parse(original[..size]);
         }
-        if (!bytes.AsSpan().SequenceEqual(Write(library, template, offset, legacy, repairNames: !legacy && !previous))) throw Occupied();
-        updateAvailable = (legacy || previous) && library.Gifts.Any(g => g.Enabled && g.Variants[g.Selected].Card[17] == 1);
+        // The first release with custom ribbons used the same module as today.
+        // Identify its delivery format from the active cards, then require an
+        // exact reconstruction of the entire module, including the library.
+        bool oldTemplate = legacy || previous;
+        bool oldRibbons = false;
+        for (int i = 0; !oldTemplate && i < count; ++i)
+        {
+            var entry = payload.Slice(32 + i * EntrySize, EntrySize);
+            if (!ZaGiftCards.HasOfficialRibbons(entry[^ZaGiftCards.Size..])) continue;
+            oldRibbons = true;
+            break;
+        }
+        if (!bytes.AsSpan().SequenceEqual(Write(library, template, offset, legacy, repairNames: !oldTemplate,
+                omitOfficialRibbons: !oldTemplate && !oldRibbons))) throw Occupied();
+        updateAvailable = oldRibbons || (oldTemplate && library.Gifts.Any(g => g.Enabled && g.Variants[g.Selected].Card[17] == 1));
         return library;
     }
 
