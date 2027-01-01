@@ -3208,6 +3208,8 @@
     "moves.playerDamage.localCondition.identity.dragonite": "Dracolosse",
     "moves.hitbox.normal": "Inclure les capacités normales (expérimental)",
     "moves.hitbox.normalHelp": "Affiche aussi les capacités normales avec données de combat et de durée. Le boss peut jouer l’animation sans toucher sa cible. Tous les contrôleurs liés sont concernés.",
+    "moves.hitbox.plus": "Inclure les capacités Plus (expérimental)",
+    "moves.hitbox.plusHelp": "Affiche les capacités Plus disposant de données de combat et de durée. Vérifiez leurs effets en combat. Les modifications concernent tous les contrôleurs liés.",
     "moves.hitbox.heading": "Zone de frappe · Projectile {id}",
     "moves.hitbox.help": "Concerne tous les utilisateurs de ce projectile. L’IA décide séparément quand attaquer. Les effets visuels peuvent garder leur taille initiale.",
     "moves.hitbox.frames": "Images de lancement {frames}",

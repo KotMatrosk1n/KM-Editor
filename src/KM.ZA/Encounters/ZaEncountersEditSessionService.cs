@@ -501,7 +501,8 @@ internal sealed class ZaEncountersEditSessionService
         }
 
         foreach (var bossAction in bossActions.Where(action =>
-                     action.MoveId != action.VanillaMoveId || (action.Variant == 2 && action.RuntimeMoveId is >= 0 and < 1000)))
+                     action.MoveId != action.VanillaMoveId
+                     || ZaScriptedBossActionCatalog.GetBossMoveOverride(action.Variant, action.RuntimeMoveId) is not null))
         {
             var effectiveTable = effectiveWorkflow.Tables.FirstOrDefault(candidate =>
                 string.Equals(candidate.TableId, targetTable.TableId, StringComparison.Ordinal));
@@ -2366,9 +2367,13 @@ internal sealed class ZaEncountersEditSessionService
             1 => affectedProfiles[0],
             _ => string.Join(", ", affectedProfiles),
         };
-        var variantNote = option.Variant == variant ? "" : " Experimental normal move.";
+        var variantNote = option.Variant == variant
+            ? ""
+            : option.Variant == 1 ? " Experimental Plus move." : " Experimental normal move.";
+        var currentName = ZaScriptedBossActionCatalog.FormatMoveName(action.Name, action.RuntimeMoveId);
+        var nextName = ZaScriptedBossActionCatalog.FormatMoveName(option.Name, option.RuntimeMoveId);
         var summary = $"Set scripted boss selector action {selectorActionId.ToString(CultureInfo.InvariantCulture)} "
-            + $"from {action.Name} to {option.Name}. Affected profiles: {impact}.{variantNote}";
+            + $"from {currentName} to {nextName}. Affected profiles: {impact}.{variantNote}";
         var affectedScopeLabels = action.AffectedScopes
             .Select(scope => scope.Label)
             .Distinct(StringComparer.Ordinal)

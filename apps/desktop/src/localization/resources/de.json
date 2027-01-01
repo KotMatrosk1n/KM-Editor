@@ -3208,6 +3208,8 @@
     "moves.playerDamage.localCondition.identity.dragonite": "Dragoran",
     "moves.hitbox.normal": "Normale Attacken einbeziehen (experimentell)",
     "moves.hitbox.normalHelp": "Zeigt auch normale Attacken mit Kampf- und Zeitdaten. Die Animation kann ohne Treffer ablaufen. Änderungen gelten für alle verknüpften Steuerungen.",
+    "moves.hitbox.plus": "Plus-Attacken einbeziehen (experimentell)",
+    "moves.hitbox.plusHelp": "Zeigt Plus-Attacken mit Kampf- und Timingdaten an. Prüfe die Wirkung im Kampf. Änderungen gelten für alle verknüpften Controller.",
     "moves.hitbox.heading": "Trefferbereich · Projektil {id}",
     "moves.hitbox.help": "Gilt für alle Nutzer des Projektils. Die KI entscheidet getrennt über den Angriff. Effekte können ihre ursprüngliche Größe behalten.",
     "moves.hitbox.frames": "Startframes {frames}",

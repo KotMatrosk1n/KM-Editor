@@ -3208,6 +3208,8 @@
     "moves.playerDamage.localCondition.identity.dragonite": "Dragonite",
     "moves.hitbox.normal": "Incluir movimientos normales (experimental)",
     "moves.hitbox.normalHelp": "Muestra también movimientos normales con datos de combate y tiempo. El jefe puede ejecutar la animación sin acertar. Afecta a todos los controladores vinculados.",
+    "moves.hitbox.plus": "Incluir movimientos Plus (experimental)",
+    "moves.hitbox.plusHelp": "Muestra movimientos Plus con datos de combate y tiempo. Comprueba el efecto en combate. Los cambios afectan a todos los controladores vinculados.",
     "moves.hitbox.heading": "Zona de impacto · Proyectil {id}",
     "moves.hitbox.help": "Afecta a todos los usuarios del proyectil. La IA decide cuándo atacar por separado. Los efectos visuales pueden conservar su tamaño.",
     "moves.hitbox.frames": "Fotogramas de lanzamiento {frames}",
