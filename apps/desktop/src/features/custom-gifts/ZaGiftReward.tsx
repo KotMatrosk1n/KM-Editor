@@ -6,12 +6,14 @@ import { useMemo, useState } from 'react';
 import type { ZaGiftWorkflow } from '../../bridge/zaGiftContracts';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { useLocalization } from '../../localization';
-import { encodeCard, readName, writeName } from './zaCards';
+import {
+  encodeCard, giftLanguages, giftRibbons, originLanguage, readName, setGiftRibbons, setOriginLanguage, writeName
+} from './zaCards';
 
 type Labels = Record<string, string>;
 type Choices = ZaGiftWorkflow['choices'];
 
-const languages = ['日本語', 'English', 'Français', 'Italiano', 'Deutsch', 'Español', '한국어', '简体中文', '繁體中文', 'Español (LATAM)'];
+const nameSlots = giftLanguages.map(({ label }, value) => ({ value, label }));
 const rows = [0, 1, 2, 3, 4, 5];
 const options = (labels: Labels) => Object.entries(labels).map(([value, label]) => ({ value, label: label + ' (' + value + ')' }));
 
@@ -34,12 +36,14 @@ export function rewardSummary(card: DataView, choices: Choices) {
   }
 }
 
-export function ZaGiftReward({ card, choices, disabled, onChange, randomForm = false }: {
-  card: DataView; choices: Choices; disabled: boolean; randomForm?: boolean; onChange: (card: string, randomForm?: boolean) => void;
+export function ZaGiftReward({ card, choices, disabled, imported, onChange, randomForm = false }: {
+  card: DataView; choices: Choices; disabled: boolean; imported: boolean; randomForm?: boolean;
+  onChange: (card: string, randomForm?: boolean) => void;
 }) {
   const { t, translateLiteral: tr } = useLocalization();
   const kind = card.getUint8(17);
   const [slot, setSlot] = useState(1);
+  const [editingMap, setEditingMap] = useState(false);
   const fixedOwner = card.getUint8(0x2a0) < 2;
   const ownerAt = 0x140 + slot * 28;
   const nicknameAt = 0x28 + slot * 28;
@@ -102,9 +106,13 @@ export function ZaGiftReward({ card, choices, disabled, onChange, randomForm = f
   </div>;
   if (kind !== 1) return null;
   const species = word(0x270);
-  const ribbons = Array.from(new Uint8Array(card.buffer, 0x27a, 32)).filter(n => n !== 255);
+  const origins = giftLanguages.map((_, i) => originLanguage(card, i));
+  const origin = editingMap && !disabled ? 'custom'
+    : origins.every((id, i) => id === giftLanguages[i].value) ? 'player'
+    : origins.every(id => id === origins[0]) ? origins[0] : 'custom';
+  const ribbons = giftRibbons(card);
   function setRibbons(ids: number[]) {
-    update(next => new Uint8Array(next.buffer, 0x27a, 32).fill(255).set(ids));
+    update(next => setGiftRibbons(next, ids));
   }
   const marker = rows.map(i => card.getUint8(0x29a + i)).find(v => v >= 252 && v <= 254);
   const randomSize = word(0x2ac) === 256;
@@ -137,26 +145,47 @@ export function ZaGiftReward({ card, choices, disabled, onChange, randomForm = f
     <div className="za-gift-grid">
       {picker(t('zaGifts.location'), 'locations', 0x25a, true)}
       {number(tr('Met level'), 0x279, 1, 100)}
+      <CatalogOptionInput site="za-gift-origin" label={t('zaGifts.originLanguage')} showLabel
+        disabled={disabled} value={origin}
+        options={[{ value: 'player', label: t('zaGifts.matchPlayer') }, { value: 'custom', label: t('zaGifts.perLanguage') },
+          ...giftLanguages.map(language => ({ ...language, groupLabel: tr('Fixed') }))]}
+        onChange={value => {
+          setEditingMap(value === 'custom');
+          if (value !== 'custom') update(next => giftLanguages.forEach((language, i) =>
+            setOriginLanguage(next, i, value === 'player' ? language.value : +value)));
+        }} />
     </div>
+    {origin === 'custom' && <div className="za-gift-grid za-gift-origins">
+      <p>{t('zaGifts.originHelp')}</p>
+      {giftLanguages.map(({ label, value }, i) => <CatalogOptionInput key={value} site="za-gift-origin-row"
+        label={label} showLabel value={origins[i]} options={giftLanguages} disabled={disabled}
+        onChange={id => {
+          setEditingMap(true);
+          update(next => setOriginLanguage(next, i, +id));
+        }} />)}
+    </div>}
     <div className="za-gift-grid">{[0, 1, 2, 3].map(i => <div key={i}>{picker(tr('Move') + ' ' + (i + 1), 'moves', 0x260 + i * 2)}</div>)}</div>
-    <details className="za-gift-ribbons"><summary>{t('zaGifts.ribbons')} ({ribbons.length}/32)</summary>
-      <CatalogOptionInput site="za-gift-ribbon" key={ribbons.join(',')} label={t('zaGifts.addRibbon')} showLabel
-        value="" disabled={disabled || ribbons.length >= 32}
-        options={labels.ribbons.filter(x => !ribbons.includes(+x.value))}
-        onChange={value => { if (value && !ribbons.includes(+value)) setRibbons([...ribbons, +value]); }} />
-      <div className="za-gift-tags">
-        {ribbons.map((id, i) => <button key={i} type="button" className="secondary-button compact-button"
-          aria-label={t('zaGifts.removeRibbon', { name: choices.ribbons[id] ?? String(id) })} disabled={disabled}
-          onClick={() => setRibbons(ribbons.filter((_, index) => i !== index))}>
-          {choices.ribbons[id] ?? '#' + id}<X size={15} aria-hidden />
-        </button>)}
-      </div>
+    <details className="za-gift-ribbons"><summary>{t('zaGifts.ribbons')} ({imported ? 0 : ribbons.length}/32)</summary>
+      {imported && ribbons.length > 0 ? <p>{t('zaGifts.ignoredRibbons', {
+        ribbons: ribbons.map(id => choices.ribbons[id] ?? '#' + id).join(', ')
+      })}</p> : <>
+        <CatalogOptionInput site="za-gift-ribbon" key={ribbons.join(',')} label={t('zaGifts.addRibbon')} showLabel
+          value="" disabled={disabled || ribbons.length >= 32}
+          options={labels.ribbons.filter(x => !ribbons.includes(+x.value))}
+          onChange={value => { if (value && !ribbons.includes(+value)) setRibbons([...ribbons, +value]); }} />
+        <div className="za-gift-tags">
+          {ribbons.map((id, i) => <button key={i} type="button" className="secondary-button compact-button"
+            aria-label={t('zaGifts.removeRibbon', { name: choices.ribbons[id] ?? String(id) })} disabled={disabled}
+            onClick={() => setRibbons(ribbons.filter((_, index) => i !== index))}>
+            {choices.ribbons[id] ?? '#' + id}<X size={15} aria-hidden />
+          </button>)}
+        </div>
+      </>}
     </details>
     <details><summary>{t('zaGifts.names')}</summary>
       <div className="za-gift-grid">
-        <CatalogOptionInput site="za-gift-language" label={tr('Language')} showLabel
-          value={slot}
-          options={languages.map((label, value) => ({ value, label }))}
+        <CatalogOptionInput site="za-gift-language" label={t('zaGifts.namesFor')} showLabel
+          value={slot} options={nameSlots}
           onChange={choiceValue => setSlot(+choiceValue)} />
         <label>{tr('Nickname')}<input maxLength={12} disabled={disabled} value={readName(card, nicknameAt)}
           onChange={e => update(next => writeName(next, nicknameAt, e.target.value))} /></label>
@@ -170,10 +199,7 @@ export function ZaGiftReward({ card, choices, disabled, onChange, randomForm = f
             if (gender < 2 && !fixedOwner) next.setUint32(0x18, next.getUint32(8, true) * 1000000, true);
             if (gender >= 2) {
               next.setUint32(0x18, 0, true);
-              for (let i = 0; i < 10; ++i) {
-                writeName(next, 0x140 + 28 * i, '');
-                next.setUint8(0x15a + 28 * i, 0);
-              }
+              for (let i = 0; i < giftLanguages.length; ++i) writeName(next, 0x140 + 28 * i, '');
             }
           })} />
         {fixedOwner && <>
@@ -183,7 +209,7 @@ export function ZaGiftReward({ card, choices, disabled, onChange, randomForm = f
         </>}
         <button type="button" className="secondary-button compact-button" disabled={disabled}
           onClick={() => update(next => {
-            for (let i = 0; i < 10; i++) {
+            for (let i = 0; i < giftLanguages.length; i++) {
               writeName(next, 0x28 + 28 * i, readName(card, nicknameAt));
               if (fixedOwner) writeName(next, 0x140 + 28 * i, readName(card, ownerAt));
             }

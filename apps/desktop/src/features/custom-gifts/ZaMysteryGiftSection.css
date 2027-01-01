@@ -22,6 +22,8 @@
 .za-gift-grid label, .za-gift-grid .catalog-field, .za-gift-field { display: grid; gap: 5px; }
 .za-gift-grid input:not([type="checkbox"]) { min-width: 0; width: 100%; }
 .za-gift-grid .za-gift-switch { display: flex; align-items: center; gap: 8px; }
+.za-gift-origins { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.za-gift-origins > p { grid-column: 1 / -1; font-size: .875rem; }
 .za-gift-reward-row > .za-gift-field { flex: 1 1 9rem; }
 .za-gift-reward-row > label { flex: 0 1 6rem; }
 .za-gift-body details {
