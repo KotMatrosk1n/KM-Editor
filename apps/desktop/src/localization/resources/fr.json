@@ -5216,6 +5216,7 @@
     "weatherman.resetDuration": "Rétablir 1 heure",
     "weatherman.durationInvalid": "Saisissez des heures (0 à 24) et des minutes (0 à 59) entières pour une durée de 1 minute à 24 heures.",
     "weatherman.expiry": "Chaque changement de météo relance le minuteur. Fermer le jeu met fin à l’effet.",
+    "weatherman.update": "Préparez et appliquez les paramètres actuels pour mettre à jour Monsieur Météo. Les changements de météo ne s’appliqueront que dans les Terres Sauvages.",
     "weatherman.scope": "Neuf conditions météo sont disponibles. Les prévisions habituelles reprennent à la fin du délai.",
     "weatherman.failed": "Impossible de préparer le réglage météo. Consultez les diagnostics et réessayez.",
     "weatherman.staged": "Réglage météo préparé",

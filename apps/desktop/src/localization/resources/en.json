@@ -5216,6 +5216,7 @@
     "weatherman.resetDuration": "Reset to 1 hour",
     "weatherman.durationInvalid": "Use whole hours (0 to 24) and minutes (0 to 59). The total must be between 1 minute and 24 hours.",
     "weatherman.expiry": "Each change restarts the timer. Closing the game ends it.",
+    "weatherman.update": "Stage and apply your current settings to update Weatherman. Weather changes will only affect the Wild Area.",
     "weatherman.scope": "The player can choose from nine weather conditions. The usual forecast returns when the timer expires.",
     "weatherman.failed": "Could not stage the Weatherman setting. Check Diagnostics and try again.",
     "weatherman.staged": "Weatherman setting staged",

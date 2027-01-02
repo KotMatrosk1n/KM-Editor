@@ -6081,7 +6081,7 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private static WeathermanWorkflowDto ToDto(SwShWeathermanWorkflow workflow) => new(
         workflow.CanEdit, workflow.DetectedGame is null ? null : ProjectBridgeMapper.ToDto(workflow.DetectedGame.Value),
-        workflow.Location, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.Price, workflow.DurationMinutes);
+        workflow.Location, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.Price, workflow.DurationMinutes, workflow.NeedsUpdate);
 
     private string DispatchLoadPokemonFollowers(string requestJson)
     {

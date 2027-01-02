@@ -5216,6 +5216,7 @@
     "weatherman.resetDuration": "Auf 1 Stunde zurücksetzen",
     "weatherman.durationInvalid": "Gib ganze Stunden (0 bis 24) und Minuten (0 bis 59) ein. Die Dauer muss zwischen 1 Minute und 24 Stunden liegen.",
     "weatherman.expiry": "Jede Wetteränderung startet den Timer neu. Beim Beenden des Spiels endet die Wirkung vorzeitig.",
+    "weatherman.update": "Merke die aktuellen Einstellungen vor und wende sie an, um den Wetterexperten zu aktualisieren. Wetteränderungen gelten dann nur in der Naturzone.",
     "weatherman.scope": "Neun Wetterlagen stehen zur Wahl. Nach Ablauf der Zeit gilt wieder die normale Vorhersage.",
     "weatherman.failed": "Die Wettereinstellung konnte nicht vorgemerkt werden. Prüfe die Diagnose und versuche es erneut.",
     "weatherman.staged": "Wettereinstellung vorgemerkt",

@@ -15,7 +15,7 @@ namespace KM.SwSh.Weatherman;
 
 public sealed record SwShWeathermanWorkflow(bool CanEdit, ProjectGame? DetectedGame, string? Location,
     IReadOnlyList<ValidationDiagnostic> Diagnostics, int Price = SwShWeathermanScript.DefaultPrice,
-    int DurationMinutes = SwShWeathermanMainPatcher.DefaultMinutes);
+    int DurationMinutes = SwShWeathermanMainPatcher.DefaultMinutes, bool NeedsUpdate = false);
 public sealed record SwShWeathermanResult(SwShWeathermanWorkflow Workflow, EditSession Session,
     IReadOnlyList<ValidationDiagnostic> Diagnostics);
 
@@ -72,7 +72,7 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
             var targetPrice = price ?? state.Workflow.Price;
             var targetMinutes = duration ?? state.Workflow.DurationMinutes;
             if (state.Workflow.Location != location || (location != "off" &&
-                (state.Workflow.Price != targetPrice || state.Workflow.DurationMinutes != targetMinutes)))
+                (state.Workflow.NeedsUpdate || state.Workflow.Price != targetPrice || state.Workflow.DurationMinutes != targetMinutes)))
                 retained = retained.Append(CreateEdit(location, targetPrice, targetMinutes));
             current = current with { PendingEdits = retained.ToArray() };
         }
@@ -201,9 +201,9 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
                 return new(new(false, paths.SelectedGame, null, [Error(SourceCode, "Check the configured Sword or Shield sources.")]), [], []);
             var main = FileAt(SwShWeathermanMainPatcher.RelativePath);
             var game = paths.SelectedGame!.Value;
-            var (_, installed, installedMinutes) = SwShWeathermanMainPatcher.Read(main.Source, game);
+            var (_, installed, installedMinutes, needsUpdate) = SwShWeathermanMainPatcher.Read(main.Source, game);
             var enable = requested is null ? installed : requested != "off";
-            var patched = SwShWeathermanMainPatcher.Apply(main.Vanilla, main.Source, game, enable, duration ?? installedMinutes);
+            var patched = SwShWeathermanMainPatcher.Apply(main.Vanilla, main.Source, game, enable, duration ?? installedMinutes, upgrade: requested is not null);
             // Only produce the requested image. Reading settings or changing the fee
             // should not recompress the executable to simulate an uninstall.
             changes.Add(installed
@@ -239,7 +239,7 @@ public sealed class SwShWeathermanService(ProjectWorkspaceService? workspace = n
                 ? placement : changes.All(change => !change.Installed) ? "off" : null;
             var canEdit = project.Health.CanOpenEditableWorkflows && changes.All(change => change.File.Target is not null);
             return new(new(canEdit, paths.SelectedGame, location, [], installedPrice ?? SwShWeathermanScript.DefaultPrice,
-                installedMinutes), changes, sources);
+                installedMinutes, needsUpdate), changes, sources);
         }
         catch (WeathermanLocationOccupiedException)
         {

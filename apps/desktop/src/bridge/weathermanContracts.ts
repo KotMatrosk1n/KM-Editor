@@ -14,7 +14,7 @@ export type WeathermanSetting = { location: WeathermanLocation; price: number; d
 
 export const weathermanWorkflowSchema = z.strictObject({
   canEdit: z.boolean(), detectedGame: projectGameSchema.nullable(), location: weathermanLocationSchema.nullable(),
-  price: priceSchema, durationMinutes: durationSchema, diagnostics: z.array(apiDiagnosticSchema)
+  price: priceSchema, durationMinutes: durationSchema, needsUpdate: z.boolean(), diagnostics: z.array(apiDiagnosticSchema)
 }).refine(workflow => !workflow.canEdit || workflow.detectedGame === 'sword' || workflow.detectedGame === 'shield');
 export const loadWeathermanRequestSchema = z.strictObject({ paths: projectPathsSchema });
 export const stageWeathermanRequestSchema = z.strictObject({ paths: projectPathsSchema,
