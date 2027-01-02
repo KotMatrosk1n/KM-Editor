@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { readRestorationSources } from '../features/restore-missing-pokemon/restorationSourceSettings';
 import { type LoadTrainerDynamaxRequest, type LoadTrainerDynamaxResponse,
   type ReviewTrainerDynamaxRequest, type ReviewTrainerDynamaxResponse,
   type ApplyTrainerDynamaxRequest, type ApplyTrainerDynamaxResponse,
@@ -36,7 +37,7 @@ import { type LoadMarnieBoostsRequest, type LoadMarnieBoostsResponse, type Stage
 import { type LoadDynamicGymLeadersRequest, type LoadDynamicGymLeadersResponse, type StageDynamicGymLeadersRequest, type StageDynamicGymLeadersResponse,
   loadDynamicGymLeadersRequestSchema, loadDynamicGymLeadersResponseSchema, stageDynamicGymLeadersRequestSchema, stageDynamicGymLeadersResponseSchema } from './dynamicGymLeadersContracts';
 import { type LoadPokemonFollowersRequest, type LoadPokemonFollowersResponse, type StagePokemonFollowersRequest, type StagePokemonFollowersResponse,
-  loadPokemonFollowersRequestSchema, loadPokemonFollowersResponseSchema, stagePokemonFollowersRequestSchema, stagePokemonFollowersResponseSchema } from './pokemonFollowersContracts';
+  getPokemonFollowersPending, loadPokemonFollowersRequestSchema, loadPokemonFollowersResponseSchema, stagePokemonFollowersRequestSchema, stagePokemonFollowersResponseSchema } from './pokemonFollowersContracts';
 import { type LoadWeathermanRequest, type LoadWeathermanResponse, type StageWeathermanRequest, type StageWeathermanResponse,
   loadWeathermanRequestSchema, loadWeathermanResponseSchema, stageWeathermanRequestSchema, stageWeathermanResponseSchema } from './weathermanContracts';
 import { type LoadMoveRestorationRequest, type LoadMoveRestorationResponse, type StageMoveRestorationRequest, type StageMoveRestorationResponse,
@@ -1125,6 +1126,16 @@ function validateDynamaxAdventureResponseGame<
   return response;
 }
 
+// Keep donor preferences local. Only send them while preparing a follower install.
+function withFollowerSources<T extends { paths: import('./contracts').ProjectPaths; session: import('./contracts').EditSession | null }>(
+  request: T, enabled = getPokemonFollowersPending(request.session) === true,
+): T {
+  if (!enabled) return request;
+  const { donorZa, support } = readRestorationSources('', '');
+  return { ...request, paths: { ...request.paths, followerRomFsPath: donorZa.trim() || null,
+    pokemonLegendsZASupportFolderPath: support.trim() || null } };
+}
+
 export function createProjectBridge(
   transport: ProjectBridgeTransport = tauriProjectBridgeTransport,
 ): ProjectBridge {
@@ -1132,7 +1143,7 @@ export function createProjectBridge(
     applyChangePlan: async (request, onProgress) => {
       if (transport !== tauriProjectBridgeTransport || !onProgress || !hasTauriRuntime()) {
         return sendProjectBridgeRequest(
-          transport, kmCommandNames.applyChangePlan, request, applyChangePlanResponseSchema,
+          transport, kmCommandNames.applyChangePlan, withFollowerSources(request), applyChangePlanResponseSchema,
         );
       }
 
@@ -1142,7 +1153,7 @@ export function createProjectBridge(
           if (progress.success) onProgress(progress.data);
         }),
         kmCommandNames.applyChangePlan,
-        { ...request, reportProgress: true },
+        { ...withFollowerSources(request), reportProgress: true },
         applyChangePlanResponseSchema,
       );
     },
@@ -1150,7 +1161,7 @@ export function createProjectBridge(
       sendProjectBridgeRequest(
         transport,
         kmCommandNames.createChangePlan,
-        request,
+        withFollowerSources(request),
         createChangePlanResponseSchema,
       ),
     listWorkflows: (request) =>
@@ -1889,7 +1900,7 @@ export function createProjectBridge(
     stageDynamicGymLeaders: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageDynamicGymLeaders,
       stageDynamicGymLeadersRequestSchema.parse(request), stageDynamicGymLeadersResponseSchema),
     stagePokemonFollowers: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stagePokemonFollowers,
-      stagePokemonFollowersRequestSchema.parse(request), stagePokemonFollowersResponseSchema),
+      stagePokemonFollowersRequestSchema.parse(withFollowerSources(request, request.enabled)), stagePokemonFollowersResponseSchema),
     stageWeatherman: (request) => sendProjectBridgeRequest(transport, kmCommandNames.stageWeatherman,
       stageWeathermanRequestSchema.parse(request), stageWeathermanResponseSchema),
     stageMoveRestoration: (request, installedIds) => sendProjectBridgeRequest(transport, kmCommandNames.stageMoveRestoration,
@@ -2264,7 +2275,7 @@ export function createProjectBridge(
       sendProjectBridgeRequest(
         transport,
         kmCommandNames.validateEditSession,
-        request,
+        withFollowerSources(request),
         validateEditSessionResponseSchema,
       ),
     validateProject: (request, onProgress) => {

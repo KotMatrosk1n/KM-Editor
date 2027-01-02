@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 import { useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, Save, Footprints, X } from 'lucide-react';
-import { type EditSession } from '../../bridge/contracts';
+import type { EditSession, ProjectPaths } from '../../bridge/contracts';
+import type { DesktopServices } from '../../desktopServices';
+import type { RestorationProjectBridgeApi } from '../../bridge/restorationProjectBridge';
+import { RestorationSourceFolders } from '../restore-missing-pokemon/RestorationSourceFolders';
+import { readRestorationSources, rememberRestorationSources } from '../restore-missing-pokemon/restorationSourceSettings';
 import { getPokemonFollowersPending, type PokemonFollowersWorkflow } from '../../bridge/pokemonFollowersContracts';
 import './PokemonFollowersSection.css';
 import { usePublishCommonEditorError } from '../../components/CommonEditorDiagnostics';
@@ -11,6 +15,7 @@ import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../com
 import { useLocalization } from '../../localization';
 
 type Props = {
+  desktopServices: DesktopServices; paths: ProjectPaths; bridge: RestorationProjectBridgeApi;
   workflow: PokemonFollowersWorkflow | null; session: EditSession | null;
   isEditing: boolean; isEditStarting: boolean; isStaging: boolean; isLoading: boolean;
   onStartEditSession: () => void; onCancelEditSession: (discard: () => void) => void;
@@ -18,15 +23,20 @@ type Props = {
   onDirtyStateChange: (dirty: boolean) => void; onRefresh: () => void; panelOutput: WorkflowPanelOutput;
 };
 
-export function PokemonFollowersSection({ workflow, session, isEditing, isEditStarting, isStaging, isLoading,
+export function PokemonFollowersSection({ desktopServices, paths, bridge, workflow, session, isEditing, isEditStarting, isStaging, isLoading,
   onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, onRefresh, panelOutput }: Props) {
   const { t, translateLiteral } = useLocalization();
+  const projectKey = JSON.stringify([paths.selectedGame, paths.baseRomFsPath, paths.outputRootPath]);
+  const [sources, setSources] = useState(() => readRestorationSources(projectKey, paths.scarletVioletSupportFolderPath ?? ''));
+  const [saveFailed, setSaveFailed] = useState(false);
   const pending = getPokemonFollowersPending(session);
   const clean = pending ?? workflow?.enabled ?? null;
   const [draft, setDraft] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   const desired = draft ?? clean;
   const dirty = draft !== null && draft !== clean;
+  const needsSources = desired === true && workflow?.enabled !== true;
+  const missingSources = needsSources && (saveFailed || !sources.donorZa.trim() || !sources.support.trim());
   const canEdit = workflow?.canEdit === true && isEditing && !isLoading && !isStaging;
   const change = (value: boolean | null) => {
     setDraft(value);
@@ -36,8 +46,10 @@ export function PokemonFollowersSection({ workflow, session, isEditing, isEditSt
   useEffect(() => () => onDirtyStateChange(false), [onDirtyStateChange]);
   usePublishCommonEditorError({ domain: 'workflow.pokemonFollowers', field: 'enabled',
     message: failed ? t('pokemonFollowers.failed') : null });
+  usePublishCommonEditorError({ domain: 'workflow.pokemonFollowers', field: 'sources',
+    message: saveFailed ? t('restoration.sourcesSaveFailed') : null });
   const stage = async () => {
-    if (!canEdit || !dirty || draft === null) return;
+    if (!canEdit || !dirty || missingSources || draft === null) return;
     if (await onStage(draft)) change(null);
     else setFailed(true);
   };
@@ -59,7 +71,7 @@ export function PokemonFollowersSection({ workflow, session, isEditing, isEditSt
           onClick={() => change(false)}>
           <RotateCcw size={16} aria-hidden="true" /><span>{translateLiteral('Restore to Vanilla')}</span>
         </button>
-        <button className="primary-button" type="button" disabled={!canEdit || !dirty || isStaging}
+        <button className="primary-button" type="button" disabled={!canEdit || !dirty || missingSources || isStaging}
           aria-busy={isStaging || undefined} onClick={() => void stage()}>
           <Save size={16} aria-hidden="true" /><span>{translateLiteral(isStaging ? 'Staging' : 'Stage')}</span>
         </button>
@@ -81,6 +93,14 @@ export function PokemonFollowersSection({ workflow, session, isEditing, isEditSt
           </label>
         ))}
       </div>
+      {needsSources ? <fieldset className="party-follower-sources" disabled={!canEdit}>
+        <legend>{t('pokemonFollowers.sources')}</legend>
+        <RestorationSourceFolders zaOnly sources={sources} desktop={desktopServices} paths={paths} bridge={bridge}
+          onChange={next => {
+            setSources(next);
+            setSaveFailed(!rememberRestorationSources(projectKey, next));
+          }} />
+      </fieldset> : null}
       {workflow?.enabled === null && !workflow.diagnostics.some(item => item.severity === 'error')
         ? <p role="status">{t('pokemonFollowers.partial')}</p> : null}
       <p>{t('pokemonFollowers.lead')}</p>

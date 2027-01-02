@@ -32,6 +32,7 @@ public static class ProjectBridgeMapper
             ToCore(paths.SelectedGame))
         {
             GameTextLanguage = paths.GameTextLanguage,
+            FollowerRomFsPath = paths.FollowerRomFsPath,
             PokemonLegendsZASupportFolderPath = paths.PokemonLegendsZASupportFolderPath,
             PokemonLegendsArceusSupportFolderPath = paths.PokemonLegendsArceusSupportFolderPath,
         };

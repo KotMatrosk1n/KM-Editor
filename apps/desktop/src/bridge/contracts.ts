@@ -663,6 +663,7 @@ export const projectPathsSchema = z.strictObject({
   baseRomFsPath: z.string().nullable(),
   gameTextLanguage: z.string().nullable().optional(),
   outputRootPath: z.string().nullable(),
+  followerRomFsPath: z.string().nullable().optional(),
   pokemonLegendsZASupportFolderPath: z.string().nullable().optional(),
   pokemonLegendsArceusSupportFolderPath: z.string().nullable().optional(),
   saveFilePath: z.string().nullable(),

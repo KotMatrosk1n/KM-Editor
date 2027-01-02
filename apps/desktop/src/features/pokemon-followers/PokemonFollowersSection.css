@@ -37,3 +37,16 @@
   color: var(--color-text-soft);
   line-height: 1.5;
 }
+
+.party-follower-sources {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.party-follower-sources legend {
+  color: var(--color-text-soft);
+  margin-bottom: 8px;
+  line-height: 1.5;
+}

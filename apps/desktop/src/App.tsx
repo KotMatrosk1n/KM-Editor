@@ -23068,8 +23068,9 @@ export function App({
           ) : null}
           {activeSection === 'pokemonFollowers' ? (
             isPokemonFollowersLoading && !pokemonFollowersWorkflow ? <WorkflowLoadingPanel label={t('pokemonFollowers.title')} /> :
-              <PokemonFollowersSection workflow={pokemonFollowersWorkflow} session={getEditSessionForSection('pokemonFollowers')}
-                key={getEditSessionForSection('pokemonFollowers')?.sessionId ?? 'viewing'}
+              <PokemonFollowersSection desktopServices={desktopServices} paths={gameDumpPaths} bridge={bridge}
+                workflow={pokemonFollowersWorkflow} session={getEditSessionForSection('pokemonFollowers')}
+                key={JSON.stringify([gameDumpPaths.selectedGame, gameDumpPaths.baseRomFsPath, gameDumpPaths.outputRootPath, getEditSessionForSection('pokemonFollowers')?.sessionId])}
                 isStaging={isPokemonFollowersStaging} isEditing={getEditSessionForSection('pokemonFollowers') !== null}
                 isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
                 onCancelEditSession={requestCancelEditSession} onStage={handleStagePokemonFollowers}
