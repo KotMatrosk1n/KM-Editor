@@ -43,6 +43,8 @@ export function WeathermanSection({ workflow, session, isEditing, isEditStarting
   const validDuration = duration !== null && duration >= 1 && duration <= weathermanMaximumHours * 60;
   const valid = price !== null && validDuration;
   const dirty = desired !== clean || (desired !== 'off' && (price !== cleanPrice || duration !== cleanDuration));
+  const canUpdate = workflow?.needsUpdate === true && pending === null && desired !== null && desired !== 'off';
+  const canStage = dirty || canUpdate;
   const canEdit = workflow?.canEdit === true && isEditing && !isLoading && !isStaging;
   const canConfigure = canEdit && desired !== null && desired !== 'off';
   const update = (values: typeof fields) => {
@@ -59,7 +61,7 @@ export function WeathermanSection({ workflow, session, isEditing, isEditStarting
   usePublishCommonEditorError({ domain: 'workflow.weatherman', field: 'location',
     message: failed ? t('weatherman.failed') : null });
   const stage = async () => {
-    if (!canEdit || !dirty || desired === null || !valid) return;
+    if (!canEdit || !canStage || desired === null || !valid) return;
     if (await onStage({
       location: desired,
       price: desired === 'off' ? weathermanDefaultPrice : price,
@@ -78,6 +80,7 @@ export function WeathermanSection({ workflow, session, isEditing, isEditStarting
         </button>
       </div>
       <p>{t('weatherman.subtitle')}</p>
+      {canUpdate ? <p role="status">{t('weatherman.update')}</p> : null}
       <EditorSessionBar canEdit={workflow?.canEdit === true} isEditing={isEditing} isStarting={isEditStarting}
         label={t('weatherman.title')} onStart={onStartEditSession} readOnlyReason={t('weatherman.readOnly')} />
       {isEditing ? <EditorSessionBarActions>
@@ -85,7 +88,7 @@ export function WeathermanSection({ workflow, session, isEditing, isEditStarting
           onClick={() => change('off')}>
           <RotateCcw size={16} aria-hidden="true" /><span>{translateLiteral('Restore to Vanilla')}</span>
         </button>
-        <button className="primary-button" type="button" disabled={!canEdit || !dirty || !valid || desired === null}
+        <button className="primary-button" type="button" disabled={!canEdit || !canStage || !valid || desired === null}
           aria-busy={isStaging || undefined} onClick={() => void stage()}>
           <Save size={16} aria-hidden="true" /><span>{translateLiteral(isStaging ? 'Staging' : 'Stage')}</span>
         </button>
@@ -93,7 +96,7 @@ export function WeathermanSection({ workflow, session, isEditing, isEditStarting
           onClick={() => onCancelEditSession(() => change(null))}>
           <X size={16} aria-hidden="true" /><span>{translateLiteral('Cancel')}</span>
         </button>
-        <span className="draft-action-summary">{t(dirty ? 'weatherman.draft' : pending !== null ? 'weatherman.staged' : 'weatherman.clean')}</span>
+        <span className="draft-action-summary">{t(canStage ? 'weatherman.draft' : pending !== null ? 'weatherman.staged' : 'weatherman.clean')}</span>
       </EditorSessionBarActions> : null}
       <div className="weatherman-location">
         <h3 id="weatherman-location-label">{t('weatherman.field')}</h3>

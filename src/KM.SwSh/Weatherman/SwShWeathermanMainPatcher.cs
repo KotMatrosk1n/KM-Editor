@@ -16,7 +16,8 @@ internal static class SwShWeathermanMainPatcher
     internal const int DefaultMinutes = 60;
     internal const int MaximumMinutes = 24 * 60;
     private const long TicksPerMinute = 19_200_000L * 60;
-    private const int TimerOffset = 0xDCEB20 + 28 * sizeof(uint);
+    private const int TimerOffset = 0xDCEB20 + 14 * sizeof(uint);
+    private const int LegacyTimerOffset = 0xDCEB20 + 28 * sizeof(uint);
     private const uint ImmediateMask = 0xFFFFu << 5;
     private static int Delta(ProjectGame game) => game == ProjectGame.Sword ? 0 : 0x30;
 
@@ -28,7 +29,7 @@ internal static class SwShWeathermanMainPatcher
         // First weather update
         (0xDCE6F0, [0x1400010E]),
         // Dispatch original weather call
-        (0xDCE7A4, [0x940000E5]),
+        (0xDCE7A4, [0x940527A5]),
         // Second weather update
         (0xDCEB20, [
             0x52800028, // mov w8,#1
@@ -38,24 +39,6 @@ internal static class SwShWeathermanMainPatcher
             0xF9001BE8, // str x8,[sp,#0x30]
             0x17FFFEF0, // b 0xdce6f4
 
-            // Resume the matching game routine.
-            0xB94033E8, // ldr w8,[sp,#0x30]
-            0x34000048, // cbz w8,normal
-            0x140526CC, // b 0xf18670
-            0x140526BF, // normal:b 0xf18640
-
-            // Override a valid zone result only while the deadline is in the future.
-            0x39401113, // ldrb w19,[x8,#4]
-            0xD000DDA9, // adrp x9,0x2984000
-            0xF947F92A, // ldr x10,[x9,#0xff0]
-            0xD53BE02B, // mrs x11,cntpct_el0
-            0xEB4A117F, // cmp x11,x10,lsr #4
-            0x12000D4A, // and w10,w10,#15
-            0x1A933153, // csel w19,w10,w19,lo
-            0x1A9F27EB, // cset w11,lo
-            0xB900A7EB, // str w11,[sp,#0xa4]
-            0x140526AA, // b 0xf18614
-
             // Only reserved request IDs 0..8 and the probe (9) bypass normal lookup.
             0xD2AAE9A9, // mov x9,#0x574d0000
             0xCB09010A, // sub x10,x8,x9
@@ -63,7 +46,7 @@ internal static class SwShWeathermanMainPatcher
             0x54000180, // b.eq ready
             0x54000063, // b.lo apply
             0xD284C8A9, // mov x9,#0x2645
-            0x141BBFA2, // b 0x14bea10
+            0x141BBFB0, // b 0x14bea10
 
             // Pack the deadline and weather ID in one aligned word. Only the three
             // x12 immediates at TimerOffset vary from the original one-hour patch.
@@ -80,12 +63,6 @@ internal static class SwShWeathermanMainPatcher
             0xA8C17BFD, // ldp x29,x30,[sp],#16
             0xD65F03C0, // ret
 
-            // Stack offset 0x34 is zeroed on entry and set from the lookup (0x70 bytes below).
-            0xB94037E8, // ldr w8,[sp,#0x34]
-            0x35000048, // cbnz w8,paid
-            0x17FFFF08, // b 0xdce7e0
-            0xD65F03C0, // paid: ret
-
             // ListMenuStart holds the menu at caller sp+8. Its reset routine
             // uses a 0x40-byte frame. Only our first row ID enables native Back.
             0xF94027E8, // ldr x8,[sp,#0x48]
@@ -93,16 +70,51 @@ internal static class SwShWeathermanMainPatcher
             0x52AAE9A1, // mov w1,#0x574d0000
             0x6B01011F, // cmp w8,w1
             0x1A9F17E1, // cset w1,eq
-            0x14037495, // b 0xeabe30
+            0x140374A7, // b 0xeabe30
+
+            // Both callers have already obtained the ordinary forecast in w0.
+            // Leave it and the zone pointer in x1 intact for the stock restrictions
+            // at DCE7E0 unless a paid timer and an outdoor mainland zone both match.
+            0xD000DDA9, // adrp x9,0x2984000
+            0xF947F92A, // ldr x10,[x9,#0xff0]
+            0xD53BE02B, // mrs x11,cntpct_el0
+            0xEB4A117F, // cmp x11,x10,lsr #4
+            0x54FFE1C2, // b.hs 0xdce7e0
+            0x5800022B, // ldr x11,prefix
+            0xD280366C, // mov x12,#0x1b3
+            0xF2C0200C, // movk x12,#0x100,lsl #32
+            0xF940002D, // ldr x13,[x1]
+            0x100001EE, // adr x14,suffix
+            0x384015CF, // next: ldrb w15,[x14],#1
+            0x34FFE0EF, // cbz w15,0xdce7e0
+            0xCA4F1170, // eor x16,x11,x15,lsr #4
+            0x9B0C7E10, // mul x16,x16,x12
+            0x12000DEF, // and w15,w15,#15
+            0xD27C0610, // eor x16,x16,#0x30
+            0xCA0F0210, // eor x16,x16,x15
+            0x9B0C7E10, // mul x16,x16,x12
+            0xEB0D021F, // cmp x16,x13
+            0x54FFFEE1, // b.ne next
+            0x12000D40, // and w0,w10,#15
+            0xD65F03C0, // ret
+
+            // Compute FNV-1a for z_wr01 plus two ASCII digits. Each byte stores
+            // the tens and units in separate nibbles. Fold the first digit's 0x30
+            // into the prefix hash. The zero terminator falls back to the game.
+            0x95A35828, 0xF26F08AB, // FNV-1a64("z_wr01") ^ 0x30
+            0x04030201, 0x08070605, 0x22211009, 0x34333231, 0x00003635, // 01..10, 21..22, 31..36
         ]),
         // List reset normally passes false to the native Back handler.
-        (0xEABE2C, [0x17FC8B67]),
-        // Zone weather lookup
-        (0xF18610, [0x17FAD94E]),
+        (0xEABE2C, [0x17FC8B55]),
+        // Restore the shared zone lookup when upgrading the previous hook.
+        (0xF18610, [0x39401113]),
+        // Dispatch in the padding before the first routine. Fall through to
+        // F18640 for the first update or branch to F18670 for the second.
+        (0xF18638, [0xB94033E8, 0x350001A8]),
         // GetNowWeather script native
-        (0x14BEA0C, [0x17E44059]),
+        (0x14BEA0C, [0x17E4404B]),
         // Bypass forecast restrictions only for a valid paid result
-        (0xDCE7AC, [0x94000103]),
+        (0xDCE7AC, [0x940000FB]),
     ];
 
     private static void WriteDuration(Span<byte> timer, int minutes)
@@ -119,7 +131,7 @@ internal static class SwShWeathermanMainPatcher
         }
     }
 
-    internal static (NsoFile Main, bool Enabled, int DurationMinutes) Read(byte[] bytes, ProjectGame? game)
+    internal static (NsoFile Main, bool Enabled, int DurationMinutes, bool NeedsUpdate) Read(byte[] bytes, ProjectGame? game)
     {
         var main = NsoFile.Parse(bytes);
         var build = game == ProjectGame.Sword ? "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471000000000000000000000000"
@@ -148,9 +160,12 @@ internal static class SwShWeathermanMainPatcher
         var vanilla = game == ProjectGame.Sword
             ? "19015E1197A28221C118FD8F7415628FFF94FED02A1CB3A9B929DF5CCA6B655A"
             : "39E2BA9596181BA7DC474DB6A1F74D4E03522B3983F999451A65AD529991847E";
-        if (Convert.ToHexString(SHA256.HashData(routines)) == vanilla) return (main, false, DefaultMinutes);
+        if (Convert.ToHexString(SHA256.HashData(routines)) == vanilla) return (main, false, DefaultMinutes, false);
 
-        var timer = routines.AsSpan(TimerOffset - 0xDCE6F0, 3 * sizeof(uint));
+        // This instruction selects the timer layout only. The full normalized
+        // routine hash still has to match the exact installation for this game.
+        var legacy = BinaryPrimitives.ReadUInt32LittleEndian(text.AsSpan(0xF18610 + offset)) == 0x17FAD94E;
+        var timer = routines.AsSpan((legacy ? LegacyTimerOffset : TimerOffset) - 0xDCE6F0, 3 * sizeof(uint));
         long ticks = 0;
         for (var i = 0; i < 3; i++)
         {
@@ -160,21 +175,24 @@ internal static class SwShWeathermanMainPatcher
         if (ticks % TicksPerMinute != 0 || ticks is < TicksPerMinute or > MaximumMinutes * TicksPerMinute)
             throw new InvalidDataException("The weather timer contains conflicting changes.");
         WriteDuration(timer, DefaultMinutes);
-        var installed = game == ProjectGame.Sword
+        var legacyHash = game == ProjectGame.Sword
             ? "ECD8F5984133457A06A655D3F2AEC51D831AED1B447A109C3BC656F7012C26B6"
             : "106A4FD5301FE676D2EAA2ADFA34530AF8A93812C2E25BE69A5E5F3444B0393D";
+        var installed = legacy ? legacyHash : game == ProjectGame.Sword
+            ? "8E0334F79B1F5DF268687EF8B74D5D8646AC4CA3A5E9D8B1E24CC6CB22BB2904"
+            : "7175A1EAA9BD2E6EB9F3FAAB762D1909E5C7E10A9312EBC1C2CD978B46943E20";
         if (Convert.ToHexString(SHA256.HashData(routines)) != installed)
             throw new InvalidDataException("The weather or menu routines contain conflicting changes.");
-        return (main, true, (int)(ticks / TicksPerMinute));
+        return (main, true, (int)(ticks / TicksPerMinute), legacy);
     }
 
-    internal static byte[] Apply(byte[] vanilla, byte[] source, ProjectGame? game, bool enabled, int durationMinutes = DefaultMinutes)
+    internal static byte[] Apply(byte[] vanilla, byte[] source, ProjectGame? game, bool enabled, int durationMinutes = DefaultMinutes, bool upgrade = true)
     {
         var baseline = Read(vanilla, game);
         var current = Read(source, game);
         if (baseline.Enabled) throw new InvalidDataException("Weatherman requires the original Base weather routines.");
         SwShExeFsMainComparison.EnsureCompatibleBaseLayout(baseline.Main, current.Main, Owner);
-        if (current.Enabled == enabled && (!enabled || current.DurationMinutes == durationMinutes)) return source;
+        if (current.Enabled == enabled && (!enabled || current.DurationMinutes == durationMinutes && (!current.NeedsUpdate || !upgrade))) return source;
         var text = current.Main.Text.DecompressedData.ToArray();
         foreach (var (start, words) in Patches)
         {
@@ -195,7 +213,7 @@ internal static class SwShWeathermanMainPatcher
         if (enabled) WriteDuration(text.AsSpan(TimerOffset + Delta(game!.Value), 3 * sizeof(uint)), durationMinutes);
         var output = current.Main.Write(textDecompressedData: text);
         var verified = Read(output, game);
-        if (verified.Enabled != enabled || (enabled && verified.DurationMinutes != durationMinutes))
+        if (verified.Enabled != enabled || verified.NeedsUpdate || (enabled && verified.DurationMinutes != durationMinutes))
             throw new InvalidDataException("Weatherman output verification failed.");
         return !enabled && SwShExeFsMainComparison.IsSemanticallyEquivalentToBase(output, vanilla) ? vanilla : output;
     }

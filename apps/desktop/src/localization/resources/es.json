@@ -5216,6 +5216,7 @@
     "weatherman.resetDuration": "Restablecer a 1 hora",
     "weatherman.durationInvalid": "Introduce horas (0 a 24) y minutos (0 a 59) enteros. La duración total debe ser de 1 minuto a 24 horas.",
     "weatherman.expiry": "Cada cambio de tiempo reinicia el contador. Al cerrar el juego, termina el efecto.",
+    "weatherman.update": "Prepara y aplica los ajustes actuales para actualizar el Meteorólogo. Los cambios de tiempo solo afectarán al Área Silvestre.",
     "weatherman.scope": "Hay nueve opciones de tiempo. Al agotarse el plazo, vuelve el pronóstico habitual.",
     "weatherman.failed": "No se pudo preparar el ajuste del meteorólogo. Revisa el diagnóstico e inténtalo de nuevo.",
     "weatherman.staged": "Ajuste del meteorólogo preparado",
