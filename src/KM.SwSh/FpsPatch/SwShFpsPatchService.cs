@@ -2817,8 +2817,8 @@ public sealed class SwShFpsPatchService
             || !snapshot.EnabledAnimationTimingComponentIds.Contains(SwShFpsPatchAnimationTimingComponents.FieldAnimations))
             return false;
         return MatchesManifestOwnedOutput(field, fast, snapshot.OwnedFileHashes)
-            || MatchesManifestOwnedOutput(field, PokemonFollowers.SwShFollowerScript.Install(fast, true), snapshot.OwnedFileHashes)
-            || MatchesManifestOwnedOutput(field, PokemonFollowers.SwShFollowerScript.Install(fast, true, true), snapshot.OwnedFileHashes);
+            || Enum.GetValues<PokemonFollowers.SwShFollowerScript.Revision>().Any(revision =>
+                MatchesManifestOwnedOutput(field, PokemonFollowers.SwShFollowerScript.Install(fast, true, revision), snapshot.OwnedFileHashes));
     }
 
     private static IReadOnlyDictionary<string, string> ReadManifestOwnedFileHashes(

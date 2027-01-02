@@ -7,38 +7,54 @@ namespace KM.SwSh.PokemonFollowers;
 
 internal static class SwShFollowerScript
 {
+    // Retiming must preserve the installed behavior. Only the follower
+    // workflow can update it along with the matching field resources.
+    internal enum Revision { Current, Previous, Legacy, LegacyFixed }
+
     internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing) =>
         TrySeparate(vanilla, current, out timing, out _);
 
-    internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing, out bool legacy)
+    internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing, out Revision revision)
     {
-        legacy = false;
+        revision = Revision.Current;
+        timing = current;
         // ConvertScript pins the complete 1.3.2 input before using any offsets.
         var fast = SwShFpsFieldAnimationPatcher.ConvertScript(vanilla);
-        foreach (var candidate in new[] { vanilla, fast })
+        if (current.AsSpan().SequenceEqual(vanilla) || current.AsSpan().SequenceEqual(fast))
+            return true;
+
+        foreach (var version in Enum.GetValues<Revision>())
         {
-            if (current.AsSpan().SequenceEqual(candidate))
+            using var child = OpenScript(version);
+            foreach (var candidate in new[] { vanilla, fast })
             {
-                timing = current;
-                return true;
-            }
-            if (current.AsSpan().SequenceEqual(Install(candidate, candidate == fast)))
-            {
+                // The FPS conversion changes the length of the base script.
+                // Followers add five instructions and the stripped prototype.
+                if (current.Length != candidate.Length + 20 + child.Length) continue;
+                child.Position = 0;
+                if (!current.AsSpan().SequenceEqual(Install(candidate, candidate == fast, child))) continue;
                 timing = candidate;
-                return true;
-            }
-            if (current.AsSpan().SequenceEqual(Install(candidate, candidate == fast, true)))
-            {
-                timing = candidate;
-                legacy = true;
+                revision = version;
                 return true;
             }
         }
-        timing = current;
         return false;
     }
 
-    internal static byte[] Install(byte[] timing, bool fast, bool legacy = false)
+    private static Stream OpenScript(Revision revision)
+    {
+        var name = revision == Revision.Current ? "Follower" : revision.ToString();
+        return typeof(SwShFollowerScript).Assembly.GetManifestResourceStream($"KM.SwSh.PokemonFollowers.{name}.luac")
+            ?? throw new InvalidDataException("The follower behavior is missing.");
+    }
+
+    internal static byte[] Install(byte[] timing, bool fast, Revision revision = Revision.Current)
+    {
+        using var child = OpenScript(revision);
+        return Install(timing, fast, child);
+    }
+
+    private static byte[] Install(byte[] timing, bool fast, Stream child)
     {
         // Append our stripped Lua 5.3 prototype to the root. The FPS changes
         // are inside existing children. Neither root offset moves until insertion.
@@ -49,9 +65,6 @@ internal static class SwShFollowerScript
             || BinaryPrimitives.ReadInt32LittleEndian(timing.AsSpan(childrenAt)) != children)
             throw new InvalidDataException("Unexpected field script layout.");
 
-        using var child = typeof(SwShFollowerScript).Assembly.GetManifestResourceStream(
-            legacy ? "KM.SwSh.PokemonFollowers.Legacy.luac" : "KM.SwSh.PokemonFollowers.Follower.luac")
-            ?? throw new InvalidDataException("The follower behavior is missing.");
         using var output = new MemoryStream();
         using var writer = new BinaryWriter(output);
         writer.Write(timing.AsSpan(0, countAt));

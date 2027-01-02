@@ -180,9 +180,10 @@ public sealed class SwShPokemonFollowersService(ProjectWorkspaceService? workspa
 
             changes.Add(SwShFollowerPlacement.Inspect(FileAt(SwShFollowerPlacement.Path), requested));
             var script = FileAt(SwShFpsFieldAnimationPatcher.RelativePath);
-            if (!SwShFollowerScript.TrySeparate(script.Vanilla, script.Source, out var timing, out var legacy))
+            if (!SwShFollowerScript.TrySeparate(script.Vanilla, script.Source, out var timing, out var revision))
                 throw new InvalidDataException();
             var hasScript = timing != script.Source;
+            var currentScript = hasScript && revision == SwShFollowerScript.Revision.Current;
             if (requested == true && !script.Layered)
             {
                 var fast = SwShFpsFieldAnimationPatcher.ConvertScript(script.Vanilla);
@@ -192,9 +193,9 @@ public sealed class SwShPokemonFollowersService(ProjectWorkspaceService? workspa
                     timing = fast;
                 }
             }
-            var bytes = requested is null || requested == hasScript && !legacy ? script.Source
+            var bytes = requested is null || (requested.Value ? currentScript : !hasScript) ? script.Source
                 : requested.Value ? SwShFollowerScript.Install(timing, !timing.AsSpan().SequenceEqual(script.Vanilla)) : timing;
-            changes.Add(new(script, hasScript && !legacy, bytes));
+            changes.Add(new(script, currentScript, bytes));
             using var donor = new FollowerSource(paths, path => reading = path);
             Func<SwShFollowerMotion.Trainer, SwShFollowerMotion.Actions>? convert = null;
             byte[]? maleField = null;

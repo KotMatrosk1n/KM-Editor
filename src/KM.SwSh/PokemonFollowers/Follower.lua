@@ -85,6 +85,10 @@ return function(class, env, fast)
         -- 0x4B4 returns the debounced choice for this play session.
         local wanted = field.IsPlayerRideBicycleType(0x4B4)
 
+        -- Returning from a menu can show every streamed party model again.
+        -- Keep parked actors hidden even while waiting to place the lead.
+        if not self.kmOut then self.F1M:SetVisible(false) end
+
         -- Neighbouring routes stream in before the old one leaves. Keep a
         -- single follower even when several spawners are ticking. Only store
         -- a token, never an actor pointer that could outlive its zone.
@@ -218,7 +222,6 @@ return function(class, env, fast)
                 if not field.IsPlayerRideBicycleType(0x4B5) then return end
                 -- Follower AI updates every other field frame. Release near motion frame 26.
                 self.kmRelease = fast and 14 or 7
-                actor:SetVisible(false)
                 actor:SetCollisionR(0)
                 actor:SetEventCollisionR(0)
                 return

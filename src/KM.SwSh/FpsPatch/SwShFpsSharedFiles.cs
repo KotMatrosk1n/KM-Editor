@@ -18,8 +18,8 @@ internal static class SwShFpsSharedFiles
     internal static byte[] Preserve(string path, byte[] vanilla, byte[] desired, byte[] current)
     {
         if (!IsField(path)) return SwShFpsBattleBoostComposition.PreserveOutcomes(path, desired, current);
-        if (!SwShFollowerScript.TrySeparate(vanilla, current, out var timing, out var legacy))
+        if (!SwShFollowerScript.TrySeparate(vanilla, current, out var timing, out var revision))
             throw new InvalidDataException("Unknown field behavior script.");
-        return timing == current ? desired : SwShFollowerScript.Install(desired, !desired.AsSpan().SequenceEqual(vanilla), legacy);
+        return timing == current ? desired : SwShFollowerScript.Install(desired, !desired.AsSpan().SequenceEqual(vanilla), revision);
     }
 }
