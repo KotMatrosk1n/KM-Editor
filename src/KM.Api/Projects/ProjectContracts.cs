@@ -77,6 +77,7 @@ public sealed record ProjectPathsDto
 
     public string? ScarletVioletSupportFolderPath { get; init; }
 
+    public string? FollowerRomFsPath { get; init; }
     public string? PokemonLegendsZASupportFolderPath { get; init; }
     public string? PokemonLegendsArceusSupportFolderPath { get; init; }
 

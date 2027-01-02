@@ -29,7 +29,7 @@ public sealed class SwShFpsPatchService
     private const string RestorePreflightBlockedDiagnosticCode = "KM-SWSH-FPS-RESTORE-PREFLIGHT-BLOCKED";
     private const string OwnedOutputChangedDiagnosticCode = "KM-SWSH-FPS-OWNED-OUTPUT-CHANGED";
     private const string ExeFsMainPath = SwShExeFsPatchWorkflowService.ExeFsMainPath;
-    private const string ManifestRelativePath = ".km-editor/60fps-patch-manifest.json";
+    internal const string ManifestRelativePath = ".km-editor/60fps-patch-manifest.json";
     private const string SequenceRootInsideRomFs = "bin/battle/waza/sequence";
     private const string SequenceRootRelativePath = "romfs/bin/battle/waza/sequence";
     private const string BattleCameraRootInsideRomFs = "bin/battle/waza/camera";
@@ -2805,6 +2805,20 @@ public sealed class SwShFpsPatchService
         }
 
         return resolved;
+    }
+
+    // If the shared AI script was deleted, there is no current script to split.
+    // Recover timing only if a known build reproduces the recorded field file.
+    internal static bool HasVerifiedFieldTiming(ProjectPaths paths, byte[] fast)
+    {
+        var snapshot = ReadManifestSnapshot(paths, []);
+        const string field = SwShFpsFieldAnimationPatcher.RelativePath;
+        if (!snapshot.IsValid || !snapshot.OwnedFileHashes.ContainsKey(field)
+            || !snapshot.EnabledAnimationTimingComponentIds.Contains(SwShFpsPatchAnimationTimingComponents.FieldAnimations))
+            return false;
+        return MatchesManifestOwnedOutput(field, fast, snapshot.OwnedFileHashes)
+            || MatchesManifestOwnedOutput(field, PokemonFollowers.SwShFollowerScript.Install(fast, true), snapshot.OwnedFileHashes)
+            || MatchesManifestOwnedOutput(field, PokemonFollowers.SwShFollowerScript.Install(fast, true, true), snapshot.OwnedFileHashes);
     }
 
     private static IReadOnlyDictionary<string, string> ReadManifestOwnedFileHashes(

@@ -12,10 +12,10 @@ import type { ProjectPaths } from '../../bridge/contracts';
 import type { ApiDiagnostic } from '../../bridge/contracts';
 import type { RestorationSources } from './restorationSourceSettings';
 
-type Props = { sources: RestorationSources; onChange: (sources: RestorationSources) => void; desktop: DesktopServices; paths?: ProjectPaths; bridge?: RestorationProjectBridgeApi; onPlaMoveReady?: (path: string | null) => void };
+type Props = { zaOnly?: boolean; sources: RestorationSources; onChange: (sources: RestorationSources) => void; desktop: DesktopServices; paths?: ProjectPaths; bridge?: RestorationProjectBridgeApi; onPlaMoveReady?: (path: string | null) => void };
 type Field = keyof RestorationSources;
 
-export function RestorationSourceFolders({ sources, onChange, desktop, paths, bridge, onPlaMoveReady }: Props) {
+export function RestorationSourceFolders({ zaOnly, sources, onChange, desktop, paths, bridge, onPlaMoveReady }: Props) {
   const { t } = useLocalization();
   const latest = useRef(sources); latest.current = sources;
   const active = useRef(true);
@@ -73,7 +73,8 @@ export function RestorationSourceFolders({ sources, onChange, desktop, paths, br
   };
   return <>
     <div className="restoration-sources">
-      {(['donor', 'donorZa', 'donorPla', 'support'] as const).map(field => <div className="restoration-source" key={field}>
+      {(['donor', 'donorZa', 'donorPla', 'support'] as const)
+        .filter(field => !zaOnly || field === 'donorZa' || field === 'support').map(field => <div className="restoration-source" key={field}>
         <label htmlFor={`restoration-${field}`}>{t(`restoration.${field}`)}</label>
         <div className="restoration-source-controls">
           <input id={`restoration-${field}`} value={sources[field]} onChange={event => change(field, event.target.value)} />

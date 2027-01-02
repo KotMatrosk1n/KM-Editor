@@ -7,8 +7,12 @@ namespace KM.SwSh.PokemonFollowers;
 
 internal static class SwShFollowerScript
 {
-    internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing)
+    internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing) =>
+        TrySeparate(vanilla, current, out timing, out _);
+
+    internal static bool TrySeparate(byte[] vanilla, byte[] current, out byte[] timing, out bool legacy)
     {
+        legacy = false;
         // ConvertScript pins the complete 1.3.2 input before using any offsets.
         var fast = SwShFpsFieldAnimationPatcher.ConvertScript(vanilla);
         foreach (var candidate in new[] { vanilla, fast })
@@ -23,12 +27,18 @@ internal static class SwShFollowerScript
                 timing = candidate;
                 return true;
             }
+            if (current.AsSpan().SequenceEqual(Install(candidate, candidate == fast, true)))
+            {
+                timing = candidate;
+                legacy = true;
+                return true;
+            }
         }
         timing = current;
         return false;
     }
 
-    internal static byte[] Install(byte[] timing, bool fast)
+    internal static byte[] Install(byte[] timing, bool fast, bool legacy = false)
     {
         // Append our stripped Lua 5.3 prototype to the root. The FPS changes
         // are inside existing children. Neither root offset moves until insertion.
@@ -39,7 +49,8 @@ internal static class SwShFollowerScript
             || BinaryPrimitives.ReadInt32LittleEndian(timing.AsSpan(childrenAt)) != children)
             throw new InvalidDataException("Unexpected field script layout.");
 
-        using var child = typeof(SwShFollowerScript).Assembly.GetManifestResourceStream("KM.SwSh.PokemonFollowers.Follower.luac")
+        using var child = typeof(SwShFollowerScript).Assembly.GetManifestResourceStream(
+            legacy ? "KM.SwSh.PokemonFollowers.Legacy.luac" : "KM.SwSh.PokemonFollowers.Follower.luac")
             ?? throw new InvalidDataException("The follower behavior is missing.");
         using var output = new MemoryStream();
         using var writer = new BinaryWriter(output);

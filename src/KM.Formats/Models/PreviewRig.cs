@@ -25,6 +25,8 @@ public sealed record PreviewRig(PreviewBone[] Bones, PreviewClipReference[] Clip
 
 public static class PreviewRigReader
 {
+    public static PreviewBone[] SwShSkeleton(ModelBuffer data) => SwShPreviewRig.Read(data).Bones;
+
     public static PreviewBone[] Skeleton(ModelBuffer data)
     {
         var nodes = data.Tables(data.Root, 1, 512);

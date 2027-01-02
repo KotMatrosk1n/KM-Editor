@@ -146,9 +146,10 @@ public sealed class SwShPokemonFollowersService(ProjectWorkspaceService? workspa
             return File.ReadAllBytes(input);
         }
 
-        FollowerFile FileAt(string path)
+        FollowerFile FileAt(string path, bool generated = false)
         {
-            var vanilla = Original(path);
+            reading = path;
+            var vanilla = generated ? Array.Empty<byte>() : Original(path);
             var target = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, path);
             if (Directory.Exists(target)) throw new InvalidDataException();
             var exists = File.Exists(target);
@@ -163,9 +164,9 @@ public sealed class SwShPokemonFollowersService(ProjectWorkspaceService? workspa
                 return new(new(false, paths.SelectedGame, null, [Error(SourceCode, "Check the configured Sword or Shield sources.")]), [], []);
             var main = FileAt(SwShPokemonFollowersMainPatcher.RelativePath);
             var game = paths.SelectedGame!.Value;
-            var (_, installed) = SwShPokemonFollowersMainPatcher.Read(main.Source, game);
-            var patched = SwShPokemonFollowersMainPatcher.Apply(main.Vanilla, main.Source, game, requested ?? installed);
-            changes.Add(new(main, installed, patched));
+            var (module, installed) = SwShPokemonFollowersMainPatcher.Read(main.Source, game);
+            var patched = requested is null ? main.Source : SwShPokemonFollowersMainPatcher.Apply(main.Vanilla, main.Source, game, requested ?? installed);
+            changes.Add(new(main, installed && !SwShPokemonFollowersMainPatcher.IsLegacy(module, game), patched));
 
             var patchPath = SwShYCommIpsPatcher.RelativePath(game);
             var patchTarget = SwShHyperTrainingWorkflowService.ResolveOutputPath(paths, patchPath);
@@ -179,12 +180,41 @@ public sealed class SwShPokemonFollowersService(ProjectWorkspaceService? workspa
 
             changes.Add(SwShFollowerPlacement.Inspect(FileAt(SwShFollowerPlacement.Path), requested));
             var script = FileAt(SwShFpsFieldAnimationPatcher.RelativePath);
-            if (!SwShFollowerScript.TrySeparate(script.Vanilla, script.Source, out var timing))
+            if (!SwShFollowerScript.TrySeparate(script.Vanilla, script.Source, out var timing, out var legacy))
                 throw new InvalidDataException();
             var hasScript = timing != script.Source;
-            var bytes = requested is null || requested == hasScript ? script.Source
+            if (requested == true && !script.Layered)
+            {
+                var fast = SwShFpsFieldAnimationPatcher.ConvertScript(script.Vanilla);
+                if (SwShFpsPatchService.HasVerifiedFieldTiming(paths, fast))
+                {
+                    sources.Add(new(ProjectFileLayer.Layered, SwShFpsPatchService.ManifestRelativePath));
+                    timing = fast;
+                }
+            }
+            var bytes = requested is null || requested == hasScript && !legacy ? script.Source
                 : requested.Value ? SwShFollowerScript.Install(timing, !timing.AsSpan().SequenceEqual(script.Vanilla)) : timing;
-            changes.Add(new(script, hasScript, bytes));
+            changes.Add(new(script, hasScript && !legacy, bytes));
+            using var donor = new FollowerSource(paths, path => reading = path);
+            Func<SwShFollowerMotion.Trainer, SwShFollowerMotion.Actions>? convert = null;
+            byte[]? maleField = null;
+            foreach (var trainer in SwShFollowerMotion.Trainers)
+            {
+                var field = FileAt(trainer.Archive);
+                maleField ??= field.Vanilla;
+                changes.Add(SwShFollowerMotion.Inspect(trainer, field, requested, () =>
+                {
+                    convert ??= SwShFollowerMotion.Converter(donor, Original, maleField);
+                    return convert(trainer);
+                }));
+                changes.Add(SwShFollowerFlight.Inspect(trainer, FileAt(trainer.Body), requested, false));
+                changes.Add(SwShFollowerFlight.Inspect(trainer, FileAt(trainer.Body.Replace("_base.", "_face01.", StringComparison.Ordinal)), requested, true));
+            }
+            var bank = FileAt(Restoration.SwShRestorationComposer.VoicesPath);
+            changes.Add(SwShFollowerSounds.Inspect(bank, requested, donor));
+            changes.Add(SwShFollowerEffect.Table(FileAt(SwShFollowerEffect.IndexPath), requested));
+            var effect = FileAt(SwShFollowerEffect.ParticlePath, generated: true);
+            changes.Add(SwShFollowerEffect.Particle(effect, requested, donor));
             bool? enabled = changes.All(change => change.Installed == installed) ? installed : null;
             var canEdit = project.Health.CanOpenEditableWorkflows && changes.All(change => change.File.Target is not null);
             return new(new(canEdit, paths.SelectedGame, enabled, []), changes, sources);
@@ -192,12 +222,12 @@ public sealed class SwShPokemonFollowersService(ProjectWorkspaceService? workspa
         catch (Exception exception) when (IsFileError(exception))
         {
             return new(new(false, paths.SelectedGame, null,
-                [Error(SourceCode, "A Pokemon Followers source is missing or incompatible. Check the listed file in Base and output.", reading)]), [], []);
+                [Error(SourceCode, "A Pokemon Followers source is missing or incompatible. Check the listed file in the game sources or output, and the Z-A RomFS and Oodle folder when installing.", reading)]), [], []);
         }
     }
 
     private static bool IsFileError(Exception exception) =>
-        exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or OverflowException or IndexOutOfRangeException;
+        exception is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or InvalidOperationException or NotSupportedException or InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or OverflowException or IndexOutOfRangeException;
 
     private static List<ValidationDiagnostic> RequireEditable(State state)
     {
